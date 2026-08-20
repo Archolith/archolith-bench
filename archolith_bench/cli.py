@@ -35,6 +35,10 @@ def _add_common_proxy_args(parser: argparse.ArgumentParser) -> None:
                         help="Output directory for results")
     parser.add_argument("--api-key", default=None, help="API key")
     parser.add_argument("--no-probes", action="store_true", help="Skip fact probes")
+    parser.add_argument("--kill-criterion", type=float, default=0.1,
+                        help="Phase-0 hard gate (cache-respecting strategy): the front-load/gate "
+                             "strategy only survives if pooled treatment-arm recall >= (1 + criterion) x "
+                             "pooled direct recall from fact probes. Default: 0.1")
     parser.add_argument("--no-restart", action="store_true", help="Skip restart/bootstrap scoring")
     parser.add_argument("--no-collapse-abort", action="store_true",
                         help="Don't abort an arm on consecutive short-output turns "
@@ -118,11 +122,26 @@ def _publish_cli_evidence(
     print(f"  Shared evidence published to {path}")
 
 
+def _print_kill_criterion(kill_verdict: dict, threshold: float) -> None:
+    """Print the Phase-0 kill-criterion verdict block."""
+    print(f"\n  Kill-criterion (Phase-0 hard gate, threshold {threshold}):")
+    if kill_verdict.get("evaluated"):
+        print(f"    verdict:               {kill_verdict['verdict']}")
+        print(f"    avg direct recall:     {kill_verdict['avg_direct_recall']}")
+        print(f"    avg arm recall:        {kill_verdict['avg_arm_recall']}")
+        print(f"    recall preservation:   {kill_verdict['recall_preservation']} "
+              f"(required >= {kill_verdict['required_preservation']})")
+        print(f"    probes pooled:         {kill_verdict['total_probes']}")
+    else:
+        print(f"    INCONCLUSIVE: {kill_verdict['reason']}")
+
+
 def _proxy_metric_rows(results: list[dict]) -> list[dict]:
     rows = []
     for item in results:
         summary = item.get("summary", {})
         quality = item.get("quality", {})
+        task_success = quality.get("task_success", {})
         rows.append({
             "scenario": item.get("scenario"),
             "arm": item.get("arm") or item.get("stack_arm"),
@@ -130,6 +149,13 @@ def _proxy_metric_rows(results: list[dict]) -> list[dict]:
             "savings_ratio": summary.get("overall_savings_ratio"),
             "direct_tokens": summary.get("total_direct_input_tokens"),
             "arm_tokens": summary.get("total_proxy_input_tokens"),
+            # Quality metrics first-class next to cost (cache-respecting
+            # Phase 0): recall preservation and cache-hit-rate per arm.
+            "avg_direct_recall": quality.get("avg_direct_recall"),
+            "avg_arm_recall": quality.get("avg_arm_recall"),
+            "recall_preservation": quality.get("recall_preservation"),
+            "cache_hit_rate": summary.get("cache_hit_rate"),
+            "task_success_rate": task_success.get("arm_success_rate"),
             "quality_score": quality.get("score"),
         })
     return rows
@@ -203,10 +229,6 @@ def main(argv: list[str] | None = None) -> None:
                          help="Named experiment -- snapshots proxy config, saves to experiments/<name>/")
     proxy_p.add_argument("--config", type=str, default=None,
                          help="JSON proxy config overrides")
-    proxy_p.add_argument("--kill-criterion", type=float, default=0.1,
-                         help="Phase-0 hard gate (cache-respecting strategy): the front-load/gate "
-                              "strategy only survives if pooled arm recall >= (1 + criterion) x pooled "
-                              "direct recall from fact probes. Default: 0.1")
     _add_evidence_args(proxy_p)
 
     # ---- filter subcommand ----
@@ -659,16 +681,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
         print_cross_scenario_summary(all_results)
 
     kill_verdict = evaluate_kill_criterion(all_results, args.kill_criterion)
-    print(f"\n  Kill-criterion (Phase-0 hard gate, threshold {args.kill_criterion}):")
-    if kill_verdict.get("evaluated"):
-        print(f"    verdict:               {kill_verdict['verdict']}")
-        print(f"    avg direct recall:     {kill_verdict['avg_direct_recall']}")
-        print(f"    avg arm recall:        {kill_verdict['avg_arm_recall']}")
-        print(f"    recall preservation:   {kill_verdict['recall_preservation']} "
-              f"(required >= {kill_verdict['required_preservation']})")
-        print(f"    probes pooled:         {kill_verdict['total_probes']}")
-    else:
-        print(f"    INCONCLUSIVE: {kill_verdict['reason']}")
+    _print_kill_criterion(kill_verdict, args.kill_criterion)
 
     _publish_cli_evidence(
         args,
@@ -729,7 +742,13 @@ def _run_filter(args: argparse.Namespace) -> None:
 
 
 def _run_stack(args: argparse.Namespace) -> None:
+    from .suites.proxy import evaluate_kill_criterion
     from .suites.stack import run_stack_suite
+
+    if args.kill_criterion < 0:
+        print("ERROR: --kill-criterion must be >= 0 (negative values would make the gate always pass)",
+              file=sys.stderr)
+        sys.exit(1)
 
     if args.list:
         print("Available scenarios:")
@@ -783,6 +802,9 @@ def _run_stack(args: argparse.Namespace) -> None:
 
     print_four_way_table(all_arm_results)
 
+    kill_verdict = evaluate_kill_criterion(all_arm_results, args.kill_criterion)
+    _print_kill_criterion(kill_verdict, args.kill_criterion)
+
     _publish_cli_evidence(
         args,
         title="Stack suite evidence",
@@ -795,7 +817,7 @@ def _run_stack(args: argparse.Namespace) -> None:
             "Public launch copy requires current launch config and HEADLINE-NUMBERS.md approval.",
         ],
         metric_rows=_proxy_metric_rows(all_arm_results),
-        artifact={"runs": all_arm_results},
+        artifact={"runs": all_arm_results, "kill_criterion": kill_verdict},
     )
 
 

@@ -17,6 +17,7 @@ def save_checkpoint(
     results: list, probe_results: list,
     direct_history: list, arm_history: list,
     proxy_session_id: str | None,
+    task_success_results: list | None = None,
 ) -> None:
     """Save checkpoint data to a JSON file.
 
@@ -30,6 +31,7 @@ def save_checkpoint(
             "budget": budget,
             "results": results,
             "probe_results": probe_results,
+            "task_success_results": task_success_results or [],
             "direct_history": direct_history,
             "arm_history": arm_history,
             "proxy_session_id": proxy_session_id,
