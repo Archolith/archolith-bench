@@ -203,6 +203,10 @@ def main(argv: list[str] | None = None) -> None:
                          help="Named experiment -- snapshots proxy config, saves to experiments/<name>/")
     proxy_p.add_argument("--config", type=str, default=None,
                          help="JSON proxy config overrides")
+    proxy_p.add_argument("--kill-criterion", type=float, default=0.1,
+                         help="Phase-0 hard gate (cache-respecting strategy): the front-load/gate "
+                              "strategy only survives if pooled arm recall >= (1 + criterion) x pooled "
+                              "direct recall from fact probes. Default: 0.1")
     _add_evidence_args(proxy_p)
 
     # ---- filter subcommand ----
@@ -514,7 +518,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _run_proxy(args: argparse.Namespace) -> None:
-    from .suites.proxy import run_benchmark, run_experiment
+    from .suites.proxy import evaluate_kill_criterion, run_benchmark, run_experiment
 
     if args.list:
         print("Available scenarios:")
@@ -648,6 +652,18 @@ def _run_proxy(args: argparse.Namespace) -> None:
     if len(all_results) > 1:
         print_cross_scenario_summary(all_results)
 
+    kill_verdict = evaluate_kill_criterion(all_results, args.kill_criterion)
+    print(f"\n  Kill-criterion (Phase-0 hard gate, threshold {args.kill_criterion}):")
+    if kill_verdict.get("evaluated"):
+        print(f"    verdict:               {kill_verdict['verdict']}")
+        print(f"    avg direct recall:     {kill_verdict['avg_direct_recall']}")
+        print(f"    avg arm recall:        {kill_verdict['avg_arm_recall']}")
+        print(f"    recall preservation:   {kill_verdict['recall_preservation']} "
+              f"(required >= {kill_verdict['required_preservation']})")
+        print(f"    probes pooled:         {kill_verdict['total_probes']}")
+    else:
+        print(f"    INCONCLUSIVE: {kill_verdict['reason']}")
+
     _publish_cli_evidence(
         args,
         title="Proxy suite evidence",
@@ -660,7 +676,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
             "Public launch copy requires current launch config and HEADLINE-NUMBERS.md approval.",
         ],
         metric_rows=_proxy_metric_rows(all_results),
-        artifact={"runs": all_results},
+        artifact={"runs": all_results, "kill_criterion": kill_verdict},
     )
 
 
