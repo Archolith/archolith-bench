@@ -18,10 +18,14 @@ from archolith_bench.suites.probes import run_task_success_checks, summarize_tas
 from archolith_bench.suites.proxy import _build_gate_inputs, _build_run_summary, evaluate_kill_criterion
 
 
-def _result(trace: dict, direct_input: int = 1000, arm_input: int = 800) -> dict:
+def _result(trace: dict, direct_input: int = 1000, arm_input: int = 800,
+            direct_cache: tuple[int, int] | None = None) -> dict:
+    direct = {"input_tokens": direct_input, "output_tokens": 50}
+    if direct_cache is not None:
+        direct["cache_hit_tokens"], direct["cache_miss_tokens"] = direct_cache
     return {
         "turn": 1,
-        "direct": {"input_tokens": direct_input, "output_tokens": 50},
+        "direct": direct,
         "arm": {"input_tokens": arm_input, "output_tokens": 50},
         "trace": trace,
     }
@@ -45,18 +49,20 @@ class TestBuildRunSummaryCacheFields:
         assert summary["total_cache_hit_tokens"] == 0
         assert summary["total_cache_miss_tokens"] == 0
 
-    def test_direct_cache_hit_rate_present_on_direct_arm(self):
+    def test_direct_cache_hit_rate_from_paired_telemetry(self):
         results = [
-            _result({"assembly_mode": "direct", "cache_hit_tokens": 950, "cache_miss_tokens": 50}),
-            _result({"assembly_mode": "direct", "cache_hit_tokens": 900, "cache_miss_tokens": 100}),
+            _result({"assembly_mode": "curator"}, direct_cache=(950, 50)),
+            _result({"assembly_mode": "agent_solo"}, direct_cache=(900, 100)),
         ]
         summary = _build_run_summary(results, total_savings=0, pricing=None)
         assert summary["direct_cache_hit_rate"] == round(1850 / 2000, 4)
 
-    def test_direct_cache_hit_rate_absent_without_direct_turns(self):
+    def test_direct_cache_hit_rate_stable_key_defaults_zero(self):
+        """Stable-key contract: the field is ALWAYS present, 0.0 when the
+        provider reports no cache data (review finding P2-3)."""
         results = [_result({"assembly_mode": "curator", "cache_hit_tokens": 10, "cache_miss_tokens": 90})]
         summary = _build_run_summary(results, total_savings=5, pricing=None)
-        assert "direct_cache_hit_rate" not in summary
+        assert summary["direct_cache_hit_rate"] == 0.0
 
 
 class TestBuildGateInputs:
