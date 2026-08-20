@@ -85,6 +85,7 @@ class TestBuildGateInputs:
 class TestEvaluateKillCriterion:
     def test_pass_when_preservation_meets_threshold(self):
         runs = [{
+            "arm": "proxy_only",
             "fact_probes": [
                 {"direct_recall": 0.8, "arm_recall": 0.9},
                 {"direct_recall": 0.8, "arm_recall": 0.92},
@@ -97,6 +98,7 @@ class TestEvaluateKillCriterion:
 
     def test_fail_below_threshold(self):
         runs = [{
+            "arm": "proxy_only",
             "fact_probes": [
                 {"direct_recall": 0.8, "arm_recall": 0.82},
                 {"direct_recall": 0.8, "arm_recall": 0.84},
@@ -108,16 +110,63 @@ class TestEvaluateKillCriterion:
         assert verdict["required_preservation"] == 1.1
 
     def test_inconclusive_without_probes(self):
-        verdict = evaluate_kill_criterion([{"fact_probes": []}], kill_criterion=0.1)
+        verdict = evaluate_kill_criterion([{"arm": "proxy_only", "fact_probes": []}], kill_criterion=0.1)
         assert verdict["evaluated"] is False
         assert verdict["verdict"] == "INCONCLUSIVE"
 
-    def test_pools_probes_across_runs(self):
+    def test_pools_probes_across_treatment_runs(self):
         runs = [
-            {"fact_probes": [{"direct_recall": 0.6, "arm_recall": 0.75}]},
-            {"fact_probes": [{"direct_recall": 0.8, "arm_recall": 0.95}]},
+            {"arm": "proxy_only", "fact_probes": [{"direct_recall": 0.6, "arm_recall": 0.75}]},
+            {"arm": "proxy_plus_filter", "fact_probes": [{"direct_recall": 0.8, "arm_recall": 0.95}]},
         ]
         verdict = evaluate_kill_criterion(runs, kill_criterion=0.1)
         assert verdict["total_probes"] == 2
         assert verdict["avg_direct_recall"] == 0.7
         assert verdict["avg_arm_recall"] == 0.85
+
+    def test_ignores_direct_arm_runs(self):
+        """Direct-arm probes compare the baseline against itself (~1.0) and
+        must not dilute the pooled preservation toward FAIL."""
+        runs = [
+            {
+                "arm": "proxy_only",
+                "fact_probes": [{"direct_recall": 0.8, "arm_recall": 0.96}],
+            },
+            {
+                "arm": "direct",
+                "fact_probes": [{"direct_recall": 0.8, "arm_recall": 0.8}],
+            },
+        ]
+        verdict = evaluate_kill_criterion(runs, kill_criterion=0.1)
+        assert verdict["evaluated"] is True
+        assert verdict["total_probes"] == 1
+        assert verdict["avg_direct_recall"] == 0.8
+        assert verdict["avg_arm_recall"] == 0.96
+
+    def test_inconclusive_when_only_direct_arm_runs(self):
+        runs = [{"arm": "direct", "fact_probes": [{"direct_recall": 0.8, "arm_recall": 0.8}]}]
+        verdict = evaluate_kill_criterion(runs, kill_criterion=0.1)
+        assert verdict["evaluated"] is False
+        assert verdict["verdict"] == "INCONCLUSIVE"
+
+    def test_inconclusive_when_baseline_recall_zero(self):
+        runs = [{
+            "arm": "proxy_only",
+            "fact_probes": [{"direct_recall": 0.0, "arm_recall": 0.5}],
+        }]
+        verdict = evaluate_kill_criterion(runs, kill_criterion=0.1)
+        assert verdict["evaluated"] is False
+        assert verdict["verdict"] == "INCONCLUSIVE"
+        assert "baseline" in verdict["reason"]
+
+    def test_skips_probes_missing_either_recall_key(self):
+        runs = [{
+            "arm": "proxy_only",
+            "fact_probes": [
+                {"direct_recall": 0.8, "arm_recall": 0.96},
+                {"direct_recall": 0.9},
+                {"arm_recall": 0.99},
+            ],
+        }]
+        verdict = evaluate_kill_criterion(runs, kill_criterion=0.1)
+        assert verdict["total_probes"] == 1

@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from ..core.arms import ARMS
+from ..core.arms import ARMS, PROXY_FAMILY_ARMS
 from ..core.api import (
     API_KEY,
     get_proxy_trace,
@@ -192,22 +192,43 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
 
     The front-load/gate strategy is only worth building if lean context beats
     bloated context by at least ``kill_criterion`` (ratio terms; 0.1 = arm
-    recall must be >= 110% of direct recall). Pools fact-probe recalls across
-    all runs and compares arm vs direct.
+    recall must be >= 110% of direct recall).
+
+    Only proxy-family (treatment) runs are pooled. Direct-arm runs compare the
+    baseline against itself — arm_history IS direct_history there, so their
+    probes report preservation ~= 1.0 and pooling them would bias the gate
+    toward FAIL. Probes missing either recall side are skipped so both
+    averages come from the same probe set.
     """
-    probes = [p for run in runs for p in run.get("fact_probes", [])]
-    direct_recalls = [p["direct_recall"] for p in probes if "direct_recall" in p]
-    arm_recalls = [p["arm_recall"] for p in probes if "arm_recall" in p]
-    if not direct_recalls or not arm_recalls:
+    probes = [
+        p for run in runs
+        if run.get("arm") in PROXY_FAMILY_ARMS
+        for p in run.get("fact_probes", [])
+        if "direct_recall" in p and "arm_recall" in p
+    ]
+    if not probes:
         return {
             "evaluated": False,
             "verdict": "INCONCLUSIVE",
-            "reason": "no fact-probe recall data (run without --no-probes and include a direct arm)",
+            "reason": (
+                "no fact-probe recall data from proxy-family arms "
+                "(run without --no-probes and include a proxy arm)"
+            ),
             "kill_criterion": kill_criterion,
         }
-    avg_direct = sum(direct_recalls) / len(direct_recalls)
-    avg_arm = sum(arm_recalls) / len(arm_recalls)
-    preservation = avg_arm / avg_direct if avg_direct > 0 else 0.0
+    avg_direct = sum(p["direct_recall"] for p in probes) / len(probes)
+    avg_arm = sum(p["arm_recall"] for p in probes) / len(probes)
+    if avg_direct <= 0:
+        return {
+            "evaluated": False,
+            "verdict": "INCONCLUSIVE",
+            "reason": "baseline (direct) recall is 0; preservation ratio is undefined",
+            "kill_criterion": kill_criterion,
+            "avg_direct_recall": round(avg_direct, 4),
+            "avg_arm_recall": round(avg_arm, 4),
+            "total_probes": len(probes),
+        }
+    preservation = avg_arm / avg_direct
     passed = preservation >= 1.0 + kill_criterion
     return {
         "evaluated": True,
@@ -583,6 +604,7 @@ def run_experiment(
     max_turns: int | None = None,
     pricing: PricingModel | None = None,
     poll_interval_s: float = 3.0,
+    kill_criterion: float = 0.1,
 ) -> Path:
     """Run a named experiment across scenarios x arms x budgets."""
     experiment_dir = output_dir / "experiments" / experiment_name
@@ -636,6 +658,18 @@ def run_experiment(
         ],
     }
     metadata["completed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    kill_verdict = evaluate_kill_criterion(all_results, kill_criterion)
+    metadata["kill_criterion"] = kill_verdict
+    print(f"\n  Kill-criterion (Phase-0 hard gate, threshold {kill_criterion}):")
+    if kill_verdict.get("evaluated"):
+        print(f"    verdict:               {kill_verdict['verdict']}")
+        print(f"    avg direct recall:     {kill_verdict['avg_direct_recall']}")
+        print(f"    avg arm recall:        {kill_verdict['avg_arm_recall']}")
+        print(f"    recall preservation:   {kill_verdict['recall_preservation']} "
+              f"(required >= {kill_verdict['required_preservation']})")
+        print(f"    probes pooled:         {kill_verdict['total_probes']}")
+    else:
+        print(f"    INCONCLUSIVE: {kill_verdict['reason']}")
     with open(experiment_dir / "experiment.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)
 

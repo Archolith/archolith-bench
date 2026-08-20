@@ -712,6 +712,11 @@ def _run_proxy(args: argparse.Namespace) -> None:
             print(f"ERROR: Unknown arm '{arm_name}'. Available: {', '.join(ARMS)}", file=sys.stderr)
             sys.exit(1)
 
+    if args.kill_criterion < 0:
+        print("ERROR: --kill-criterion must be >= 0 (negative values would make the gate always pass)",
+              file=sys.stderr)
+        sys.exit(1)
+
     scenarios: list[Scenario] = []
     if args.all:
         scenarios = [Scenario.from_file(p) for p in list_scenarios()]
@@ -773,6 +778,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
             max_turns=args.turns,
             pricing=pricing,
             poll_interval_s=args.poll_interval,
+            kill_criterion=args.kill_criterion,
         )
         _publish_cli_evidence(
             args,
