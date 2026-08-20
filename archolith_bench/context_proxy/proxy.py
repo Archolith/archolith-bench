@@ -41,7 +41,7 @@ from ..core.report import save_results
 from ..core.scenario import Scenario, build_turn_messages, is_tool_turn
 from .checkpoints import checkpoint_path, load_checkpoint, save_checkpoint
 from .continuity import ContinuityTracker
-from .probes import run_fact_probes
+from .probes import run_fact_probes, run_task_success_checks, summarize_task_success
 from .restart import run_restart_bootstrap
 
 COLLAPSE_CONSECUTIVE_LIMIT = 2
@@ -276,6 +276,7 @@ def run_benchmark(
 
     results: list[dict] = []
     probe_results: list[dict] = []
+    task_success_results: list[dict] = []
     direct_history: list[dict] = []
     arm_history: list[dict] = []
     # Pin a known session id for this run and send it as X-Session-ID on every proxy
@@ -293,6 +294,7 @@ def run_benchmark(
         if ckpt and ckpt["scenario"] == scenario.name and ckpt.get("arm") == arm and ckpt.get("budget") == budget:
             results = ckpt["results"]
             probe_results = ckpt["probe_results"]
+            task_success_results = ckpt.get("task_success_results", [])
             direct_history = ckpt["direct_history"]
             arm_history = ckpt["arm_history"]
             proxy_session_id = ckpt.get("proxy_session_id")
@@ -444,6 +446,14 @@ def run_benchmark(
 
             continuity_turn = tracker.observe_turn(i, arm_text)
 
+            # Main-line task-success checks (cache-respecting Phase 0): the
+            # quality instrument for agent-solo scenarios -- asserts the
+            # agent's actual response still carries expected signals after
+            # history compression, where fact probes never fire.
+            task_success_results.extend(run_task_success_checks(
+                scenario.task_success_checks, i, arm_text, direct_text,
+            ))
+
             # Agent-solo tool-continuation turns naturally produce short
             # responses (the model just acknowledges the tool result before the
             # next step). That is normal agent behavior, NOT output collapse /
@@ -512,6 +522,7 @@ def run_benchmark(
                 ckpt_path, scenario.name, arm, budget,
                 results, probe_results,
                 direct_history, arm_history, proxy_session_id,
+                task_success_results=task_success_results,
             )
 
             if collapse_abort and consecutive_collapses >= COLLAPSE_CONSECUTIVE_LIMIT:
@@ -547,6 +558,11 @@ def run_benchmark(
             "recall_preservation": round(avg_arm_recall / avg_direct_recall, 3) if avg_direct_recall > 0 else 0,
         }
 
+    quality = {**probe_summary}
+    task_success_summary = summarize_task_success(task_success_results)
+    if task_success_summary:
+        quality["task_success"] = task_success_summary
+
     aborted = consecutive_collapses >= COLLAPSE_CONSECUTIVE_LIMIT
 
     if not results:
@@ -579,12 +595,13 @@ def run_benchmark(
         "abort_reason": f"output_collapse_{COLLAPSE_CONSECUTIVE_LIMIT}_consecutive" if aborted else "",
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "summary": summary,
-        "quality": probe_summary,
+        "quality": quality,
         "continuity": asdict(final_continuity),
         "bootstrap": bootstrap_result,
         "config_snapshot": config_snapshot,
         "turns": results,
         "fact_probes": probe_results,
+        "task_success_checks": task_success_results,
     }
 
     return data

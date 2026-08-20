@@ -50,6 +50,59 @@ def _keyword_hit(keyword: str, response_text: str) -> bool:
     return all(token in response_tokens for token in keyword_tokens)
 
 
+def run_task_success_checks(
+    checks: list,
+    turn_index: int,
+    arm_text: str,
+    direct_text: str,
+) -> list[dict]:
+    """Evaluate main-line task-success checks scheduled for this turn.
+
+    Unlike fact probes (side-questions measuring recall), task-success checks
+    assert that the agent's ACTUAL response still contains expected signals
+    after history compression -- the quality instrument for agent-solo
+    scenarios where tool-loop turns are compressed but no probe fires.
+    """
+    results = []
+    for check in checks:
+        if check.after_turn != turn_index:
+            continue
+        total = len(check.keywords)
+        arm_hits = sum(1 for kw in check.keywords if _keyword_hit(kw, arm_text))
+        direct_hits = sum(1 for kw in check.keywords if _keyword_hit(kw, direct_text))
+        results.append({
+            "after_turn": check.after_turn,
+            "description": check.description,
+            "keywords": check.keywords,
+            "total_keywords": total,
+            "arm_hits": arm_hits,
+            "direct_hits": direct_hits,
+            "arm_pass": total > 0 and arm_hits == total,
+            "direct_pass": total > 0 and direct_hits == total,
+        })
+        status = "PASS" if results[-1]["arm_pass"] else "FAIL"
+        print(f"  [task]   After turn {turn_index}: {status} -- "
+              f"arm {arm_hits}/{total} vs direct {direct_hits}/{total} success signals"
+              + (f" ({check.description})" if check.description else ""))
+    return results
+
+
+def summarize_task_success(task_results: list[dict]) -> dict:
+    """Aggregate per-turn task-success check results into a summary block."""
+    if not task_results:
+        return {}
+    arm_passed = sum(1 for r in task_results if r.get("arm_pass"))
+    direct_passed = sum(1 for r in task_results if r.get("direct_pass"))
+    total = len(task_results)
+    return {
+        "total_checks": total,
+        "arm_passed": arm_passed,
+        "direct_passed": direct_passed,
+        "arm_success_rate": round(arm_passed / total, 3),
+        "direct_success_rate": round(direct_passed / total, 3),
+    }
+
+
 def run_fact_probes(
     client: httpx.Client,
     scenario: Scenario,
