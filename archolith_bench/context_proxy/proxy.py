@@ -117,6 +117,22 @@ def _select_trace_turn(trace_turns: list[dict], loop_index: int) -> dict:
     return {}
 
 
+def _build_gate_inputs(trace_turn: dict) -> dict:
+    """3-axis gate decision inputs (cache-respecting strategy Phase 0).
+
+    Emitted per turn so the cost x quality x recall compress/curate gate can
+    be tuned from real traces instead of assumed constants.
+    """
+    return {
+        "tokens_removed": trace_turn.get("savings_tokens", 0),
+        "tokens_rewritten": trace_turn.get("rewritten_tokens", 0),
+        "cache_hit_tokens": trace_turn.get("cache_hit_tokens", 0),
+        "cache_miss_tokens": trace_turn.get("cache_miss_tokens", 0),
+        "savings_ratio": trace_turn.get("savings_ratio", 0.0),
+        "assembly_mode": trace_turn.get("assembly_mode", "passthrough"),
+    }
+
+
 def _build_run_summary(
     results: list[dict],
     *,
@@ -142,9 +158,67 @@ def _build_run_summary(
         "collapsed_turns": collapsed_turns,
         "collapse_rate": round(len(collapsed_turns) / len(results), 3) if results else 0,
     }
+    # Cache-hit-rate promoted to a first-class summary field (cache-respecting
+    # strategy Phase 0). Cache tokens are recorded per turn on the trace; the
+    # arm-side split decides whether compression preserved the upstream prefix
+    # cache or busted it.
+    total_cache_hit = sum(r["trace"].get("cache_hit_tokens", 0) for r in results)
+    total_cache_miss = sum(r["trace"].get("cache_miss_tokens", 0) for r in results)
+    total_cache = total_cache_hit + total_cache_miss
+    summary["cache_hit_rate"] = round(total_cache_hit / total_cache, 4) if total_cache > 0 else 0.0
+    summary["total_cache_hit_tokens"] = total_cache_hit
+    summary["total_cache_miss_tokens"] = total_cache_miss
+    # Passthrough-baseline split: only turns that bypassed the proxy record the
+    # baseline's own upstream cache telemetry, so this field appears on
+    # direct-arm runs (and stays absent otherwise rather than reading as 0).
+    direct_cache_hit = sum(
+        r["trace"].get("cache_hit_tokens", 0) for r in results
+        if r["trace"].get("assembly_mode") == "direct"
+    )
+    direct_cache_miss = sum(
+        r["trace"].get("cache_miss_tokens", 0) for r in results
+        if r["trace"].get("assembly_mode") == "direct"
+    )
+    direct_cache = direct_cache_hit + direct_cache_miss
+    if direct_cache > 0:
+        summary["direct_cache_hit_rate"] = round(direct_cache_hit / direct_cache, 4)
     if pricing is not None and results:
         summary.update(_compute_cost_summary(results, pricing))
     return summary
+
+
+def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
+    """Evaluate the Phase-0 hard gate across completed runs.
+
+    The front-load/gate strategy is only worth building if lean context beats
+    bloated context by at least ``kill_criterion`` (ratio terms; 0.1 = arm
+    recall must be >= 110% of direct recall). Pools fact-probe recalls across
+    all runs and compares arm vs direct.
+    """
+    probes = [p for run in runs for p in run.get("fact_probes", [])]
+    direct_recalls = [p["direct_recall"] for p in probes if "direct_recall" in p]
+    arm_recalls = [p["arm_recall"] for p in probes if "arm_recall" in p]
+    if not direct_recalls or not arm_recalls:
+        return {
+            "evaluated": False,
+            "verdict": "INCONCLUSIVE",
+            "reason": "no fact-probe recall data (run without --no-probes and include a direct arm)",
+            "kill_criterion": kill_criterion,
+        }
+    avg_direct = sum(direct_recalls) / len(direct_recalls)
+    avg_arm = sum(arm_recalls) / len(arm_recalls)
+    preservation = avg_arm / avg_direct if avg_direct > 0 else 0.0
+    passed = preservation >= 1.0 + kill_criterion
+    return {
+        "evaluated": True,
+        "verdict": "PASS" if passed else "FAIL",
+        "kill_criterion": kill_criterion,
+        "avg_direct_recall": round(avg_direct, 4),
+        "avg_arm_recall": round(avg_arm, 4),
+        "recall_preservation": round(preservation, 4),
+        "required_preservation": round(1.0 + kill_criterion, 4),
+        "total_probes": len(probes),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -387,6 +461,11 @@ def run_benchmark(
                 "trace": trace_turn,
                 "continuity": continuity_turn,
             }
+
+            # 3-axis gate decision inputs (cache-respecting strategy Phase 0):
+            # emitted per turn so the cost x quality x recall gate can be tuned
+            # from real traces instead of assumed constants.
+            result["gate_inputs"] = _build_gate_inputs(trace_turn)
 
             if pricing is not None:
                 turn_cost = compute_turn_cost(trace_turn, pricing)
