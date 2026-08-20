@@ -168,20 +168,14 @@ def _build_run_summary(
     summary["cache_hit_rate"] = round(total_cache_hit / total_cache, 4) if total_cache > 0 else 0.0
     summary["total_cache_hit_tokens"] = total_cache_hit
     summary["total_cache_miss_tokens"] = total_cache_miss
-    # Passthrough-baseline split: only turns that bypassed the proxy record the
-    # baseline's own upstream cache telemetry, so this field appears on
-    # direct-arm runs (and stays absent otherwise rather than reading as 0).
-    direct_cache_hit = sum(
-        r["trace"].get("cache_hit_tokens", 0) for r in results
-        if r["trace"].get("assembly_mode") == "direct"
-    )
-    direct_cache_miss = sum(
-        r["trace"].get("cache_miss_tokens", 0) for r in results
-        if r["trace"].get("assembly_mode") == "direct"
-    )
+    # Passthrough-baseline split from PAIRED telemetry: every turn records the
+    # direct request's own upstream cache split on result["direct"], so this
+    # field is meaningful for every arm. Stable key per the plan contract --
+    # always present, 0.0 when the provider reports no cache data.
+    direct_cache_hit = sum(r["direct"].get("cache_hit_tokens", 0) for r in results)
+    direct_cache_miss = sum(r["direct"].get("cache_miss_tokens", 0) for r in results)
     direct_cache = direct_cache_hit + direct_cache_miss
-    if direct_cache > 0:
-        summary["direct_cache_hit_rate"] = round(direct_cache_hit / direct_cache, 4)
+    summary["direct_cache_hit_rate"] = round(direct_cache_hit / direct_cache, 4) if direct_cache > 0 else 0.0
     if pricing is not None and results:
         summary.update(_compute_cost_summary(results, pricing))
     return summary
@@ -356,6 +350,11 @@ def run_benchmark(
             )
             direct_input = direct_usage.get("prompt_tokens", direct_est)
             direct_output = direct_usage.get("completion_tokens", estimate_tokens(direct_text))
+            # Paired baseline cache telemetry: every arm turn sends the same
+            # direct request, so its cache split is always available. Recorded
+            # on result["direct"] for every arm (review finding: discarding it
+            # on proxy arms broke paired arm-vs-direct cache analysis).
+            direct_hit, direct_miss = _upstream_cache_split(direct_usage, direct_input)
             print(f"  [direct] {direct_input} in / {direct_output} out in {direct_latency:.0f}ms")
 
             if is_filter_only:
@@ -386,7 +385,6 @@ def run_benchmark(
             elif is_direct_arm:
                 arm_text, arm_latency, arm_usage = direct_text, direct_latency, direct_usage
                 arm_input, arm_output = direct_input, direct_output
-                direct_hit, direct_miss = _upstream_cache_split(direct_usage, direct_input)
                 print(f"  [arm={arm}] Using direct baseline (no proxy)")
                 trace_turn = {
                     "assembly_mode": "direct",
@@ -481,6 +479,9 @@ def run_benchmark(
                     "latency_ms": round(direct_latency, 1),
                     "response_preview": direct_text[:150] if direct_text else "",
                     "response": direct_text,
+                    # Paired baseline cache split (see capture above).
+                    "cache_hit_tokens": direct_hit,
+                    "cache_miss_tokens": direct_miss,
                 },
                 "arm": {
                     "input_tokens": arm_input,
@@ -622,8 +623,13 @@ def run_experiment(
     pricing: PricingModel | None = None,
     poll_interval_s: float = 3.0,
     kill_criterion: float = 0.1,
-) -> Path:
-    """Run a named experiment across scenarios x arms x budgets."""
+) -> dict:
+    """Run a named experiment across scenarios x arms x budgets.
+
+    Returns {"experiment_dir": Path, "runs": [run data dicts],
+    "metadata": experiment.json contents incl. the kill-criterion verdict} so
+    callers can publish complete evidence artifacts.
+    """
     experiment_dir = output_dir / "experiments" / experiment_name
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
@@ -694,4 +700,8 @@ def run_experiment(
         print_cross_scenario_summary(all_results)
 
     print(f"\n  Experiment '{experiment_name}' complete -- {len(all_results)} runs saved to {experiment_dir}")
-    return experiment_dir
+    return {
+        "experiment_dir": experiment_dir,
+        "runs": all_results,
+        "metadata": metadata,
+    }

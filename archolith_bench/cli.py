@@ -786,7 +786,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
 
     _resolve_output_dir(args, "context_proxy", "proxy")
     if args.experiment:
-        run_experiment(
+        experiment_result = run_experiment(
             experiment_name=args.experiment,
             scenarios=scenarios,
             arms=arm_names,
@@ -802,6 +802,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
             poll_interval_s=args.poll_interval,
             kill_criterion=args.kill_criterion,
         )
+        experiment_metadata = experiment_result["metadata"]
         _publish_cli_evidence(
             args,
             title=f"Proxy experiment evidence: {args.experiment}",
@@ -813,13 +814,15 @@ def _run_proxy(args: argparse.Namespace) -> None:
                 "Experiment mode writes detailed per-run artifacts under the experiment directory.",
                 "Public launch copy requires current tracked launch configuration evidence.",
             ],
-            metric_rows=[],
+            metric_rows=_proxy_metric_rows(experiment_result["runs"]),
             artifact={
                 "experiment": args.experiment,
                 "scenarios": [s.name for s in scenarios],
                 "arms": arm_names,
                 "budgets": budgets,
                 "output_dir": str(args.output_dir),
+                "results_summary": experiment_metadata.get("results_summary", []),
+                "kill_criterion": experiment_metadata.get("kill_criterion"),
             },
         )
         return
