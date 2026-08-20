@@ -619,3 +619,11 @@ acceptance report at `results/token-estimator-2026-06-20.md`.
 **feat(report):** BENCHMARKS.md proxy section gains effective cost, cache availability, and cost-verdict rows (PROXY CHEAPER / PROXY MORE EXPENSIVE / INCONCLUSIVE).
 
 **tests:** 13 new tests covering cache-split pricing, no-cache fallback, helper spend, zero-token turns, arm aggregation, pricing file overrides, and Anthropic write asymmetry.
+
+## 2026-08-20 - Phase-0 cache-respecting instrumentation (feat/cache-respecting-context)
+
+- `archolith_bench/suites/proxy.py` - Promoted cache-hit-rate to run-summary fields (arm-side `cache_hit_rate` + token totals; `direct_cache_hit_rate` on direct-arm runs); added per-turn 3-axis gate decision inputs via `_build_gate_inputs`; added `evaluate_kill_criterion` pooling fact-probe recalls across runs.
+- `archolith_bench/cli.py` - Added `--kill-criterion` flag (default 0.1) to the proxy subcommand; verdict printed after runs and attached to the evidence artifact.
+- `tests/test_proxy_suite.py` - New: 10 tests covering summary cache fields, gate-input mirroring, and kill-criterion pass/fail/inconclusive/pooled cases.
+
+Plan: `projects/archolith/.agent/plans/archolith-context-cache-respecting-implementation-plan.md` Phase 0 (items 1.1, 1.2, 1.4).
