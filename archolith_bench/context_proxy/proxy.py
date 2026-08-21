@@ -234,6 +234,72 @@ def _build_run_summary(
     return summary
 
 
+def _paired_proxy_probes(runs: list[dict]) -> tuple[list[dict], int]:
+    """Return evaluable paired probes from treatment arms and skipped count."""
+    candidate_probes = [
+        p for run in runs
+        if run.get("arm") in PROXY_FAMILY_ARMS
+        for p in run.get("fact_probes", [])
+    ]
+    probes = [
+        p for p in candidate_probes
+        if "direct_recall" in p and "arm_recall" in p
+    ]
+    return probes, len(candidate_probes) - len(probes)
+
+
+def evaluate_recall_gate(runs: list[dict], noninferiority_margin: float = 0.05) -> dict:
+    """Evaluate Gate 0 v2 as pooled recall non-inferiority.
+
+    The treatment passes when its pooled paired-probe recall is no more than
+    ``noninferiority_margin`` below direct recall. This remains meaningful when
+    the direct model is near the 1.0 ceiling, unlike the legacy relative-uplift
+    rule. A 0.05 margin means "within five percentage points of direct."
+
+    Historical Gate 0 evidence is reproduced by ``evaluate_kill_criterion``;
+    existing results must not be silently regraded with this evaluator.
+    """
+    if not 0 <= noninferiority_margin <= 1:
+        raise ValueError("noninferiority_margin must be between 0 and 1")
+
+    probes, skipped_probes = _paired_proxy_probes(runs)
+    if not probes:
+        return {
+            "evaluated": False,
+            "verdict": "INCONCLUSIVE",
+            "reason": (
+                "no evaluable fact-probe recall data from proxy-family arms "
+                "(run without --no-probes and include a proxy arm)"
+            ),
+            "gate_version": 2,
+            "gate_type": "recall_noninferiority",
+            "noninferiority_margin": noninferiority_margin,
+            "total_probes": 0,
+            "skipped_probes": skipped_probes,
+        }
+
+    avg_direct = sum(p["direct_recall"] for p in probes) / len(probes)
+    avg_arm = sum(p["arm_recall"] for p in probes) / len(probes)
+    recall_delta = avg_arm - avg_direct
+    required_arm_recall = max(0.0, avg_direct - noninferiority_margin)
+    passed = avg_arm >= required_arm_recall
+    preservation = avg_arm / avg_direct if avg_direct > 0 else None
+    return {
+        "evaluated": True,
+        "verdict": "PASS" if passed else "FAIL",
+        "gate_version": 2,
+        "gate_type": "recall_noninferiority",
+        "noninferiority_margin": noninferiority_margin,
+        "avg_direct_recall": round(avg_direct, 4),
+        "avg_arm_recall": round(avg_arm, 4),
+        "recall_delta": round(recall_delta, 4),
+        "required_arm_recall": round(required_arm_recall, 4),
+        "recall_preservation": round(preservation, 4) if preservation is not None else None,
+        "total_probes": len(probes),
+        "skipped_probes": skipped_probes,
+    }
+
+
 def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
     """Evaluate the Phase-0 hard gate across completed runs.
 
@@ -247,16 +313,7 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
     toward FAIL. Probes missing either recall side are skipped so both
     averages come from the same probe set.
     """
-    candidate_probes = [
-        p for run in runs
-        if run.get("arm") in PROXY_FAMILY_ARMS
-        for p in run.get("fact_probes", [])
-    ]
-    probes = [
-        p for p in candidate_probes
-        if "direct_recall" in p and "arm_recall" in p
-    ]
-    skipped_probes = len(candidate_probes) - len(probes)
+    probes, skipped_probes = _paired_proxy_probes(runs)
     if not probes:
         return {
             "evaluated": False,
@@ -265,6 +322,8 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
                 "no evaluable fact-probe recall data from proxy-family arms "
                 "(run without --no-probes and include a proxy arm)"
             ),
+            "gate_version": 1,
+            "gate_type": "legacy_relative_uplift",
             "kill_criterion": kill_criterion,
             "total_probes": 0,
             "skipped_probes": skipped_probes,
@@ -276,6 +335,8 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
             "evaluated": False,
             "verdict": "INCONCLUSIVE",
             "reason": "baseline (direct) recall is 0; preservation ratio is undefined",
+            "gate_version": 1,
+            "gate_type": "legacy_relative_uplift",
             "kill_criterion": kill_criterion,
             "avg_direct_recall": round(avg_direct, 4),
             "avg_arm_recall": round(avg_arm, 4),
@@ -287,6 +348,8 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
     return {
         "evaluated": True,
         "verdict": "PASS" if passed else "FAIL",
+        "gate_version": 1,
+        "gate_type": "legacy_relative_uplift",
         "kill_criterion": kill_criterion,
         "avg_direct_recall": round(avg_direct, 4),
         "avg_arm_recall": round(avg_arm, 4),
@@ -726,7 +789,8 @@ def run_experiment(
     max_turns: int | None = None,
     pricing: PricingModel | None = None,
     poll_interval_s: float = 3.0,
-    kill_criterion: float = 0.1,
+    kill_criterion: float | None = None,
+    recall_margin: float = 0.05,
     run_probes: bool = True,
     run_restart: bool = True,
     collapse_abort: bool = True,
@@ -734,7 +798,7 @@ def run_experiment(
     """Run a named experiment across scenarios x arms x budgets.
 
     Returns {"experiment_dir": Path, "runs": [run data dicts],
-    "metadata": experiment.json contents incl. the kill-criterion verdict} so
+    "metadata": experiment.json contents incl. the versioned recall-gate verdict} so
     callers can publish complete evidence artifacts.
     """
     experiment_dir = output_dir / "experiments" / experiment_name
@@ -772,6 +836,7 @@ def run_experiment(
     metadata = {
         "experiment": experiment_name,
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "model": model,
         "arms": arms,
         "budgets": [b for b in budgets],
         "scenarios": [s.name for s in scenarios],
@@ -793,20 +858,32 @@ def run_experiment(
         ],
     }
     metadata["completed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    kill_verdict = evaluate_kill_criterion(all_results, kill_criterion)
-    metadata["kill_criterion"] = kill_verdict
-    print(f"\n  Kill-criterion (Phase-0 hard gate, threshold {kill_criterion}):")
-    if kill_verdict.get("evaluated"):
-        print(f"    verdict:               {kill_verdict['verdict']}")
-        print(f"    avg direct recall:     {kill_verdict['avg_direct_recall']}")
-        print(f"    avg arm recall:        {kill_verdict['avg_arm_recall']}")
-        print(f"    recall preservation:   {kill_verdict['recall_preservation']} "
-              f"(required >= {kill_verdict['required_preservation']})")
-        print(f"    probes pooled:         {kill_verdict['total_probes']}")
-        if kill_verdict.get("skipped_probes"):
-            print(f"    probes deferred:       {kill_verdict['skipped_probes']}")
+    if kill_criterion is None:
+        gate_verdict = evaluate_recall_gate(all_results, recall_margin)
     else:
-        print(f"    INCONCLUSIVE: {kill_verdict['reason']}")
+        gate_verdict = evaluate_kill_criterion(all_results, kill_criterion)
+    metadata["recall_gate"] = gate_verdict
+    if kill_criterion is not None:
+        metadata["kill_criterion"] = gate_verdict
+    if gate_verdict.get("gate_type") == "legacy_relative_uplift":
+        print(f"\n  Gate 0 v1 (legacy relative uplift, threshold {kill_criterion}):")
+    else:
+        print(f"\n  Gate 0 v2 (recall non-inferiority, margin {recall_margin}):")
+    if gate_verdict.get("evaluated"):
+        print(f"    verdict:               {gate_verdict['verdict']}")
+        print(f"    avg direct recall:     {gate_verdict['avg_direct_recall']}")
+        print(f"    avg arm recall:        {gate_verdict['avg_arm_recall']}")
+        if gate_verdict.get("gate_type") == "legacy_relative_uplift":
+            print(f"    recall preservation:   {gate_verdict['recall_preservation']} "
+                  f"(required >= {gate_verdict['required_preservation']})")
+        else:
+            print(f"    recall delta:          {gate_verdict['recall_delta']} "
+                  f"(arm required >= {gate_verdict['required_arm_recall']})")
+        print(f"    probes pooled:         {gate_verdict['total_probes']}")
+        if gate_verdict.get("skipped_probes"):
+            print(f"    probes deferred:       {gate_verdict['skipped_probes']}")
+    else:
+        print(f"    INCONCLUSIVE: {gate_verdict['reason']}")
     with open(experiment_dir / "experiment.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)
 

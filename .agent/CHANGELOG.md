@@ -1,6 +1,26 @@
 # archolith-bench Changelog
 
 ## 2026-11-29 - A bad --run-id fails before the run; CI drops py3.11
+## 2026-08-21 - Amend Gate 0 for near-ceiling upstream recall
+
+Gate 0 v2 now evaluates pooled paired-probe recall as absolute
+non-inferiority: treatment passes when it is within five percentage points of
+direct recall by default (`--recall-margin 0.05`). This replaces the old +10%
+relative-uplift rule as the CLI default because a direct baseline near 1.0 made
+that requirement mathematically unreachable.
+
+The historical evaluator remains available by explicitly passing
+`--kill-criterion 0.1`; legacy experiment metadata is preserved under both
+`recall_gate` and `kill_criterion`. Existing v1 evidence is not silently
+regraded. A fresh, predeclared run against the current upstream model is
+required for a v2 decision. The corrected Phase 1 result below remains a
+historical v1 FAIL and would also miss the v2 default margin.
+
+Implementation: added the versioned evaluator and result schema, CLI validation
+and output, experiment/evidence metadata, near-ceiling/zero-baseline/deferred
+probe regressions, v2 default tests, and legacy opt-in compatibility coverage.
+
+## 2026-08-21 - Supersede Gate 0 result with corrected Phase 1-enabled pool
 
 - `--run-id` is checked when the arguments are parsed, and the harness resolves its run dir before
   `run_ab`, so a malformed or taken run id no longer runs the whole (paid) benchmark first. The four

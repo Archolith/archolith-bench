@@ -56,10 +56,13 @@ def _add_common_proxy_args(parser: argparse.ArgumentParser) -> None:
                         help="Output directory (default: a fresh results/context_proxy/<suite>/<run_id>/)")
     parser.add_argument("--api-key", default=None, help="API key")
     parser.add_argument("--no-probes", action="store_true", help="Skip fact probes")
-    parser.add_argument("--kill-criterion", type=float, default=0.1,
-                        help="Phase-0 hard gate (cache-respecting strategy): the front-load/gate "
-                             "strategy only survives if pooled treatment-arm recall >= (1 + criterion) x "
-                             "pooled direct recall from fact probes. Default: 0.1")
+    parser.add_argument("--recall-margin", type=float, default=0.05,
+                        help="Gate 0 v2 recall non-inferiority margin. Treatment passes when pooled "
+                             "recall is within this absolute margin of direct. Default: 0.05")
+    parser.add_argument("--kill-criterion", type=float, default=None,
+                        help="LEGACY Gate 0 v1 relative-uplift threshold. Supplying this flag selects "
+                             "the historical rule: treatment/direct >= 1 + criterion. Omit it for "
+                             "the v2 non-inferiority gate")
     parser.add_argument("--no-restart", action="store_true", help="Skip restart/bootstrap scoring")
     parser.add_argument("--no-collapse-abort", action="store_true",
                         help="Don't abort an arm on consecutive short-output turns "
@@ -217,20 +220,43 @@ def _stamp_served_provenance(out_path: Path, prov: dict, output_format: str) -> 
         f.write("\n## Menhir provenance\n\n```json\n" + json.dumps(prov, indent=2) + "\n```\n")
 
 
-def _print_kill_criterion(kill_verdict: dict, threshold: float) -> None:
-    """Print the Phase-0 kill-criterion verdict block."""
-    print(f"\n  Kill-criterion (Phase-0 hard gate, threshold {threshold}):")
-    if kill_verdict.get("evaluated"):
-        print(f"    verdict:               {kill_verdict['verdict']}")
-        print(f"    avg direct recall:     {kill_verdict['avg_direct_recall']}")
-        print(f"    avg arm recall:        {kill_verdict['avg_arm_recall']}")
-        print(f"    recall preservation:   {kill_verdict['recall_preservation']} "
-              f"(required >= {kill_verdict['required_preservation']})")
-        print(f"    probes pooled:         {kill_verdict['total_probes']}")
-        if kill_verdict.get("skipped_probes"):
-            print(f"    probes deferred:       {kill_verdict['skipped_probes']}")
+def _print_recall_gate(verdict: dict) -> None:
+    """Print a version-aware Gate 0 recall verdict block."""
+    if verdict.get("gate_type") == "legacy_relative_uplift":
+        print(f"\n  Gate 0 v1 (legacy relative uplift, threshold {verdict['kill_criterion']}):")
     else:
-        print(f"    INCONCLUSIVE: {kill_verdict['reason']}")
+        print(f"\n  Gate 0 v2 (recall non-inferiority, margin {verdict['noninferiority_margin']}):")
+    if not verdict.get("evaluated"):
+        print(f"    INCONCLUSIVE: {verdict['reason']}")
+        return
+    print(f"    verdict:               {verdict['verdict']}")
+    print(f"    avg direct recall:     {verdict['avg_direct_recall']}")
+    print(f"    avg arm recall:        {verdict['avg_arm_recall']}")
+    if verdict.get("gate_type") == "legacy_relative_uplift":
+        print(f"    recall preservation:   {verdict['recall_preservation']} "
+              f"(required >= {verdict['required_preservation']})")
+    else:
+        print(f"    recall delta:          {verdict['recall_delta']} "
+              f"(arm required >= {verdict['required_arm_recall']})")
+    print(f"    probes pooled:         {verdict['total_probes']}")
+    if verdict.get("skipped_probes"):
+        print(f"    probes deferred:       {verdict['skipped_probes']}")
+
+
+def _validate_recall_gate_args(args: argparse.Namespace) -> None:
+    if not 0 <= args.recall_margin <= 1:
+        print("ERROR: --recall-margin must be between 0 and 1", file=sys.stderr)
+        sys.exit(1)
+    if args.kill_criterion is not None and args.kill_criterion < 0:
+        print("ERROR: --kill-criterion must be >= 0", file=sys.stderr)
+        sys.exit(1)
+
+
+def _evaluate_configured_recall_gate(runs: list[dict], args: argparse.Namespace) -> dict:
+    from .context_proxy.proxy import evaluate_kill_criterion, evaluate_recall_gate
+    if args.kill_criterion is not None:
+        return evaluate_kill_criterion(runs, args.kill_criterion)
+    return evaluate_recall_gate(runs, args.recall_margin)
 
 
 def _proxy_metric_rows(results: list[dict]) -> list[dict]:
@@ -717,7 +743,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _run_proxy(args: argparse.Namespace) -> None:
-    from .context_proxy.proxy import evaluate_kill_criterion, run_benchmark, run_experiment
+    from .context_proxy.proxy import run_benchmark, run_experiment
 
     if args.list:
         print("Available scenarios:")
@@ -736,10 +762,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
             print(f"ERROR: Unknown arm '{arm_name}'. Available: {', '.join(ARMS)}", file=sys.stderr)
             sys.exit(1)
 
-    if args.kill_criterion < 0:
-        print("ERROR: --kill-criterion must be >= 0 (negative values would make the gate always pass)",
-              file=sys.stderr)
-        sys.exit(1)
+    _validate_recall_gate_args(args)
 
     scenarios: list[Scenario] = []
     if args.all:
@@ -802,6 +825,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
             max_turns=args.turns,
             pricing=pricing,
             poll_interval_s=args.poll_interval,
+            recall_margin=args.recall_margin,
             kill_criterion=args.kill_criterion,
             run_probes=not args.no_probes,
             run_restart=not args.no_restart,
@@ -827,6 +851,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
                 "budgets": budgets,
                 "output_dir": str(args.output_dir),
                 "results_summary": experiment_metadata.get("results_summary", []),
+                "recall_gate": experiment_metadata.get("recall_gate"),
                 "kill_criterion": experiment_metadata.get("kill_criterion"),
             },
         )
@@ -864,8 +889,8 @@ def _run_proxy(args: argparse.Namespace) -> None:
     if len(all_results) > 1:
         print_cross_scenario_summary(all_results)
 
-    kill_verdict = evaluate_kill_criterion(all_results, args.kill_criterion)
-    _print_kill_criterion(kill_verdict, args.kill_criterion)
+    gate_verdict = _evaluate_configured_recall_gate(all_results, args)
+    _print_recall_gate(gate_verdict)
 
     _publish_cli_evidence(
         args,
@@ -879,7 +904,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
             "Public launch copy requires current launch config and HEADLINE-NUMBERS.md approval.",
         ],
         metric_rows=_proxy_metric_rows(all_results),
-        artifact={"runs": all_results, "kill_criterion": kill_verdict},
+        artifact={"runs": all_results, "recall_gate": gate_verdict},
     )
 
 
@@ -927,13 +952,9 @@ def _run_filter(args: argparse.Namespace) -> None:
 
 
 def _run_stack(args: argparse.Namespace) -> None:
-    from .context_proxy.proxy import evaluate_kill_criterion
     from .context_proxy.stack import run_stack_suite
 
-    if args.kill_criterion < 0:
-        print("ERROR: --kill-criterion must be >= 0 (negative values would make the gate always pass)",
-              file=sys.stderr)
-        sys.exit(1)
+    _validate_recall_gate_args(args)
 
     if args.list:
         print("Available scenarios:")
@@ -988,8 +1009,8 @@ def _run_stack(args: argparse.Namespace) -> None:
 
     print_four_way_table(all_arm_results)
 
-    kill_verdict = evaluate_kill_criterion(all_arm_results, args.kill_criterion)
-    _print_kill_criterion(kill_verdict, args.kill_criterion)
+    gate_verdict = _evaluate_configured_recall_gate(all_arm_results, args)
+    _print_recall_gate(gate_verdict)
 
     _publish_cli_evidence(
         args,
@@ -1003,7 +1024,7 @@ def _run_stack(args: argparse.Namespace) -> None:
             "Public launch copy requires current launch config and HEADLINE-NUMBERS.md approval.",
         ],
         metric_rows=_proxy_metric_rows(all_arm_results),
-        artifact={"runs": all_arm_results, "kill_criterion": kill_verdict},
+        artifact={"runs": all_arm_results, "recall_gate": gate_verdict},
     )
 
 
