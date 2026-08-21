@@ -803,6 +803,9 @@ def _run_proxy(args: argparse.Namespace) -> None:
             pricing=pricing,
             poll_interval_s=args.poll_interval,
             kill_criterion=args.kill_criterion,
+            run_probes=not args.no_probes,
+            run_restart=not args.no_restart,
+            collapse_abort=not args.no_collapse_abort,
         )
         experiment_metadata = experiment_result["metadata"]
         _publish_cli_evidence(

@@ -727,6 +727,9 @@ def run_experiment(
     pricing: PricingModel | None = None,
     poll_interval_s: float = 3.0,
     kill_criterion: float = 0.1,
+    run_probes: bool = True,
+    run_restart: bool = True,
+    collapse_abort: bool = True,
 ) -> dict:
     """Run a named experiment across scenarios x arms x budgets.
 
@@ -755,10 +758,15 @@ def run_experiment(
                     budget, experiment_dir, resume, api_key=api_key,
                     max_turns=max_turns, pricing=pricing,
                     poll_interval_s=poll_interval_s,
+                    run_probes=run_probes,
+                    run_restart=run_restart,
+                    collapse_abort=collapse_abort,
                 )
                 data["experiment"] = experiment_name
-                print_summary(data)
+                # Persist completed evidence before rendering. A display-only
+                # failure must not discard an otherwise valid paid run.
                 save_results(data, experiment_dir)
+                print_summary(data)
                 all_results.append(data)
 
     metadata = {

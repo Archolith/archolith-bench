@@ -24,7 +24,13 @@ from archolith_bench.suites.probes import (
     run_task_success_checks,
     summarize_task_success,
 )
-from archolith_bench.suites.proxy import _build_gate_inputs, _build_run_summary, evaluate_kill_criterion
+from archolith_bench.suites import proxy as proxy_module
+from archolith_bench.suites.proxy import (
+    _build_gate_inputs,
+    _build_run_summary,
+    evaluate_kill_criterion,
+    run_experiment,
+)
 
 
 def _result(trace: dict, direct_input: int = 1000, arm_input: int = 800,
@@ -363,3 +369,54 @@ class TestProxyMetricRows:
         assert rows[0]["recall_preservation"] is None
         assert rows[0]["cache_hit_rate"] is None
         assert rows[0]["task_success_rate"] is None
+
+
+def test_experiment_forwards_controls_and_saves_before_display(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    scenario = Scenario(name="s", description="d", system_prompt="sp", turns=[])
+    events: list[str] = []
+    received: dict = {}
+
+    def fake_run_benchmark(*args, **kwargs):
+        events.append("benchmark")
+        received.update(kwargs)
+        return {
+            "scenario": "s",
+            "budget": None,
+            "arm": "proxy_plus_filter_phase1",
+            "turns_run": 0,
+            "summary": {
+                "overall_savings_ratio": 0.0,
+                "total_direct_input_tokens": 0,
+                "total_proxy_input_tokens": 0,
+                "total_savings_tokens": 0,
+            },
+            "quality": {},
+            "fact_probes": [],
+        }
+
+    monkeypatch.setattr(proxy_module, "run_benchmark", fake_run_benchmark)
+    monkeypatch.setattr(proxy_module, "save_results", lambda *args: events.append("save"))
+    monkeypatch.setattr(proxy_module, "print_summary", lambda *args: events.append("print"))
+
+    run_experiment(
+        "experiment",
+        [scenario],
+        ["proxy_plus_filter_phase1"],
+        [None],
+        "http://proxy.test/v1",
+        "http://direct.test/v1",
+        "model",
+        tmp_path,
+        False,
+        "key",
+        run_probes=False,
+        run_restart=False,
+        collapse_abort=False,
+    )
+
+    assert received["run_probes"] is False
+    assert received["run_restart"] is False
+    assert received["collapse_abort"] is False
+    assert events[:3] == ["benchmark", "save", "print"]
