@@ -30,6 +30,7 @@ from archolith_bench.suites.proxy import (
     _build_gate_inputs,
     _build_run_summary,
     evaluate_kill_criterion,
+    evaluate_recall_gate,
     run_experiment,
 )
 
@@ -217,6 +218,78 @@ class TestEvaluateKillCriterion:
         }]
         verdict = evaluate_kill_criterion(runs, kill_criterion=0.1)
         assert verdict["total_probes"] == 1
+
+
+class TestEvaluateRecallGateV2:
+    def test_passes_within_absolute_margin_at_ceiling(self):
+        runs = [{
+            "arm": "proxy_only",
+            "fact_probes": [
+                {"direct_recall": 1.0, "arm_recall": 0.96},
+                {"direct_recall": 1.0, "arm_recall": 0.95},
+            ],
+        }]
+
+        verdict = evaluate_recall_gate(runs, noninferiority_margin=0.05)
+
+        assert verdict["gate_version"] == 2
+        assert verdict["gate_type"] == "recall_noninferiority"
+        assert verdict["verdict"] == "PASS"
+        assert verdict["avg_direct_recall"] == 1.0
+        assert verdict["avg_arm_recall"] == 0.955
+        assert verdict["required_arm_recall"] == 0.95
+        assert verdict["recall_delta"] == -0.045
+
+    def test_fails_outside_absolute_margin(self):
+        runs = [{
+            "arm": "proxy_plus_filter",
+            "fact_probes": [{"direct_recall": 0.99, "arm_recall": 0.88}],
+        }]
+
+        verdict = evaluate_recall_gate(runs, noninferiority_margin=0.05)
+
+        assert verdict["verdict"] == "FAIL"
+        assert verdict["required_arm_recall"] == 0.94
+        assert verdict["recall_delta"] == -0.11
+
+    def test_zero_baseline_is_defined(self):
+        runs = [{
+            "arm": "proxy_only",
+            "fact_probes": [{"direct_recall": 0.0, "arm_recall": 0.0}],
+        }]
+
+        verdict = evaluate_recall_gate(runs, noninferiority_margin=0.05)
+
+        assert verdict["evaluated"] is True
+        assert verdict["verdict"] == "PASS"
+        assert verdict["required_arm_recall"] == 0.0
+        assert verdict["recall_preservation"] is None
+
+    @pytest.mark.parametrize("margin", [-0.01, 1.01])
+    def test_rejects_invalid_margin(self, margin: float):
+        with pytest.raises(ValueError, match="between 0 and 1"):
+            evaluate_recall_gate([], noninferiority_margin=margin)
+
+    def test_skips_deferred_probes_and_direct_runs(self):
+        runs = [
+            {
+                "arm": "proxy_only",
+                "fact_probes": [
+                    {"direct_recall": 0.9, "arm_recall": 0.87},
+                    {"evaluable": False, "unevaluable_reason": "tool_call_response"},
+                ],
+            },
+            {
+                "arm": "direct",
+                "fact_probes": [{"direct_recall": 1.0, "arm_recall": 1.0}],
+            },
+        ]
+
+        verdict = evaluate_recall_gate(runs, noninferiority_margin=0.05)
+
+        assert verdict["total_probes"] == 1
+        assert verdict["skipped_probes"] == 1
+        assert verdict["verdict"] == "PASS"
 
 
 class TestTaskSuccessChecks:
@@ -419,7 +492,7 @@ def test_experiment_forwards_controls_and_saves_before_display(
     monkeypatch.setattr(proxy_module, "save_results", lambda *args: events.append("save"))
     monkeypatch.setattr(proxy_module, "print_summary", lambda *args: events.append("print"))
 
-    run_experiment(
+    result = run_experiment(
         "experiment",
         [scenario],
         ["proxy_plus_filter_phase1"],
@@ -439,3 +512,55 @@ def test_experiment_forwards_controls_and_saves_before_display(
     assert received["run_restart"] is False
     assert received["collapse_abort"] is False
     assert events[:3] == ["benchmark", "save", "print"]
+    assert result["metadata"]["model"] == "model"
+    assert result["metadata"]["recall_gate"]["gate_version"] == 2
+    assert result["metadata"]["recall_gate"]["noninferiority_margin"] == 0.05
+    assert "kill_criterion" not in result["metadata"]
+
+
+def test_experiment_preserves_legacy_gate_metadata(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    scenario = Scenario(name="s", description="d", system_prompt="sp", turns=[])
+
+    monkeypatch.setattr(
+        proxy_module,
+        "run_benchmark",
+        lambda *args, **kwargs: {
+            "scenario": "s",
+            "budget": None,
+            "arm": "proxy_only",
+            "turns_run": 0,
+            "summary": {
+                "overall_savings_ratio": 0.0,
+                "total_direct_input_tokens": 0,
+                "total_proxy_input_tokens": 0,
+                "total_savings_tokens": 0,
+            },
+            "quality": {},
+            "fact_probes": [{"direct_recall": 0.8, "arm_recall": 0.9}],
+        },
+    )
+    monkeypatch.setattr(proxy_module, "save_results", lambda *args: None)
+    monkeypatch.setattr(proxy_module, "print_summary", lambda *args: None)
+
+    result = run_experiment(
+        "legacy-experiment",
+        [scenario],
+        ["proxy_only"],
+        [None],
+        "http://proxy.test/v1",
+        "http://direct.test/v1",
+        "model",
+        tmp_path,
+        False,
+        "key",
+        kill_criterion=0.1,
+        run_probes=False,
+        run_restart=False,
+    )
+
+    gate = result["metadata"]["recall_gate"]
+    assert gate["gate_version"] == 1
+    assert gate["verdict"] == "PASS"
+    assert result["metadata"]["kill_criterion"] == gate
