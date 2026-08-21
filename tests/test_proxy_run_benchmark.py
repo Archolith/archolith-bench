@@ -258,3 +258,70 @@ def test_phase1_arm_records_activation_overrides_and_trace(
     assert data["turns"][0]["trace"]["prefix_frozen"] is True
     assert data["summary"]["warm_start_turns"] == 1
     assert data["summary"]["prefix_frozen_turns"] == 1
+
+
+def test_phase2_arm_overrides_and_trace_passthrough(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """The Phase 2 arm applies all four overrides and passes trace evidence."""
+    _patch_offline_dependencies(monkeypatch)
+    monkeypatch.setattr(proxy.time, "sleep", lambda *_: None)
+    trace_calls = 0
+
+    def fake_get_proxy_trace(*args, **kwargs):
+        nonlocal trace_calls
+        trace_calls += 1
+        if trace_calls == 1:
+            # Baseline prefetch sees no prior turns for this session.
+            return {"error": "trace session detail 404"}
+        return {
+            "turns": [{
+                "turn_id": "phase2-turn-1",
+                "request_timestamp": proxy.time.time(),
+                "turn_number": 1,
+                "assembly_mode": "curator",
+                "warm_start": True,
+                "prefix_frozen": True,
+                "phase2_enabled": True,
+                "phase2_appended": True,
+                "prefix_intact": True,
+                "prefix_invalidated": False,
+            }],
+        }
+
+    monkeypatch.setattr(proxy, "get_proxy_trace", fake_get_proxy_trace)
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn"]),
+        "proxy_plus_filter_phase2",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    overrides = data["arm_config_overrides"]
+    assert overrides["filter_enabled"] is True
+    assert overrides["assembler_freeze_prefix"] is True
+    assert overrides["assembler_freeze_turn"] == 1
+    assert overrides["assembler_append_only"] is True
+
+    turn_trace = data["turns"][0]["trace"]
+    assert turn_trace["phase2_enabled"] is True
+    assert turn_trace["phase2_appended"] is True
+    assert turn_trace["prefix_intact"] is True
+    assert turn_trace["prefix_invalidated"] is False
+
+
+def test_phase2_arm_registered_as_proxy_family_and_phase1_untouched() -> None:
+    from archolith_bench.arms import ARMS, PROXY_FAMILY_ARMS
+
+    assert ARMS["proxy_plus_filter_phase2"]["proxy_enabled"] is True
+    assert "proxy_plus_filter_phase2" in PROXY_FAMILY_ARMS
+    p1 = ARMS["proxy_plus_filter_phase1"]
+    assert "assembler_append_only" not in p1["config_overrides"]
+    assert p1["config_overrides"]["assembler_freeze_prefix"] is True

@@ -515,6 +515,10 @@ def run_benchmark(
                     "turn": i,
                     "warm_start": None,
                     "prefix_frozen": False,
+                    "phase2_enabled": False,
+                    "phase2_appended": False,
+                    "prefix_intact": None,
+                    "prefix_invalidated": False,
                 }
             elif is_direct_arm:
                 arm_text, arm_latency, arm_usage = direct_text, direct_latency, direct_usage
@@ -542,6 +546,10 @@ def run_benchmark(
                     "turn": i,
                     "warm_start": None,
                     "prefix_frozen": False,
+                    "phase2_enabled": False,
+                    "phase2_appended": False,
+                    "prefix_intact": None,
+                    "prefix_invalidated": False,
                 }
             else:
                 trace_before = get_proxy_trace(
@@ -591,6 +599,11 @@ def run_benchmark(
                     "turn": i,
                     "warm_start": trace_turn.get("warm_start"),
                     "prefix_frozen": bool(trace_turn.get("prefix_frozen", False)),
+                    # Phase 2 append-only evidence (plan §3).
+                    "phase2_enabled": bool(trace_turn.get("phase2_enabled", False)),
+                    "phase2_appended": bool(trace_turn.get("phase2_appended", False)),
+                    "prefix_intact": trace_turn.get("prefix_intact"),
+                    "prefix_invalidated": bool(trace_turn.get("prefix_invalidated", False)),
                 }
 
             continuity_turn = tracker.observe_turn(i, arm_text)

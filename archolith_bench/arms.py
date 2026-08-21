@@ -56,6 +56,17 @@ ARM_DEFINITIONS = {
             "assembler_freeze_turn": 1,
         },
     },
+    "proxy_plus_filter_phase2": {
+        "label": "Proxy + filter + Phase 2 append-only",
+        "filter_enabled": True,
+        "proxy_enabled": True,
+        "config_overrides": {
+            "filter_enabled": True,
+            "assembler_freeze_prefix": True,
+            "assembler_freeze_turn": 1,
+            "assembler_append_only": True,
+        },
+    },
     "proxy_typed_state": {
         "label": "Proxy + typed state",
         "filter_enabled": True,

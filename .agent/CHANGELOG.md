@@ -1,5 +1,11 @@
 # archolith-bench Changelog
 
+## 2026-08-21 - Phase 2 append-only benchmark arm (feat/cache-respecting-context)
+
+- `archolith_bench/arms.py` - New arm `proxy_plus_filter_phase2`: enables `filter_enabled`, `assembler_freeze_prefix`, `assembler_freeze_turn = 1`, and `assembler_append_only` via per-session config overrides. Registered in `PROXY_FAMILY_ARMS` (treatment family for gate pooling). The existing `proxy_plus_filter_phase1` arm is untouched.
+- `archolith_bench/suites/proxy.py` - Per-turn trace records now carry the Phase 2 evidence fields (`phase2_enabled`, `phase2_appended`, `prefix_intact`, `prefix_invalidated`) with safe defaults on no-trace and direct-arm turns, so a future Gate 0 v2 run can prove the append path was active and the prefix stayed intact.
+- `tests/test_proxy_run_benchmark.py` - New: offline test that the Phase 2 arm applies all four overrides and passes trace evidence through to run results; registration/family test asserting the phase1 arm remains without the Phase 2 flag.
+
 ## 2026-08-21 - Amend Gate 0 for near-ceiling upstream recall
 
 Gate 0 v2 now evaluates pooled paired-probe recall as absolute
