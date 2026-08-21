@@ -107,11 +107,21 @@ def print_summary(data: dict) -> None:
 
     if data.get("quality"):
         q = data["quality"]
-        print("\n  Fact Probe Quality:")
-        print(f"    Probes run:              {q['total_probes']}")
-        print(f"    Avg direct recall:       {q['avg_direct_recall']:.1%}")
-        print(f"    Avg arm recall:          {q.get('avg_arm_recall', q.get('avg_proxy_recall', 0)):.1%}")
-        print(f"    Recall preservation:     {q['recall_preservation']:.1%}")
+        # Probe stats and task-success stats live in the same quality dict but
+        # are present independently — a short run can have task checks without
+        # fact probes (or vice versa), so guard each block separately.
+        if "total_probes" in q:
+            print("\n  Fact Probe Quality:")
+            print(f"    Probes run:              {q['total_probes']}")
+            print(f"    Avg direct recall:       {q['avg_direct_recall']:.1%}")
+            print(f"    Avg arm recall:          {q.get('avg_arm_recall', q.get('avg_proxy_recall', 0)):.1%}")
+            print(f"    Recall preservation:     {q['recall_preservation']:.1%}")
+        ts = q.get("task_success")
+        if ts:
+            print("\n  Task Success:")
+            print(f"    Checks run:              {ts.get('total_checks', 0)}")
+            print(f"    Arm pass rate:           {ts.get('arm_success_rate', 0):.1%}")
+            print(f"    Direct pass rate:        {ts.get('direct_success_rate', 0):.1%}")
 
     if data.get("continuity"):
         c = data["continuity"]
