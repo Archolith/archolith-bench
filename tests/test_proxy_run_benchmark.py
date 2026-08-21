@@ -212,3 +212,43 @@ def test_tool_call_responses_are_retained_and_do_not_trigger_collapse(
     assert all(turn["arm"]["collapsed"] is False for turn in data["turns"])
     assert data["turns"][0]["arm"]["tool_calls"] == tool_calls
     assert any("exec_command" in message.get("content", "") for message in observed_histories[1])
+
+
+def test_proxy_arm_records_the_trace_of_its_own_request(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    calls = _patch_offline_dependencies(monkeypatch)
+    monkeypatch.setattr(proxy.time, "sleep", lambda *_: None)
+    trace_calls = 0
+
+    def fake_get_proxy_trace(*args, **kwargs):
+        nonlocal trace_calls
+        trace_calls += 1
+        if trace_calls == 1:
+            return {"error": "trace session detail 404"}
+        return {
+            "turns": [{
+                "turn_id": "new-turn-1",
+                "request_timestamp": proxy.time.time(),
+                "turn_number": 1,
+                "assembly_mode": "curator",
+            }],
+        }
+
+    monkeypatch.setattr(proxy, "get_proxy_trace", fake_get_proxy_trace)
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn"]),
+        "proxy_plus_filter",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert len(calls) == 2
+    assert data["turns"][0]["trace"]["assembly_mode"] == "curator"

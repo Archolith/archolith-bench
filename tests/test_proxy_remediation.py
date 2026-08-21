@@ -9,28 +9,28 @@ from archolith_bench.cli import _add_common_proxy_args
 from archolith_bench.context_proxy.proxy import (
     _build_run_summary,
     _compute_upstream_input_reduction_ratio,
-    _select_trace_turn,
+    _select_new_trace_turn,
     run_benchmark,
     run_experiment,
 )
 from archolith_bench.context_proxy.stack import run_stack_suite
 
 
-def test_trace_turn_selection_uses_one_based_loop_index():
+def test_trace_turn_selection_uses_request_identity_not_loop_index():
     turns = [
-        {"turn_number": 1, "value": "first"},
-        {"turn_number": 2, "value": "second"},
-        {"turn_number": 3, "value": "third"},
+        {"turn_id": "old", "turn_number": 8, "request_timestamp": 100.0},
+        {"turn_id": "new", "turn_number": 1, "request_timestamp": 201.0},
     ]
 
-    assert _select_trace_turn(turns, 1)["value"] == "first"
+    selected = _select_new_trace_turn(turns, {"old"}, request_started_at=200.0)
+    assert selected is not None
+    assert selected["turn_id"] == "new"
 
 
-def test_trace_turn_selection_falls_back_to_last_turn(capsys):
-    turns = [{"turn_number": 2, "value": "second"}]
+def test_trace_turn_selection_never_falls_back_to_stale_turn():
+    turns = [{"turn_id": "old", "turn_number": 2, "request_timestamp": 100.0}]
 
-    assert _select_trace_turn(turns, 3)["value"] == "second"
-    assert "trace turn 3 not found" in capsys.readouterr().out
+    assert _select_new_trace_turn(turns, {"old"}, request_started_at=200.0) is None
 
 
 def test_upstream_input_reduction_ratio_uses_direct_baseline():

@@ -109,16 +109,62 @@ def _compute_upstream_input_reduction_ratio(total_direct_input: int, total_arm_i
     return round((total_direct_input - total_arm_input) / total_direct_input, 4) if total_direct_input else 0.0
 
 
-def _select_trace_turn(trace_turns: list[dict], loop_index: int) -> dict:
-    """Select the 1-based proxy trace turn for a 1-based benchmark loop index."""
-    expected_turn = loop_index
-    for turn in reversed(trace_turns):
-        if turn.get("turn_number") == expected_turn:
-            return turn
-    if trace_turns:
-        print(f"  [WARN] trace turn {expected_turn} not found; using last available")
-        return trace_turns[-1]
-    return {}
+def _select_new_trace_turn(
+    trace_turns: list[dict],
+    known_turn_ids: set[str],
+    request_started_at: float,
+) -> dict | None:
+    """Select the newly-created trace for one proxy request.
+
+    Proxy turn numbers count user turns, while benchmark loop indexes also include
+    agent-solo tool continuations and probe requests. Correlating those counters can
+    therefore select the wrong trace. Use the proxy's unique turn id and request
+    timestamp instead.
+    """
+    candidates = []
+    for turn in trace_turns:
+        turn_id = str(turn.get("turn_id") or "")
+        if not turn_id or turn_id in known_turn_ids:
+            continue
+        timestamp = turn.get("request_timestamp", turn.get("created_at"))
+        if timestamp is not None and float(timestamp) < request_started_at - 0.5:
+            continue
+        candidates.append(turn)
+    if not candidates:
+        return None
+    return max(
+        candidates,
+        key=lambda turn: float(turn.get("request_timestamp", turn.get("created_at", 0.0)) or 0.0),
+    )
+
+
+def _wait_for_new_trace_turn(
+    client: httpx.Client,
+    proxy_url: str,
+    session_id: str,
+    known_turn_ids: set[str],
+    request_started_at: float,
+    *,
+    poll_interval_s: float,
+    timeout_s: float = 45.0,
+) -> dict:
+    """Poll until the exact request trace is visible; never borrow a stale turn."""
+    deadline = time.monotonic() + timeout_s
+    last_error = "trace not visible"
+    while True:
+        trace = get_proxy_trace(client, proxy_url, session_id=session_id)
+        if trace.get("error"):
+            last_error = str(trace["error"])
+        else:
+            selected = _select_new_trace_turn(
+                trace.get("turns", []), known_turn_ids, request_started_at,
+            )
+            if selected is not None:
+                return selected
+            last_error = "no new trace turn matched the completed proxy request"
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"proxy trace correlation timed out after {timeout_s:.0f}s: {last_error}")
+        time.sleep(max(0.05, poll_interval_s))
 
 
 def _build_gate_inputs(trace_turn: dict) -> dict:
@@ -425,7 +471,16 @@ def run_benchmark(
                     "turn": i,
                 }
             else:
+                trace_before = get_proxy_trace(
+                    client, proxy_url, session_id=proxy_session_id,
+                )
+                known_turn_ids = {
+                    str(item.get("turn_id"))
+                    for item in trace_before.get("turns", [])
+                    if item.get("turn_id")
+                }
                 print(f"  [arm={arm}] Sending {len(arm_history)} messages (~{arm_est} tokens)...")
+                arm_request_started_at = time.time()
                 arm_text, arm_latency, arm_usage = send_chat(
                     client, proxy_url, _key, arm_history, model,
                     session_id=proxy_session_id, session_config=arm_config,
@@ -435,12 +490,14 @@ def run_benchmark(
                 arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
                 print(f"  [arm={arm}] {arm_input} in / {arm_output} out in {arm_latency:.0f}ms")
 
-                time.sleep(poll_interval_s)
-                trace = get_proxy_trace(client, proxy_url, session_id=proxy_session_id)
-                if trace.get("error"):
-                    print(f"  [trace]  WARNING: {trace['error']}")
-                trace_turns = trace.get("turns", [])
-                trace_turn = _select_trace_turn(trace_turns, i)
+                trace_turn = _wait_for_new_trace_turn(
+                    client,
+                    proxy_url,
+                    proxy_session_id or "",
+                    known_turn_ids,
+                    arm_request_started_at,
+                    poll_interval_s=poll_interval_s,
+                )
 
                 trace_turn = {
                     "assembly_mode": trace_turn.get("assembly_mode", "unknown"),
