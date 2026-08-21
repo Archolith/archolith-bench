@@ -1,5 +1,12 @@
 # archolith-bench Changelog
 
+## 2026-08-21 - Phase 2 arm review fix: drop dead filter override
+
+Review found the Phase 2 arm's `filter_enabled: True` config override is dead: the proxy's `SESSION_CONFIG_DENYLIST` rejects `filter_enabled` in `X-Session-Config`, so the arm silently depended on the proxy process's ambient `FILTER_ENABLED` environment setting.
+
+- `archolith_bench/arms.py` - Removed the dead `filter_enabled` key from `proxy_plus_filter_phase2.config_overrides`; documented that the arm REQUIRES ambient `FILTER_ENABLED=true` and that effective settings must be verified via `GET /admin/config` before any measured run. The phase1 arm (same latent pattern) is intentionally untouched per task constraints — flagged for follow-up.
+- `tests/test_proxy_run_benchmark.py` - Override assertions updated: `filter_enabled` must be ABSENT from the overrides; assembler keys still asserted present.
+
 ## 2026-08-21 - Phase 2 append-only benchmark arm (feat/cache-respecting-context)
 
 - `archolith_bench/arms.py` - New arm `proxy_plus_filter_phase2`: enables `filter_enabled`, `assembler_freeze_prefix`, `assembler_freeze_turn = 1`, and `assembler_append_only` via per-session config overrides. Registered in `PROXY_FAMILY_ARMS` (treatment family for gate pooling). The existing `proxy_plus_filter_phase1` arm is untouched.

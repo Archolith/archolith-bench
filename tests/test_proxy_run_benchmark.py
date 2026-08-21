@@ -305,7 +305,10 @@ def test_phase2_arm_overrides_and_trace_passthrough(
     )
 
     overrides = data["arm_config_overrides"]
-    assert overrides["filter_enabled"] is True
+    # filter_enabled is denied via X-Session-Config (SESSION_CONFIG_DENYLIST);
+    # the arm must not carry it as a dead override — filtering comes from the
+    # proxy process environment instead.
+    assert "filter_enabled" not in overrides
     assert overrides["assembler_freeze_prefix"] is True
     assert overrides["assembler_freeze_turn"] == 1
     assert overrides["assembler_append_only"] is True

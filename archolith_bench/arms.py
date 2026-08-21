@@ -57,11 +57,16 @@ ARM_DEFINITIONS = {
         },
     },
     "proxy_plus_filter_phase2": {
+        # filter_enabled CANNOT be enabled via X-Session-Config: the proxy
+        # SESSION_CONFIG_DENYLIST rejects it (config/constants.py). This arm
+        # therefore REQUIRES the proxy process to run with FILTER_ENABLED=true
+        # in its environment — verify effective settings via GET /admin/config
+        # before any measured run.
         "label": "Proxy + filter + Phase 2 append-only",
         "filter_enabled": True,
         "proxy_enabled": True,
         "config_overrides": {
-            "filter_enabled": True,
+            # Non-denied keys only; assembler flags are session-allowed.
             "assembler_freeze_prefix": True,
             "assembler_freeze_turn": 1,
             "assembler_append_only": True,
