@@ -220,14 +220,25 @@ def test_phase1_arm_records_activation_overrides_and_trace(
 ) -> None:
     calls = _patch_offline_dependencies(monkeypatch)
     monkeypatch.setattr(proxy.time, "sleep", lambda *_: None)
-    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {
-        "turns": [{
-            "turn_number": 1,
-            "assembly_mode": "curator",
-            "warm_start": True,
-            "prefix_frozen": True,
-        }],
-    })
+    trace_calls = 0
+
+    def fake_get_proxy_trace(*args, **kwargs):
+        nonlocal trace_calls
+        trace_calls += 1
+        if trace_calls == 1:
+            return {"error": "trace session detail 404"}
+        return {
+            "turns": [{
+                "turn_id": "phase1-turn-1",
+                "request_timestamp": proxy.time.time(),
+                "turn_number": 1,
+                "assembly_mode": "curator",
+                "warm_start": True,
+                "prefix_frozen": True,
+            }],
+        }
+
+    monkeypatch.setattr(proxy, "get_proxy_trace", fake_get_proxy_trace)
 
     data = proxy.run_benchmark(
         _scenario(["first turn"]),
