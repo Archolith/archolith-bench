@@ -1,5 +1,38 @@
 # archolith-bench Changelog
 
+## 2026-08-21 - Supersede Gate 0 result with corrected Phase 1-enabled pool
+
+Supersedes the 2026-08-20 PASS below. That first pool is retained as historical
+evidence but is no longer authoritative: subsequent review fixed tool-call
+non-answer scoring, restart/session handling, trace correlation, and experiment
+evidence persistence, then added an explicit Phase 1 frozen-prefix arm.
+
+The corrected six-scenario run used `proxy_plus_filter_phase1` with
+`assembler_freeze_prefix=true`, a fresh proxy before every scenario, and the
+preregistered `--kill-criterion 0.1`. The pooled evaluator returned **FAIL**:
+direct recall `0.9909`, treatment recall `0.8889`, preservation `0.8971`
+against the required `1.1000`, across 22 evaluable probes. Five tool-call probes
+were deferred and excluded from both sides of the gate calculation.
+
+| Scenario | Turns | Evaluated / total probes | Direct | Treatment | Preservation | Standalone |
+|---|---:|---:|---:|---:|---:|---|
+| tool_heavy | 12/12 | 1/2 | 1.0000 | 1.0000 | 1.0000 | FAIL |
+| code_review | 10/10 | 4/4 | 1.0000 | 1.0000 | 1.0000 | FAIL |
+| debugging | 12/12 | 4/4 | 1.0000 | 0.9643 | 0.9643 | FAIL |
+| ruler_recall | 15/15 | 8/8 | 1.0000 | 0.7790 | 0.7790 | FAIL |
+| taskflow | 16/16 | 4/4 | 1.0000 | 0.9167 | 0.9167 | FAIL |
+| long_agent | 30/30 | 1/5 | 0.8000 | 0.8000 | 1.0000 | FAIL |
+
+All 95 answer turns completed without a collapse abort. Phase 1 activation was
+confirmed in traces (`prefix_frozen_turns` was nonzero in every scenario).
+Proxy private memory remained below the 4 GB abort threshold, peaking at roughly
+1.22 GB in observed checks. The six authoritative artifacts live under
+`results/experiments/phase0-v3-phase1-*`.
+
+Measurement-integrity commits added before/during the run: `3257fe1` (tool-call
+and restart scoring), `0aaca2f` (Phase 1 arm), `6206b18` (request/trace
+correlation), and `05e5e5a` (experiment controls plus save-before-display).
+
 ## 2026-08-20 - Phase 0 live kill-criterion measurement
 
 Ran the six-scenario direct/proxy pool required by
