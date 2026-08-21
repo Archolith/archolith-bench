@@ -1,5 +1,34 @@
 # archolith-bench Changelog
 
+## 2026-08-20 - Phase 0 live kill-criterion measurement
+
+Ran the six-scenario direct/proxy pool required by
+`archolith-context-cache-respecting-implementation-plan.md` §1.4 with
+`--kill-criterion 0.1`. The preregistered pooled evaluator returned **PASS**:
+direct recall `0.8402`, treatment recall `0.9307`, preservation `1.1078`
+against the required `1.1000`, across 23 paired fact probes.
+
+| Scenario | Turns | Probes | Direct | Treatment | Preservation | Standalone |
+|---|---:|---:|---:|---:|---:|---|
+| tool_heavy | 12/12 | 2 | 0.2500 | 1.0000 | 4.0000 | PASS |
+| code_review | 10/10 | 4 | 1.0000 | 0.9083 | 0.9083 | FAIL |
+| debugging | 12/12 | 4 | 0.8310 | 0.8810 | 1.0602 | FAIL |
+| ruler_recall | 15/15 | 8 | 0.9375 | 0.9062 | 0.9667 | FAIL |
+| taskflow | 16/16 | 4 | 1.0000 | 1.0000 | 1.0000 | FAIL |
+| long_agent | 8/30 | 1 | 0.0000 | 1.0000 | undefined | INCONCLUSIVE |
+
+The formal result is narrow: `0.0078` above threshold. `long_agent` was
+aborted by the registered two-consecutive-output-collapse rule after 8/30 turns.
+A disclosed sensitivity calculation excluding that incomplete treatment run
+returns **FAIL** at `1.0560` preservation over 22 probes. The formal result was
+not changed or rerun after observing this sensitivity.
+
+Evidence is recorded at
+`results/experiments/phase0-pooled-verdict-2026-08-20/experiment.json`.
+During measurement, `archolith_bench/core/display.py` was fixed to render
+task-success-only runs without assuming `quality.total_probes`; commit
+`bcb123a`, 26 focused tests and changed-file Ruff passing.
+
 ## 2026-08-10 - Preserve typed recall-packet evaluation tools and review artifacts
 
 Added durable noncanonical, recall-only instruments for comparing Menhir's full/query-filtered
