@@ -132,6 +132,8 @@ def _print_kill_criterion(kill_verdict: dict, threshold: float) -> None:
         print(f"    recall preservation:   {kill_verdict['recall_preservation']} "
               f"(required >= {kill_verdict['required_preservation']})")
         print(f"    probes pooled:         {kill_verdict['total_probes']}")
+        if kill_verdict.get("skipped_probes"):
+            print(f"    probes deferred:       {kill_verdict['skipped_probes']}")
     else:
         print(f"    INCONCLUSIVE: {kill_verdict['reason']}")
 

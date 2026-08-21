@@ -25,6 +25,10 @@ from ..arms import ARMS, PROXY_FAMILY_ARMS
 from ..core.api import (
     API_KEY,
     get_proxy_trace,
+    render_response,
+    response_finish_reason,
+    response_has_tool_calls,
+    response_tool_calls,
     send_chat,
     set_proxy_budget,
     snapshot_proxy_config,
@@ -144,7 +148,10 @@ def _build_run_summary(
     total_arm_input = sum(r["arm"]["input_tokens"] for r in results)
     collapsed_turns = [
         r["turn"] for r in results
-        if r["arm"]["output_tokens"] < COLLAPSE_TOKEN_THRESHOLD
+        if r["arm"].get(
+            "collapsed",
+            r["arm"]["output_tokens"] < COLLAPSE_TOKEN_THRESHOLD,
+        )
     ]
     summary: dict = {
         "total_direct_input_tokens": total_direct_input,
@@ -194,21 +201,27 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
     toward FAIL. Probes missing either recall side are skipped so both
     averages come from the same probe set.
     """
-    probes = [
+    candidate_probes = [
         p for run in runs
         if run.get("arm") in PROXY_FAMILY_ARMS
         for p in run.get("fact_probes", [])
+    ]
+    probes = [
+        p for p in candidate_probes
         if "direct_recall" in p and "arm_recall" in p
     ]
+    skipped_probes = len(candidate_probes) - len(probes)
     if not probes:
         return {
             "evaluated": False,
             "verdict": "INCONCLUSIVE",
             "reason": (
-                "no fact-probe recall data from proxy-family arms "
+                "no evaluable fact-probe recall data from proxy-family arms "
                 "(run without --no-probes and include a proxy arm)"
             ),
             "kill_criterion": kill_criterion,
+            "total_probes": 0,
+            "skipped_probes": skipped_probes,
         }
     avg_direct = sum(p["direct_recall"] for p in probes) / len(probes)
     avg_arm = sum(p["arm_recall"] for p in probes) / len(probes)
@@ -221,6 +234,7 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
             "avg_direct_recall": round(avg_direct, 4),
             "avg_arm_recall": round(avg_arm, 4),
             "total_probes": len(probes),
+            "skipped_probes": skipped_probes,
         }
     preservation = avg_arm / avg_direct
     passed = preservation >= 1.0 + kill_criterion
@@ -233,6 +247,7 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
         "recall_preservation": round(preservation, 4),
         "required_preservation": round(1.0 + kill_criterion, 4),
         "total_probes": len(probes),
+        "skipped_probes": skipped_probes,
     }
 
 
@@ -350,6 +365,7 @@ def run_benchmark(
             )
             direct_input = direct_usage.get("prompt_tokens", direct_est)
             direct_output = direct_usage.get("completion_tokens", estimate_tokens(direct_text))
+            direct_has_tool_calls = response_has_tool_calls(direct_text, direct_usage)
             # Paired baseline cache telemetry: every arm turn sends the same
             # direct request, so its cache split is always available. Recorded
             # on result["direct"] for every arm (review finding: discarding it
@@ -364,6 +380,7 @@ def run_benchmark(
                 )
                 arm_input = arm_usage.get("prompt_tokens", arm_est)
                 arm_output = arm_usage.get("completion_tokens", estimate_tokens(arm_text))
+                arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
                 arm_hit, arm_miss = _upstream_cache_split(arm_usage, arm_input)
                 print(f"  [arm={arm}] {arm_input} in / {arm_output} out in {arm_latency:.0f}ms (filter-only)")
                 trace_turn = {
@@ -385,6 +402,7 @@ def run_benchmark(
             elif is_direct_arm:
                 arm_text, arm_latency, arm_usage = direct_text, direct_latency, direct_usage
                 arm_input, arm_output = direct_input, direct_output
+                arm_has_tool_calls = direct_has_tool_calls
                 print(f"  [arm={arm}] Using direct baseline (no proxy)")
                 trace_turn = {
                     "assembly_mode": "direct",
@@ -414,6 +432,7 @@ def run_benchmark(
                 )
                 arm_input = arm_usage.get("prompt_tokens", arm_est)
                 arm_output = arm_usage.get("completion_tokens", estimate_tokens(arm_text))
+                arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
                 print(f"  [arm={arm}] {arm_input} in / {arm_output} out in {arm_latency:.0f}ms")
 
                 time.sleep(poll_interval_s)
@@ -450,6 +469,8 @@ def run_benchmark(
             # history compression, where fact probes never fire.
             task_success_results.extend(run_task_success_checks(
                 scenario.task_success_checks, i, arm_text, direct_text,
+                arm_has_tool_calls=arm_has_tool_calls,
+                direct_has_tool_calls=direct_has_tool_calls,
             ))
 
             # Agent-solo tool-continuation turns naturally produce short
@@ -457,17 +478,24 @@ def run_benchmark(
             # next step). That is normal agent behavior, NOT output collapse /
             # degeneration, so the collapse guard must not count them. Leave the
             # streak unchanged on tool-loop turns (neither increment nor reset).
-            if is_tool_turn(turn):
+            arm_collapsed = (
+                not is_tool_turn(turn)
+                and not arm_has_tool_calls
+                and arm_output < COLLAPSE_TOKEN_THRESHOLD
+            )
+            if is_tool_turn(turn) or arm_has_tool_calls:
                 pass
-            elif arm_output < COLLAPSE_TOKEN_THRESHOLD:
+            elif arm_collapsed:
                 consecutive_collapses += 1
                 print(f"  [WARN]   Output collapse: {arm_output} tokens "
                       f"(consecutive: {consecutive_collapses}/{COLLAPSE_CONSECUTIVE_LIMIT})")
             else:
                 consecutive_collapses = 0
 
-            direct_history.append({"role": "assistant", "content": direct_text})
-            arm_history.append({"role": "assistant", "content": arm_text})
+            direct_rendered = render_response(direct_text, direct_usage)
+            arm_rendered = render_response(arm_text, arm_usage)
+            direct_history.append({"role": "assistant", "content": direct_rendered})
+            arm_history.append({"role": "assistant", "content": arm_rendered})
 
             result = {
                 "turn": i,
@@ -477,8 +505,11 @@ def run_benchmark(
                     "input_tokens": direct_input,
                     "output_tokens": direct_output,
                     "latency_ms": round(direct_latency, 1),
-                    "response_preview": direct_text[:150] if direct_text else "",
-                    "response": direct_text,
+                    "response_preview": direct_rendered[:150],
+                    "response": direct_rendered,
+                    "has_tool_calls": direct_has_tool_calls,
+                    "tool_calls": response_tool_calls(direct_usage),
+                    "finish_reason": response_finish_reason(direct_usage),
                     # Paired baseline cache split (see capture above).
                     "cache_hit_tokens": direct_hit,
                     "cache_miss_tokens": direct_miss,
@@ -487,8 +518,12 @@ def run_benchmark(
                     "input_tokens": arm_input,
                     "output_tokens": arm_output,
                     "latency_ms": round(arm_latency, 1),
-                    "response_preview": arm_text[:150] if arm_text else "",
-                    "response": arm_text,
+                    "response_preview": arm_rendered[:150],
+                    "response": arm_rendered,
+                    "has_tool_calls": arm_has_tool_calls,
+                    "tool_calls": response_tool_calls(arm_usage),
+                    "finish_reason": response_finish_reason(arm_usage),
+                    "collapsed": arm_collapsed,
                 },
                 "trace": trace_turn,
                 "continuity": continuity_turn,
@@ -514,10 +549,11 @@ def run_benchmark(
                 )
                 probe_results.extend(probes)
                 for p in probes:
-                    tracker.record_probe_result(
-                        direct_recall=p.get("direct_recall", 0.0),
-                        arm_recall=p.get("arm_recall", 0.0),
-                    )
+                    if "direct_recall" in p and "arm_recall" in p:
+                        tracker.record_probe_result(
+                            direct_recall=p["direct_recall"],
+                            arm_recall=p["arm_recall"],
+                        )
 
             save_checkpoint(
                 ckpt_path, scenario.name, arm, budget,
@@ -550,14 +586,25 @@ def run_benchmark(
 
     probe_summary = {}
     if probe_results:
-        avg_direct_recall = sum(p["direct_recall"] for p in probe_results) / len(probe_results)
-        avg_arm_recall = sum(p["arm_recall"] for p in probe_results) / len(probe_results)
+        evaluated_probes = [
+            p for p in probe_results
+            if "direct_recall" in p and "arm_recall" in p
+        ]
         probe_summary = {
             "total_probes": len(probe_results),
-            "avg_direct_recall": round(avg_direct_recall, 3),
-            "avg_arm_recall": round(avg_arm_recall, 3),
-            "recall_preservation": round(avg_arm_recall / avg_direct_recall, 3) if avg_direct_recall > 0 else 0,
+            "evaluated_probes": len(evaluated_probes),
         }
+        if evaluated_probes:
+            avg_direct_recall = sum(p["direct_recall"] for p in evaluated_probes) / len(evaluated_probes)
+            avg_arm_recall = sum(p["arm_recall"] for p in evaluated_probes) / len(evaluated_probes)
+            probe_summary.update({
+                "avg_direct_recall": round(avg_direct_recall, 3),
+                "avg_arm_recall": round(avg_arm_recall, 3),
+                "recall_preservation": (
+                    round(avg_arm_recall / avg_direct_recall, 3)
+                    if avg_direct_recall > 0 else 0
+                ),
+            })
 
     quality = {**probe_summary}
     task_success_summary = summarize_task_success(task_success_results)
@@ -691,6 +738,8 @@ def run_experiment(
         print(f"    recall preservation:   {kill_verdict['recall_preservation']} "
               f"(required >= {kill_verdict['required_preservation']})")
         print(f"    probes pooled:         {kill_verdict['total_probes']}")
+        if kill_verdict.get("skipped_probes"):
+            print(f"    probes deferred:       {kill_verdict['skipped_probes']}")
     else:
         print(f"    INCONCLUSIVE: {kill_verdict['reason']}")
     with open(experiment_dir / "experiment.json", "w", encoding="utf-8") as f:

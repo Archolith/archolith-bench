@@ -168,3 +168,47 @@ def test_run_benchmark_checkpoint_json_is_removed_after_success(
     )
 
     assert list(tmp_path.glob(".checkpoint_*.json")) == []
+
+
+def test_tool_call_responses_are_retained_and_do_not_trigger_collapse(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    tool_calls = [{
+        "id": "call-1",
+        "type": "function",
+        "function": {"name": "exec_command", "arguments": '{"cmd":"pytest -q"}'},
+    }]
+    observed_histories: list[list[dict]] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        observed_histories.append(list(messages))
+        return "", 12.0, {
+            "prompt_tokens": len(messages) * 10,
+            "completion_tokens": 1,
+            "_response_tool_calls": tool_calls,
+            "_response_finish_reason": "tool_calls",
+        }
+
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(proxy, "snapshot_proxy_config", lambda *args, **kwargs: {"mode": "test"})
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn", "second turn", "third turn"]),
+        "direct",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert data["turns_run"] == 3
+    assert data["aborted"] is False
+    assert data["summary"]["collapsed_turns"] == []
+    assert all(turn["arm"]["has_tool_calls"] for turn in data["turns"])
+    assert all(turn["arm"]["collapsed"] is False for turn in data["turns"])
+    assert data["turns"][0]["arm"]["tool_calls"] == tool_calls
+    assert any("exec_command" in message.get("content", "") for message in observed_histories[1])

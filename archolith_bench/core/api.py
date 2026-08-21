@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 
 import httpx
@@ -16,6 +17,38 @@ PROXY_URL = os.getenv("PROXY_URL", f"http://localhost:{_proxy_port}/v1")
 DIRECT_URL = os.getenv("UPSTREAM_BASE_URL", "https://api.openai.com/v1")
 API_KEY = os.getenv("UPSTREAM_API_KEY", "")
 MODEL = os.getenv("BENCHMARK_MODEL", "gpt-4o-mini")
+
+_RESPONSE_TOOL_CALLS_KEY = "_response_tool_calls"
+_RESPONSE_FINISH_REASON_KEY = "_response_finish_reason"
+_TEXT_TOOL_CALL_RE = re.compile(r"<(?:｜｜DSML｜｜)?tool_calls?>", re.IGNORECASE)
+
+
+def response_tool_calls(usage: dict) -> list[dict]:
+    """Return structured tool calls captured from a chat completion."""
+    calls = usage.get(_RESPONSE_TOOL_CALLS_KEY, []) if usage else []
+    return calls if isinstance(calls, list) else []
+
+
+def response_finish_reason(usage: dict) -> str | None:
+    """Return the provider finish reason captured alongside usage telemetry."""
+    value = usage.get(_RESPONSE_FINISH_REASON_KEY) if usage else None
+    return str(value) if value is not None else None
+
+
+def response_has_tool_calls(text: str, usage: dict) -> bool:
+    """Detect structured or provider-rendered tool-call responses."""
+    return bool(response_tool_calls(usage) or _TEXT_TOOL_CALL_RE.search(text or ""))
+
+
+def render_response(text: str, usage: dict) -> str:
+    """Render content plus structured tool calls for evidence and safe history replay."""
+    calls = response_tool_calls(usage)
+    if not calls:
+        return text
+    rendered_calls = json.dumps(calls, ensure_ascii=False, sort_keys=True)
+    if text.strip():
+        return f"{text.rstrip()}\n\n[tool_calls]\n{rendered_calls}"
+    return f"[tool_calls]\n{rendered_calls}"
 
 
 def send_chat(
@@ -96,8 +129,12 @@ def send_chat(
         return f"[ERROR {resp.status_code}]: {resp.text[:300]}", latency_ms, {}
 
     data = resp.json()
-    text = data.get("choices", [{}])[0].get("message", {}).get("content", "") or ""
-    usage = data.get("usage", {})
+    choice = data.get("choices", [{}])[0]
+    message = choice.get("message", {})
+    text = message.get("content", "") or ""
+    usage = dict(data.get("usage") or {})
+    usage[_RESPONSE_TOOL_CALLS_KEY] = message.get("tool_calls") or []
+    usage[_RESPONSE_FINISH_REASON_KEY] = choice.get("finish_reason")
     return text, latency_ms, usage
 
 

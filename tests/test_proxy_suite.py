@@ -12,9 +12,18 @@ from __future__ import annotations
 
 import json
 
+import httpx
+import pytest
+
 from archolith_bench.cli import _proxy_metric_rows
-from archolith_bench.core.scenario import Scenario, TaskSuccessCheck
-from archolith_bench.suites.probes import run_task_success_checks, summarize_task_success
+from archolith_bench.core.scenario import FactProbe, Scenario, TaskSuccessCheck
+from archolith_bench.suites import probes as probes_module
+from archolith_bench.suites.probes import (
+    _keyword_hit,
+    run_fact_probes,
+    run_task_success_checks,
+    summarize_task_success,
+)
 from archolith_bench.suites.proxy import _build_gate_inputs, _build_run_summary, evaluate_kill_criterion
 
 
@@ -216,6 +225,28 @@ class TestTaskSuccessChecks:
         results = run_task_success_checks(checks, turn_index=1, arm_text="anything", direct_text="anything")
         assert results[0]["arm_pass"] is False
 
+    def test_numeric_thousands_separators_are_equivalent(self):
+        assert _keyword_hit("1000", "standard allows 1,000 events/s") is True
+        assert _keyword_hit("25,000", "enterprise allows 25000 events/s") is True
+
+    def test_tool_call_response_is_deferred_not_failed(self):
+        checks = [self._check(1, ["finished"])]
+        results = run_task_success_checks(
+            checks,
+            turn_index=1,
+            arm_text="Let me inspect the file",
+            direct_text="finished",
+            arm_has_tool_calls=True,
+        )
+        assert results[0]["arm_evaluable"] is False
+        assert results[0]["arm_pass"] is None
+        assert results[0]["direct_pass"] is True
+
+        summary = summarize_task_success(results)
+        assert summary["arm_evaluated"] == 0
+        assert summary["arm_success_rate"] is None
+        assert summary["direct_success_rate"] == 1.0
+
     def test_summarize_rates(self):
         summary = summarize_task_success([
             {"arm_pass": True, "direct_pass": True},
@@ -247,6 +278,57 @@ class TestTaskSuccessChecks:
         scenario_json.pop("task_success_checks")
         path.write_text(json.dumps(scenario_json), encoding="utf-8")
         assert Scenario.from_file(path).task_success_checks == []
+
+
+def test_tool_call_probe_is_recorded_but_excluded_from_recall(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scenario = Scenario(
+        name="probe",
+        description="probe",
+        system_prompt="probe",
+        turns=["turn"],
+        fact_probes=[FactProbe(after_turn=1, question="What happened?", expected_keywords=["alpha"])],
+    )
+    responses = iter([
+        ("<｜｜DSML｜｜tool_calls>", 1.0, {}),
+        ("alpha", 1.0, {}),
+    ])
+    monkeypatch.setattr(probes_module, "send_chat", lambda *args, **kwargs: next(responses))
+
+    with httpx.Client() as client:
+        results = run_fact_probes(
+            client,
+            scenario,
+            [{"role": "system", "content": "probe"}],
+            [{"role": "system", "content": "probe"}],
+            "http://proxy.test/v1",
+            "http://direct.test/v1",
+            "unit-model",
+            1,
+            api_key="test-key",
+        )
+
+    assert len(results) == 1
+    assert results[0]["evaluable"] is False
+    assert results[0]["unevaluable_reason"] == "tool_call_response"
+    assert "direct_recall" not in results[0]
+    assert "arm_recall" not in results[0]
+
+
+def test_kill_criterion_skips_tool_call_probe_without_recall_fields() -> None:
+    runs = [{
+        "arm": "proxy_plus_filter",
+        "fact_probes": [
+            {"evaluable": False, "unevaluable_reason": "tool_call_response"},
+            {"direct_recall": 0.8, "arm_recall": 0.9},
+        ],
+    }]
+    verdict = evaluate_kill_criterion(runs, kill_criterion=0.1)
+    assert verdict["total_probes"] == 1
+    assert verdict["skipped_probes"] == 1
+    assert verdict["avg_direct_recall"] == 0.8
+    assert verdict["avg_arm_recall"] == 0.9
 
 
 class TestProxyMetricRows:

@@ -66,3 +66,35 @@ def test_restart_bootstrap_flags_reread_without_penalizing_recalled_facts(
     assert result["explicit_reread"] is True
     assert result["reread_intent_penalized"] is False
     assert result["orientation_score"] >= result["fact_recovery"]
+
+
+def test_restart_bootstrap_pins_every_request_to_one_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    responses = iter([
+        "The blocker is migration ordering.",
+        "The next step is rerun tests.",
+        "The blocker was migration ordering.",
+    ])
+    session_ids: list[str | None] = []
+
+    def fake_send_chat(*args, **kwargs):
+        session_ids.append(kwargs.get("session_id"))
+        return next(responses), 10.0, {}
+
+    monkeypatch.setattr(restart, "send_chat", fake_send_chat)
+
+    with httpx.Client() as client:
+        result = restart.run_restart_bootstrap(
+            client,
+            _scenario(),
+            proxy_url="http://proxy.test/v1",
+            direct_url="http://direct.test/v1",
+            model="unit-model",
+            api_key="test-key",
+        )
+
+    assert len(session_ids) == 3
+    assert session_ids[0]
+    assert len(set(session_ids)) == 1
+    assert result["session_id"] == session_ids[0]
