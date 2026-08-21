@@ -566,6 +566,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _run_proxy(args: argparse.Namespace) -> None:
+    from .core.api import ArmPreflightError
     from .suites.proxy import run_benchmark, run_experiment
 
     if args.list:
@@ -633,26 +634,30 @@ def _run_proxy(args: argparse.Namespace) -> None:
             sys.exit(1)
 
     if args.experiment:
-        experiment_result = run_experiment(
-            experiment_name=args.experiment,
-            scenarios=scenarios,
-            arms=arm_names,
-            budgets=budgets,
-            proxy_url=args.proxy,
-            direct_url=args.direct,
-            model=args.model,
-            output_dir=args.output_dir,
-            resume=args.resume,
-            api_key=api_key,
-            max_turns=args.turns,
-            pricing=pricing,
-            poll_interval_s=args.poll_interval,
-            recall_margin=args.recall_margin,
-            kill_criterion=args.kill_criterion,
-            run_probes=not args.no_probes,
-            run_restart=not args.no_restart,
-            collapse_abort=not args.no_collapse_abort,
-        )
+        try:
+            experiment_result = run_experiment(
+                experiment_name=args.experiment,
+                scenarios=scenarios,
+                arms=arm_names,
+                budgets=budgets,
+                proxy_url=args.proxy,
+                direct_url=args.direct,
+                model=args.model,
+                output_dir=args.output_dir,
+                resume=args.resume,
+                api_key=api_key,
+                max_turns=args.turns,
+                pricing=pricing,
+                poll_interval_s=args.poll_interval,
+                recall_margin=args.recall_margin,
+                kill_criterion=args.kill_criterion,
+                run_probes=not args.no_probes,
+                run_restart=not args.no_restart,
+                collapse_abort=not args.no_collapse_abort,
+            )
+        except ArmPreflightError as e:
+            print(f"ABORTED: {e}", file=sys.stderr)
+            sys.exit(1)
         experiment_metadata = experiment_result["metadata"]
         _publish_cli_evidence(
             args,
@@ -694,16 +699,20 @@ def _run_proxy(args: argparse.Namespace) -> None:
                 print(f"  {scenario.description}")
                 print(f"{'#'*70}")
 
-                data = run_benchmark(
-                    scenario, arm_name, args.proxy, args.direct, args.model,
-                    budget, args.output_dir, args.resume, api_key=api_key,
-                    max_turns=args.turns,
-                    run_probes=not args.no_probes,
-                    run_restart=not args.no_restart,
-                    pricing=pricing,
-                    collapse_abort=not args.no_collapse_abort,
-                    poll_interval_s=args.poll_interval,
-                )
+                try:
+                    data = run_benchmark(
+                        scenario, arm_name, args.proxy, args.direct, args.model,
+                        budget, args.output_dir, args.resume, api_key=api_key,
+                        max_turns=args.turns,
+                        run_probes=not args.no_probes,
+                        run_restart=not args.no_restart,
+                        pricing=pricing,
+                        collapse_abort=not args.no_collapse_abort,
+                        poll_interval_s=args.poll_interval,
+                    )
+                except ArmPreflightError as e:
+                    print(f"ABORTED: {e}", file=sys.stderr)
+                    sys.exit(1)
                 print_summary(data)
                 save_results(data, args.output_dir)
                 all_results.append(data)

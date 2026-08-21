@@ -32,6 +32,7 @@ from ..core.api import (
     send_chat,
     set_proxy_budget,
     snapshot_proxy_config,
+    verify_arm_treatment,
 )
 from ..core.display import COLLAPSE_TOKEN_THRESHOLD, print_cross_scenario_summary, print_summary
 from ..core.metrics import (
@@ -447,7 +448,15 @@ def run_benchmark(
         if arm_config:
             print(f"  Arm config (per-session): {arm_config}")
 
+        # Effective-config snapshot first: it feeds both the experiment record
+        # and the treatment preflight (single request, no duplicate fetch).
         config_snapshot = snapshot_proxy_config(client, proxy_url)
+
+        # Preflight BEFORE any paid calls: verify the ambient treatment this arm
+        # requires but cannot set through session config (SESSION_CONFIG_DENYLIST
+        # blocks e.g. filter_enabled). Raises ArmPreflightError on mismatch so a
+        # run never pays for the wrong treatment.
+        verify_arm_treatment(client, proxy_url, arm, arm_def, effective_config=config_snapshot)
 
         for i, turn in enumerate(turns, 1):
             if i <= start_turn:
