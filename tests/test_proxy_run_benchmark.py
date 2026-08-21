@@ -431,3 +431,27 @@ def test_run_benchmark_aborts_before_paid_calls_on_wrong_treatment(
         )
 
     assert calls == []  # zero upstream requests before the abort
+
+
+def test_send_chat_probe_flag_sets_read_only_header() -> None:
+    """Fact probes must be READ-ONLY: X-Bench-Probe marks them for the proxy."""
+
+    import httpx
+
+    from archolith_bench.core.api import send_chat
+
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["headers"] = dict(request.headers)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"role": "assistant", "content": "answer"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 2},
+        })
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        send_chat(client, "http://proxy.test/v1", "k", [{"role": "user", "content": "probe?"}], "m", probe=True)
+        assert captured["headers"].get("x-bench-probe") == "1"
+
+        send_chat(client, "http://proxy.test/v1", "k", [{"role": "user", "content": "normal"}], "m")
+        assert "x-bench-probe" not in captured["headers"]

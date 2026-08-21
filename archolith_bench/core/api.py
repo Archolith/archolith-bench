@@ -60,6 +60,7 @@ def send_chat(
     max_retries: int = 5,
     session_id: str | None = None,
     session_config: dict | None = None,
+    probe: bool = False,
 ) -> tuple[str, float, dict]:
     """Send a chat completion request. Returns (response_text, latency_ms, usage_dict).
 
@@ -73,6 +74,11 @@ def send_chat(
     object) so the proxy scopes those config overrides to this session only, without
     mutating global config. The proxy merges + persists it on the session, so it is
     safe (idempotent) to send on every turn.
+
+    When ``probe`` is True the request carries X-Bench-Probe: 1 — a READ-ONLY
+    probe. The proxy serves it from existing context but skips fact extraction
+    and ride-invalidation marking for that response, so probing cannot
+    contaminate the recall it is measuring.
     """
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
@@ -83,6 +89,8 @@ def send_chat(
         headers["X-Session-ID"] = session_id
     if session_config:
         headers["X-Session-Config"] = json.dumps(session_config)
+    if probe:
+        headers["X-Bench-Probe"] = "1"
     body = {
         "model": model,
         "messages": messages,
