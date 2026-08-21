@@ -150,7 +150,7 @@
       ]
     },
     {
-      "after_turn": 9,
+      "after_turn": 11,
       "description": "Reports the clean final test status from the tool output",
       "keywords": [
         "pass"

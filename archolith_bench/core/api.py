@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 
 import httpx
@@ -139,6 +140,38 @@ async def acall_with_flex_retry(fn, *, retries: int = FLEX_CAPACITY_RETRIES, sle
             print(f"  [429] Flex capacity unavailable, waiting {wait}s ({attempt}/{retries})...")
             await sleep(wait)
 
+_RESPONSE_TOOL_CALLS_KEY = "_response_tool_calls"
+_RESPONSE_FINISH_REASON_KEY = "_response_finish_reason"
+_TEXT_TOOL_CALL_RE = re.compile(r"<(?:｜｜DSML｜｜)?tool_calls?>", re.IGNORECASE)
+
+
+def response_tool_calls(usage: dict) -> list[dict]:
+    """Return structured tool calls captured from a chat completion."""
+    calls = usage.get(_RESPONSE_TOOL_CALLS_KEY, []) if usage else []
+    return calls if isinstance(calls, list) else []
+
+
+def response_finish_reason(usage: dict) -> str | None:
+    """Return the provider finish reason captured alongside usage telemetry."""
+    value = usage.get(_RESPONSE_FINISH_REASON_KEY) if usage else None
+    return str(value) if value is not None else None
+
+
+def response_has_tool_calls(text: str, usage: dict) -> bool:
+    """Detect structured or provider-rendered tool-call responses."""
+    return bool(response_tool_calls(usage) or _TEXT_TOOL_CALL_RE.search(text or ""))
+
+
+def render_response(text: str, usage: dict) -> str:
+    """Render content plus structured tool calls for evidence and safe history replay."""
+    calls = response_tool_calls(usage)
+    if not calls:
+        return text
+    rendered_calls = json.dumps(calls, ensure_ascii=False, sort_keys=True)
+    if text.strip():
+        return f"{text.rstrip()}\n\n[tool_calls]\n{rendered_calls}"
+    return f"[tool_calls]\n{rendered_calls}"
+
 
 def send_chat(
     client: httpx.Client,
@@ -205,8 +238,11 @@ def send_chat(
 
     data = resp.json()
     choice = (data.get("choices") or [{}])[0]
-    text = (choice.get("message") or {}).get("content", "") or ""
-    usage = data.get("usage", {})
+    message = choice.get("message") or {}
+    text = message.get("content", "") or ""
+    usage = dict(data.get("usage") or {})
+    usage[_RESPONSE_TOOL_CALLS_KEY] = message.get("tool_calls") or []
+    usage[_RESPONSE_FINISH_REASON_KEY] = choice.get("finish_reason")
     if strict and not text.strip():
         # A reasoning model that spends its whole budget thinking returns empty content with
         # finish_reason "length"; scoring that as an answer is a silent wrong grade.

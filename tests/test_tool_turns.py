@@ -99,3 +99,25 @@ def test_existing_string_scenarios_still_load() -> None:
         scen = Scenario.from_file(paths[name])
         assert all(isinstance(t, str) for t in scen.turns)
         assert build_turn_messages(scen.turns[0]) == [{"role": "user", "content": scen.turns[0]}]
+
+
+def test_corrected_quality_checks_are_scheduled_against_matching_turns() -> None:
+    paths = {p.name: p for p in list_scenarios()}
+    tool_heavy = Scenario.from_file(paths["tool_heavy.json"])
+    final_status = next(
+        check for check in tool_heavy.task_success_checks
+        if "final test status" in check.description
+    )
+    reread_probe = next(
+        probe for probe in tool_heavy.fact_probes
+        if "files were re-read" in probe.question
+    )
+    assert final_status.after_turn == 11
+    assert reread_probe.after_turn == 9
+
+    debugging = Scenario.from_file(paths["debugging.json"])
+    root_causes = next(
+        probe for probe in debugging.fact_probes
+        if "root causes" in probe.question
+    )
+    assert root_causes.expected_keywords == ["connection pool saturation", "connection reuse"]

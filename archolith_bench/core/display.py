@@ -59,7 +59,8 @@ def print_summary(data: dict) -> None:
         a = r.get("arm", r.get("proxy", {}))
         t = r["trace"]
         savings_str = f"{t['savings_tokens']:>5} ({t['savings_ratio']:.0%})"
-        collapse_marker = " !!" if a["output_tokens"] < COLLAPSE_TOKEN_THRESHOLD else ""
+        collapsed = a.get("collapsed", a["output_tokens"] < COLLAPSE_TOKEN_THRESHOLD)
+        collapse_marker = " !!" if collapsed else ""
         cost_str = ""
         if has_cost and "effective_cost_usd" in r:
             cost_str = f"  ${r['effective_cost_usd']:.4f}"
@@ -118,10 +119,14 @@ def print_summary(data: dict) -> None:
             print(f"    Recall preservation:     {q['recall_preservation']:.1%}")
         ts = q.get("task_success")
         if ts:
+            arm_rate = ts.get("arm_success_rate")
+            direct_rate = ts.get("direct_success_rate")
+            arm_rate_text = "n/a" if arm_rate is None else f"{arm_rate:.1%}"
+            direct_rate_text = "n/a" if direct_rate is None else f"{direct_rate:.1%}"
             print("\n  Task Success:")
             print(f"    Checks run:              {ts.get('total_checks', 0)}")
-            print(f"    Arm pass rate:           {ts.get('arm_success_rate', 0):.1%}")
-            print(f"    Direct pass rate:        {ts.get('direct_success_rate', 0):.1%}")
+            print(f"    Arm pass rate:           {arm_rate_text}")
+            print(f"    Direct pass rate:        {direct_rate_text}")
 
     if data.get("continuity"):
         c = data["continuity"]

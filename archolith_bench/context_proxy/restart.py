@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import httpx
+from uuid import uuid4
 
 from ..core.api import API_KEY, send_chat
 from ..core.scenario import build_turn_messages
@@ -29,10 +30,14 @@ def run_restart_bootstrap(
     _key = api_key or API_KEY
     system_msg = {"role": "system", "content": scenario.system_prompt}
     history = [system_msg]
+    restart_session_id = f"bench-restart-{scenario.name}-{uuid4().hex[:12]}"
 
     for i, turn in enumerate(scenario.turns, 1):
         history.extend(build_turn_messages(turn))
-        text, _, _ = send_chat(client, proxy_url, _key, history, model, session_config=arm_config)
+        text, _, _ = send_chat(
+            client, proxy_url, _key, history, model,
+            session_id=restart_session_id, session_config=arm_config,
+        )
         history.append({"role": "assistant", "content": text})
 
     last_response = history[-1]["content"] if history else ""
@@ -53,7 +58,10 @@ def run_restart_bootstrap(
     )
 
     fresh_history = [system_msg, {"role": "user", "content": orientation_prompt}]
-    orientation_text, _, _ = send_chat(client, proxy_url, _key, fresh_history, model, session_config=arm_config)
+    orientation_text, _, _ = send_chat(
+        client, proxy_url, _key, fresh_history, model,
+        session_id=restart_session_id, session_config=arm_config,
+    )
 
     orientation_lower = orientation_text.lower()
 
@@ -81,4 +89,5 @@ def run_restart_bootstrap(
         "reread_intent_penalized": False,
         "last_files_count": len(last_files),
         "last_commands_count": len(last_commands),
+        "session_id": restart_session_id,
     }
