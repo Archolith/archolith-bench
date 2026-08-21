@@ -183,6 +183,7 @@ def send_chat(
     session_id: str | None = None,
     session_config: dict | None = None,
     strict: bool = False,
+    probe: bool = False,
 ) -> tuple[str, float, dict]:
     """Send a chat completion request. Returns (response_text, latency_ms, usage_dict).
 
@@ -202,6 +203,11 @@ def send_chat(
     object) so the proxy scopes those config overrides to this session only, without
     mutating global config. The proxy merges + persists it on the session, so it is
     safe (idempotent) to send on every turn.
+
+    When ``probe`` is True the request carries X-Bench-Probe: 1 — a READ-ONLY
+    probe. The proxy serves it from existing context but skips fact extraction
+    and ride-invalidation marking for that response, so probing cannot
+    contaminate the recall it is measuring.
     """
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
@@ -212,6 +218,8 @@ def send_chat(
         headers["X-Session-ID"] = session_id
     if session_config:
         headers["X-Session-Config"] = json.dumps(session_config)
+    if probe:
+        headers["X-Bench-Probe"] = "1"
     body, timeout = build_chat_body(model, messages, base_url)
     # deepseek-v4-flash "thinks" by default (~2.3x latency, ~3x output tokens). The
     # benchmark answers do not need chain-of-thought, so disable it for deepseek

@@ -153,9 +153,14 @@ def run_fact_probes(
         direct_messages = direct_history + [probe_msg]
         direct_text, _, direct_usage = send_chat(client, direct_url, _key, direct_messages, model)
         arm_messages = arm_history + [probe_msg]
+        # Read-only probing: X-Bench-Probe tells the proxy to serve this
+        # request WITHOUT writing to the session (no fact extraction from the
+        # probe answer), so probing cannot contaminate the very recall it
+        # measures. Same session id — the probes must read the arm's context.
         arm_text, _, arm_usage = send_chat(
             client, proxy_url, _key, arm_messages, model,
             session_id=proxy_session_id, session_config=arm_config,
+            probe=True,
         )
         direct_has_tools = response_has_tool_calls(direct_text, direct_usage)
         arm_has_tools = response_has_tool_calls(arm_text, arm_usage)
