@@ -586,6 +586,50 @@ def snapshot_proxy_config(client: httpx.Client, proxy_url: str) -> dict:
     return {}
 
 
+class ArmPreflightError(RuntimeError):
+    """Raised when an arm's required ambient treatment is not active on the proxy."""
+
+
+def verify_arm_treatment(
+    client: httpx.Client,
+    proxy_url: str,
+    arm_name: str,
+    arm_def: dict,
+    effective_config: dict | None = None,
+) -> None:
+    """Preflight: abort BEFORE any paid calls if the arm's treatment is not active.
+
+    Session-config denylisted settings (e.g. ``filter_enabled``) cannot be enabled
+    via X-Session-Config, so proxy-backed arms that require them depend on the
+    proxy process environment. Reads the EFFECTIVE config via GET /admin/config
+    and raises :class:`ArmPreflightError` on mismatch so a run never pays for the
+    wrong treatment.
+
+    ``effective_config`` may carry an already-fetched config snapshot (avoids a
+    duplicate request); when omitted the config is fetched here.
+
+    Arms without a proxy-backed ``filter_enabled`` requirement (direct,
+    filter_only — which bypasses the proxy entirely) are skipped.
+    """
+    required = arm_def.get("filter_enabled")
+    if required is None or not arm_def.get("proxy_enabled"):
+        return
+    effective = effective_config if effective_config is not None else snapshot_proxy_config(client, proxy_url)
+    if not effective:
+        raise ArmPreflightError(
+            f"[{arm_name}] preflight failed: could not read {proxy_url}/admin/config; "
+            "cannot verify the arm's treatment. Aborting before any paid calls."
+        )
+    actual = effective.get("filter_enabled")
+    if actual != required:
+        raise ArmPreflightError(
+            f"[{arm_name}] preflight failed: treatment requires filter_enabled="
+            f"{required} but the proxy reports filter_enabled={actual!r}. "
+            f"Set FILTER_ENABLED={'true' if required else 'false'} in the proxy "
+            "environment, restart the proxy, and re-run. No paid calls were made."
+        )
+
+
 def check_proxy_health(proxy_url: str) -> dict | None:
     """Check proxy health. Returns health dict on success, None on failure."""
     base = _proxy_base(proxy_url)

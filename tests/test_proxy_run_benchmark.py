@@ -36,7 +36,9 @@ def _patch_offline_dependencies(
         }
 
     monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
-    monkeypatch.setattr(proxy, "snapshot_proxy_config", lambda *args, **kwargs: {"mode": "test"})
+    # Proxy-backed arms preflight filter_enabled against the effective config;
+    # offline tests pretend the proxy runs with the filter enabled.
+    monkeypatch.setattr(proxy, "snapshot_proxy_config", lambda *args, **kwargs: {"mode": "test", "filter_enabled": True})
     return calls
 
 
@@ -252,3 +254,104 @@ def test_proxy_arm_records_the_trace_of_its_own_request(
 
     assert len(calls) == 2
     assert data["turns"][0]["trace"]["assembly_mode"] == "curator"
+
+
+# ---------------------------------------------------------------------------
+# Treatment preflight (aborts before paid calls on wrong ambient config)
+# ---------------------------------------------------------------------------
+
+
+def _arm(name: str) -> dict:
+    from archolith_bench.core.arms import ARMS
+
+    return ARMS[name]
+
+
+def test_preflight_passes_when_effective_config_matches() -> None:
+    from archolith_bench.core.api import verify_arm_treatment
+
+    # No HTTP client is touched: the snapshot is supplied directly.
+    verify_arm_treatment(
+        object(), "http://proxy.test/v1",
+        "proxy_plus_filter", _arm("proxy_plus_filter"),
+        effective_config={"filter_enabled": True},
+    )
+
+
+def test_preflight_aborts_on_treatment_mismatch() -> None:
+    from archolith_bench.core.api import ArmPreflightError, verify_arm_treatment
+
+    with pytest.raises(ArmPreflightError) as excinfo:
+        verify_arm_treatment(
+            object(), "http://proxy.test/v1",
+            "proxy_plus_filter", _arm("proxy_plus_filter"),
+            effective_config={"filter_enabled": False},
+        )
+    message = str(excinfo.value)
+    assert "proxy_plus_filter" in message
+    assert "FILTER_ENABLED=true" in message
+    assert "No paid calls were made" in message
+
+
+def test_preflight_detects_inverse_hazard_for_no_filter_arm() -> None:
+    """Ambient filter ON must abort a proxy_only run, not just the reverse."""
+    from archolith_bench.core.api import ArmPreflightError, verify_arm_treatment
+
+    with pytest.raises(ArmPreflightError) as excinfo:
+        verify_arm_treatment(
+            object(), "http://proxy.test/v1",
+            "proxy_only", _arm("proxy_only"),
+            effective_config={"filter_enabled": True},
+        )
+    assert "FILTER_ENABLED=false" in str(excinfo.value)
+
+
+def test_preflight_aborts_when_config_unreadable() -> None:
+    from archolith_bench.core.api import ArmPreflightError, verify_arm_treatment
+
+    with pytest.raises(ArmPreflightError) as excinfo:
+        verify_arm_treatment(
+            object(), "http://proxy.test/v1",
+            "proxy_plus_filter", _arm("proxy_plus_filter"),
+            effective_config={},
+        )
+    assert "/admin/config" in str(excinfo.value)
+
+
+def test_preflight_skips_arms_without_proxy_backed_requirement() -> None:
+    from archolith_bench.core.api import verify_arm_treatment
+
+    # direct has no requirement; filter_only bypasses the proxy entirely.
+    # Neither may attempt any config read — an unreachable client proves it.
+    class _ExplodingClient:
+        def get(self, *args, **kwargs):  # pragma: no cover - must not be called
+            raise AssertionError("preflight must not fetch config for skipped arms")
+
+    verify_arm_treatment(_ExplodingClient(), "http://proxy.test/v1", "direct", _arm("direct"))
+    verify_arm_treatment(_ExplodingClient(), "http://proxy.test/v1", "filter_only", _arm("filter_only"))
+
+
+def test_run_benchmark_aborts_before_paid_calls_on_wrong_treatment(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from archolith_bench.core.api import ArmPreflightError
+
+    calls = _patch_offline_dependencies(monkeypatch)
+    monkeypatch.setattr(proxy.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(proxy, "snapshot_proxy_config", lambda *args, **kwargs: {"filter_enabled": False})
+
+    with pytest.raises(ArmPreflightError):
+        proxy.run_benchmark(
+            _scenario(["first turn"]),
+            "proxy_plus_filter",
+            proxy_url="http://proxy.test/v1",
+            direct_url="http://direct.test/v1",
+            model="unit-model",
+            output_dir=tmp_path,
+            api_key="test-key",
+            run_probes=False,
+            run_restart=False,
+        )
+
+    assert calls == []  # zero upstream requests before the abort
