@@ -41,9 +41,7 @@ def _add_common_proxy_args(parser: argparse.ArgumentParser) -> None:
                              "pooled direct recall from fact probes. Default: 0.1")
     parser.add_argument("--no-restart", action="store_true", help="Skip restart/bootstrap scoring")
     parser.add_argument("--no-collapse-abort", action="store_true",
-                        help="Don't abort an arm on consecutive short-output turns "
-                             "(the collapse guard mis-fires on agentic scenarios with "
-                             "legitimately terse tool-continuation responses)")
+                        help="Disable the consecutive short-output safety abort")
     parser.add_argument("--poll-interval", type=float, default=3.0,
                         help="Seconds to wait between proxy turn completion and trace fetch")
     parser.add_argument("--provider", default=None,

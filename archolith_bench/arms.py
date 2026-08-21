@@ -9,6 +9,7 @@ that map to proxy /admin/config overrides.
 | filter_only        | on              | off                             | Filter token savings      |
 | proxy_only         | off             | on (baseline compression)      | Context engine no filter  |
 | proxy_plus_filter  | on              | on (filter as engine)          | Full-stack experimental   |
+| proxy_plus_filter_phase1 | on         | on + frozen prefix             | Phase 1 cache behavior    |
 | proxy_typed_state  | on              | on + typed work state           | Typed state continuity    |
 | proxy_state_snippets| on             | on + exact snippet injection    | Snippet continuity        |
 """
@@ -43,6 +44,16 @@ ARM_DEFINITIONS = {
         "proxy_enabled": True,
         "config_overrides": {
             "filter_enabled": True,
+        },
+    },
+    "proxy_plus_filter_phase1": {
+        "label": "Proxy + filter + Phase 1 frozen prefix",
+        "filter_enabled": True,
+        "proxy_enabled": True,
+        "config_overrides": {
+            "filter_enabled": True,
+            "assembler_freeze_prefix": True,
+            "assembler_freeze_turn": 1,
         },
     },
     "proxy_typed_state": {

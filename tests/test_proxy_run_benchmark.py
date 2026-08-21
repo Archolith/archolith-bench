@@ -212,3 +212,38 @@ def test_tool_call_responses_are_retained_and_do_not_trigger_collapse(
     assert all(turn["arm"]["collapsed"] is False for turn in data["turns"])
     assert data["turns"][0]["arm"]["tool_calls"] == tool_calls
     assert any("exec_command" in message.get("content", "") for message in observed_histories[1])
+
+
+def test_phase1_arm_records_activation_overrides_and_trace(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    calls = _patch_offline_dependencies(monkeypatch)
+    monkeypatch.setattr(proxy.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {
+        "turns": [{
+            "turn_number": 1,
+            "assembly_mode": "curator",
+            "warm_start": True,
+            "prefix_frozen": True,
+        }],
+    })
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn"]),
+        "proxy_plus_filter_phase1",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert len(calls) == 2
+    assert data["arm_config_overrides"]["assembler_freeze_prefix"] is True
+    assert data["turns"][0]["trace"]["warm_start"] is True
+    assert data["turns"][0]["trace"]["prefix_frozen"] is True
+    assert data["summary"]["warm_start_turns"] == 1
+    assert data["summary"]["prefix_frozen_turns"] == 1

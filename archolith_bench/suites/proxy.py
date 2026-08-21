@@ -183,6 +183,12 @@ def _build_run_summary(
     direct_cache_miss = sum(r["direct"].get("cache_miss_tokens", 0) for r in results)
     direct_cache = direct_cache_hit + direct_cache_miss
     summary["direct_cache_hit_rate"] = round(direct_cache_hit / direct_cache, 4) if direct_cache > 0 else 0.0
+    summary["warm_start_turns"] = sum(
+        1 for r in results if r["trace"].get("warm_start") is True
+    )
+    summary["prefix_frozen_turns"] = sum(
+        1 for r in results if r["trace"].get("prefix_frozen") is True
+    )
     if pricing is not None and results:
         summary.update(_compute_cost_summary(results, pricing))
     return summary
@@ -398,6 +404,8 @@ def run_benchmark(
                     "prompt_tokens_actual": arm_input,
                     "output_tokens": arm_output,
                     "turn": i,
+                    "warm_start": None,
+                    "prefix_frozen": False,
                 }
             elif is_direct_arm:
                 arm_text, arm_latency, arm_usage = direct_text, direct_latency, direct_usage
@@ -423,6 +431,8 @@ def run_benchmark(
                     "prompt_tokens_actual": direct_input,
                     "output_tokens": direct_output,
                     "turn": i,
+                    "warm_start": None,
+                    "prefix_frozen": False,
                 }
             else:
                 print(f"  [arm={arm}] Sending {len(arm_history)} messages (~{arm_est} tokens)...")
@@ -459,6 +469,8 @@ def run_benchmark(
                     ),
                     "output_tokens": arm_output,
                     "turn": i,
+                    "warm_start": trace_turn.get("warm_start"),
+                    "prefix_frozen": bool(trace_turn.get("prefix_frozen", False)),
                 }
 
             continuity_turn = tracker.observe_turn(i, arm_text)
@@ -647,6 +659,7 @@ def run_benchmark(
         "continuity": asdict(final_continuity),
         "bootstrap": bootstrap_result,
         "config_snapshot": config_snapshot,
+        "arm_config_overrides": arm_config,
         "turns": results,
         "fact_probes": probe_results,
         "task_success_checks": task_success_results,

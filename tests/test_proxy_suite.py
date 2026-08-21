@@ -15,6 +15,7 @@ import json
 import httpx
 import pytest
 
+from archolith_bench.arms import ARMS, PROXY_FAMILY_ARMS
 from archolith_bench.cli import _proxy_metric_rows
 from archolith_bench.core.scenario import FactProbe, Scenario, TaskSuccessCheck
 from archolith_bench.suites import probes as probes_module
@@ -72,6 +73,24 @@ class TestBuildRunSummaryCacheFields:
         results = [_result({"assembly_mode": "curator", "cache_hit_tokens": 10, "cache_miss_tokens": 90})]
         summary = _build_run_summary(results, total_savings=5, pricing=None)
         assert summary["direct_cache_hit_rate"] == 0.0
+
+    def test_phase1_trace_counts_are_promoted_to_summary(self):
+        results = [
+            _result({"warm_start": False, "prefix_frozen": False}),
+            _result({"warm_start": True, "prefix_frozen": True}),
+            _result({"warm_start": True, "prefix_frozen": True}),
+        ]
+        summary = _build_run_summary(results, total_savings=0, pricing=None)
+        assert summary["warm_start_turns"] == 2
+        assert summary["prefix_frozen_turns"] == 2
+
+
+def test_phase1_arm_enables_frozen_prefix_without_mutating_baseline_arm() -> None:
+    assert ARMS["proxy_plus_filter"]["config_overrides"] == {"filter_enabled": True}
+    phase1 = ARMS["proxy_plus_filter_phase1"]["config_overrides"]
+    assert phase1["assembler_freeze_prefix"] is True
+    assert phase1["assembler_freeze_turn"] == 1
+    assert "proxy_plus_filter_phase1" in PROXY_FAMILY_ARMS
 
 
 class TestBuildGateInputs:
