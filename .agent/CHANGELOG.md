@@ -1,5 +1,30 @@
 # archolith-bench Changelog
 
+## 2026-08-21 - Read-only fact probes (feat/cache-respecting-context)
+
+Review safeguard: probes ran inside the arm's session and their answers were extracted into the graph, contaminating the very recall they measure. `send_chat` now takes `probe=True`, sending `X-Bench-Probe: 1`; the proxy serves probe requests from existing context but skips extraction and ride-invalidation marking. Same session id is kept deliberately — probes must read the arm's context.
+
+- `archolith_bench/core/api.py` — `probe` parameter + header.
+- `archolith_bench/suites/probes.py` — arm-side fact probes send read-only.
+- `tests/test_proxy_run_benchmark.py` — header on/off test.
+
+Note: the Gate 0 v2 PASS below predates this change; its probe contamination is part of why the safeguard exists. Future runs (and any re-run) use read-only probes.
+
+## 2026-08-21 - Gate 0 v2 Phase 2 live measurement passes
+
+Ran the preregistered six-scenario `proxy_plus_filter_phase2` treatment with paired direct probes, effective-filter preflight, per-scenario proxy restarts, and the absolute `0.05` non-inferiority margin. The pooled verdict is **PASS**: direct recall `0.9905`, treatment recall `0.9852`, delta `-0.0052` versus the allowed `-0.0500`; 21 probes evaluated and 6 symmetrically deferred. All 95 measured turns completed. Token-weighted provider cache hit rate was `48.96%`. Canonical evidence: `results/experiments/gate0-v2-phase2-pooled-20260821/experiment.json` and `RESULT.md`.
+
+Disclosed incidents: `debugging` resumed from a valid checkpoint after its terminal was interrupted; `tool_heavy` saved all measured evidence but its optional restart/bootstrap scorer raised a non-gate `NoneType.lower` error; one `long_agent` turn triggered a short-output warning without reaching the consecutive-collapse abort threshold. No scenario exceeded the 4 GB proxy-memory safety line.
+
+## 2026-08-21 - Automatic treatment preflight before paid runs
+
+Review follow-up: the Phase 2 arm documentation told the OPERATOR to enable filtering but nothing verified it — Gate 0 could run with the wrong treatment. Now the suite verifies effective proxy config itself and aborts before any upstream call.
+
+- `archolith_bench/core/api.py` - New `ArmPreflightError` + `verify_arm_treatment`: reads EFFECTIVE config via GET `/admin/config` and raises when a proxy-backed arm's ambient `filter_enabled` requirement is not met (either direction: filter arm with filter off, or `proxy_only` with filter on). Skips arms without a proxy-backed requirement (direct; filter_only bypasses the proxy).
+- `archolith_bench/suites/proxy.py` - `run_benchmark` fetches the effective-config snapshot first, runs the preflight BEFORE any turn executes, then records the same snapshot on the result. Covers both the plain CLI loop and experiment mode (single choke point).
+- `archolith_bench/cli.py` - Both `run_benchmark` call sites catch `ArmPreflightError`, print an actionable `ABORTED:` message to stderr, and exit non-zero.
+- `tests/test_proxy_run_benchmark.py` - New: preflight pass/mismatch/inverse-hazard/unreadable/skip unit tests plus a run-level test asserting zero upstream calls when treatment is wrong. Offline harness stub now reports `filter_enabled: true`.
+
 ## 2026-08-21 - Phase 2 arm review fix: drop dead filter override
 
 Review found the Phase 2 arm's `filter_enabled: True` config override is dead: the proxy's `SESSION_CONFIG_DENYLIST` rejects `filter_enabled` in `X-Session-Config`, so the arm silently depended on the proxy process's ambient `FILTER_ENABLED` environment setting.
