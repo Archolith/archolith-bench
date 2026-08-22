@@ -245,6 +245,22 @@ The audit source repo is `../archolith-mcp-audit`; its Python import package is 
 | `proxy_plus_filter` | on | on (filter as engine) | Full-stack experimental arm |
 | `proxy_typed_state` | on | on + typed work state | Typed state continuity |
 | `proxy_state_snippets` | on | on + snippet injection | Snippet continuity |
+| `proxy_plus_filter_dual_lane` | on | on + dual-lane delivery | Dual-lane Phase 4 |
+
+The `proxy_plus_filter_dual_lane` arm sends its overrides per-session via
+`X-Session-Config` (`context_block_mode=auto`, `turn_relevant_context_enabled=true`,
+`history_shaping_enabled=true`, `assembler_freeze_prefix=false`,
+`assembler_append_only=false`). Because `filter_enabled` is denylisted in session
+config, the proxy process itself must be started with `FILTER_ENABLED=true`; the
+run's preflight reads `GET /admin/config` and aborts before any paid calls if the
+ambient treatment mismatches.
+
+Dry/preflight check (no scenario turns are executed, so no upstream calls are
+made by this command beyond the preflight config read):
+
+```bash
+archolith-bench proxy --arms proxy_plus_filter_dual_lane --scenario scenarios/<name>.json --turns 0
+```
 
 ## Configuration
 

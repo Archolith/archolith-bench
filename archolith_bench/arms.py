@@ -12,6 +12,7 @@ that map to proxy /admin/config overrides.
 | proxy_plus_filter_phase1 | on         | on + frozen prefix             | Phase 1 cache behavior    |
 | proxy_typed_state  | on              | on + typed work state           | Typed state continuity    |
 | proxy_state_snippets| on             | on + exact snippet injection    | Snippet continuity        |
+| proxy_plus_filter_dual_lane | on      | on + dual-lane delivery         | Dual-lane Phase 4         |
 """
 
 from __future__ import annotations
@@ -88,6 +89,24 @@ ARM_DEFINITIONS = {
         "config_overrides": {
             "filter_enabled": True,
             "assembly_mode": "state_snippets",
+        },
+    },
+    "proxy_plus_filter_dual_lane": {
+        # filter_enabled is NOT a session override: the proxy
+        # SESSION_CONFIG_DENYLIST rejects it (see proxy_plus_filter_phase2).
+        # This arm REQUIRES the proxy process to run with FILTER_ENABLED=true;
+        # verify_arm_treatment checks the effective config before paid calls.
+        "label": "Proxy + filter dual-lane (Phase 4)",
+        "filter_enabled": True,
+        "proxy_enabled": True,
+        "config_overrides": {
+            # Enable the accepted dual-lane system...
+            "context_block_mode": "auto",
+            "turn_relevant_context_enabled": True,
+            "history_shaping_enabled": True,
+            # ...and explicitly disable the superseded delivery path.
+            "assembler_freeze_prefix": False,
+            "assembler_append_only": False,
         },
     },
 }
