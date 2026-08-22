@@ -255,11 +255,12 @@ config, the proxy process itself must be started with `FILTER_ENABLED=true`; the
 run's preflight reads `GET /admin/config` and aborts before any paid calls if the
 ambient treatment mismatches.
 
-Dry/preflight check (no scenario turns are executed, so no upstream calls are
-made by this command beyond the preflight config read):
+Read-only preflight check — performs only a local `GET /admin/config` against the
+proxy and raises `ArmPreflightError` if the ambient treatment mismatches. No chat
+requests are sent and the upstream API is never contacted:
 
 ```bash
-archolith-bench proxy --arms proxy_plus_filter_dual_lane --scenario scenarios/<name>.json --turns 0
+python -c "import httpx; from archolith_bench.core.api import snapshot_proxy_config, verify_arm_treatment; from archolith_bench.arms import ARMS; c=httpx.Client(); verify_arm_treatment(c, 'http://localhost:9800/v1', 'proxy_plus_filter_dual_lane', ARMS['proxy_plus_filter_dual_lane'], effective_config=snapshot_proxy_config(c, 'http://localhost:9800/v1')); print('preflight OK')"
 ```
 
 ## Configuration

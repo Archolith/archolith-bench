@@ -94,3 +94,50 @@ def test_dual_lane_preflight_passes_on_matching_treatment() -> None:
         {"filter_enabled": True, "proxy_enabled": True},
         effective_config={"filter_enabled": True},
     )
+
+
+_DUAL_LANE_ARM_DEF = {"filter_enabled": True, "proxy_enabled": True}
+
+
+def _counting_proxy_client(admin_config: dict | None) -> tuple[httpx.Client, dict]:
+    """Mock proxy: GET /admin/config returns admin_config; any chat request fails the test."""
+    calls = {"admin_gets": 0, "chat_posts": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/admin/config") and request.method == "GET":
+            calls["admin_gets"] += 1
+            return httpx.Response(200, json=admin_config or {})
+        calls["chat_posts"] += 1
+        raise AssertionError("preflight must never send a chat request")
+
+    return httpx.Client(transport=httpx.MockTransport(handler)), calls
+
+
+def test_dual_lane_preflight_aborts_on_mismatch_before_any_chat() -> None:
+    import pytest
+
+    from archolith_bench.core.api import ArmPreflightError, verify_arm_treatment
+
+    client, calls = _counting_proxy_client({"filter_enabled": False})
+    with pytest.raises(ArmPreflightError):
+        verify_arm_treatment(
+            client, "http://proxy.test/v1",
+            "proxy_plus_filter_dual_lane", _DUAL_LANE_ARM_DEF,
+        )
+    assert calls["admin_gets"] == 1
+    assert calls["chat_posts"] == 0
+
+
+def test_dual_lane_preflight_aborts_on_unreadable_config_before_any_chat() -> None:
+    import pytest
+
+    from archolith_bench.core.api import ArmPreflightError, verify_arm_treatment
+
+    client, calls = _counting_proxy_client(None)  # /admin/config returns empty body
+    with pytest.raises(ArmPreflightError):
+        verify_arm_treatment(
+            client, "http://proxy.test/v1",
+            "proxy_plus_filter_dual_lane", _DUAL_LANE_ARM_DEF,
+        )
+    assert calls["admin_gets"] == 1
+    assert calls["chat_posts"] == 0
