@@ -46,10 +46,39 @@ from ..core.report import save_results
 from ..core.scenario import Scenario, build_turn_messages, is_tool_turn
 from .checkpoints import checkpoint_path, load_checkpoint, save_checkpoint
 from .continuity import ContinuityTracker
+from .dual_lane_acceptance import evaluate_dual_lane_acceptance, summarize_dual_lane
 from .probes import run_fact_probes, run_task_success_checks, summarize_task_success
 from .restart import run_restart_bootstrap
 
 COLLAPSE_CONSECUTIVE_LIMIT = 2
+
+_DUAL_LANE_TRACE_DEFAULTS = {
+    "context_block_mode": "off",
+    "context_block_source": "",
+    "context_block_digest": "",
+    "context_block_delivered": False,
+    "relevant_context_delivered": False,
+    "relevant_context_chars": 0,
+    "relevant_context_source": "",
+    "history_shaped": False,
+    "history_shape_reason": "",
+    "assembly_reason": "",
+    "fallback_reason": "",
+    "prefix_invalidated_reason": "",
+    "curator_skip_reason": "",
+    "bench_probe": False,
+    "context_freshness_items": 0,
+    "context_freshness_files": 0,
+    "context_freshness_baseline_turn": 0,
+    "context_freshness_current_turn": 0,
+}
+
+
+def _preserve_dual_lane_trace(source: dict, narrowed: dict) -> dict:
+    """Copy the exact dual-lane evidence keys without inventing aliases."""
+    for key, default in _DUAL_LANE_TRACE_DEFAULTS.items():
+        narrowed[key] = source.get(key, default)
+    return narrowed
 
 
 def _upstream_cache_split(usage: dict, prompt_tokens: int) -> tuple[int, int]:
@@ -580,7 +609,7 @@ def run_benchmark(
                 arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
                 print(f"  [arm={arm}] {arm_input} in / {arm_output} out in {arm_latency:.0f}ms")
 
-                trace_turn = _wait_for_new_trace_turn(
+                raw_trace_turn = _wait_for_new_trace_turn(
                     client,
                     proxy_url,
                     proxy_session_id or "",
@@ -589,31 +618,31 @@ def run_benchmark(
                     poll_interval_s=poll_interval_s,
                 )
 
-                trace_turn = {
-                    "assembly_mode": trace_turn.get("assembly_mode", "unknown"),
-                    "input_tokens": trace_turn.get("input_tokens", 0),
-                    "rewritten_tokens": trace_turn.get("rewritten_tokens", 0),
-                    "savings_tokens": trace_turn.get("savings_tokens", 0),
-                    "savings_ratio": trace_turn.get("savings_ratio", 0.0),
-                    "facts_stored": trace_turn.get("facts_stored", 0),
-                    "assembly_latency_ms": trace_turn.get("assembly_latency_ms", 0.0),
-                    "extraction_latency_ms": trace_turn.get("extraction_latency_ms", 0.0),
+                trace_turn = _preserve_dual_lane_trace(raw_trace_turn, {
+                    "assembly_mode": raw_trace_turn.get("assembly_mode", "unknown"),
+                    "input_tokens": raw_trace_turn.get("input_tokens", 0),
+                    "rewritten_tokens": raw_trace_turn.get("rewritten_tokens", 0),
+                    "savings_tokens": raw_trace_turn.get("savings_tokens", 0),
+                    "savings_ratio": raw_trace_turn.get("savings_ratio", 0.0),
+                    "facts_stored": raw_trace_turn.get("facts_stored", 0),
+                    "assembly_latency_ms": raw_trace_turn.get("assembly_latency_ms", 0.0),
+                    "extraction_latency_ms": raw_trace_turn.get("extraction_latency_ms", 0.0),
                     "session_id": proxy_session_id or "",
-                    "cache_hit_tokens": trace_turn.get("cache_hit_tokens", 0),
-                    "cache_miss_tokens": trace_turn.get("cache_miss_tokens", 0),
-                    "prompt_tokens_actual": trace_turn.get(
-                        "prompt_tokens_actual", trace_turn.get("input_tokens", 0)
+                    "cache_hit_tokens": raw_trace_turn.get("cache_hit_tokens", 0),
+                    "cache_miss_tokens": raw_trace_turn.get("cache_miss_tokens", 0),
+                    "prompt_tokens_actual": raw_trace_turn.get(
+                        "prompt_tokens_actual", raw_trace_turn.get("input_tokens", 0)
                     ),
                     "output_tokens": arm_output,
                     "turn": i,
-                    "warm_start": trace_turn.get("warm_start"),
-                    "prefix_frozen": bool(trace_turn.get("prefix_frozen", False)),
+                    "warm_start": raw_trace_turn.get("warm_start"),
+                    "prefix_frozen": bool(raw_trace_turn.get("prefix_frozen", False)),
                     # Phase 2 append-only evidence (plan §3).
-                    "phase2_enabled": bool(trace_turn.get("phase2_enabled", False)),
-                    "phase2_appended": bool(trace_turn.get("phase2_appended", False)),
-                    "prefix_intact": trace_turn.get("prefix_intact"),
-                    "prefix_invalidated": bool(trace_turn.get("prefix_invalidated", False)),
-                }
+                    "phase2_enabled": bool(raw_trace_turn.get("phase2_enabled", False)),
+                    "phase2_appended": bool(raw_trace_turn.get("phase2_appended", False)),
+                    "prefix_intact": raw_trace_turn.get("prefix_intact"),
+                    "prefix_invalidated": bool(raw_trace_turn.get("prefix_invalidated", False)),
+                })
 
             continuity_turn = tracker.observe_turn(i, arm_text)
 
@@ -807,6 +836,10 @@ def run_benchmark(
         "task_success_checks": task_success_results,
     }
 
+    if arm == "proxy_plus_filter_dual_lane":
+        data["dual_lane_summary"] = summarize_dual_lane(data)
+        data["dual_lane_acceptance"] = evaluate_dual_lane_acceptance(data)
+
     return data
 
 
@@ -888,11 +921,20 @@ def run_experiment(
                 "avg_arm_recall": d.get("quality", {}).get("avg_arm_recall"),
                 "avg_direct_recall": d.get("quality", {}).get("avg_direct_recall"),
                 "recall_preservation": d.get("quality", {}).get("recall_preservation"),
+                "dual_lane_verdict": d.get("dual_lane_acceptance", {}).get("verdict"),
             }
             for d in all_results
         ],
     }
     metadata["completed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    metadata["dual_lane_acceptance"] = [
+        {
+            "scenario": d["scenario"],
+            "arm": d.get("arm", "unknown"),
+            **d["dual_lane_acceptance"],
+        }
+        for d in all_results if "dual_lane_acceptance" in d
+    ]
     if kill_criterion is None:
         gate_verdict = evaluate_recall_gate(all_results, recall_margin)
     else:

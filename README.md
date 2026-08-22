@@ -255,6 +255,12 @@ config, the proxy process itself must be started with `FILTER_ENABLED=true`; the
 run's preflight reads `GET /admin/config` and aborts before any paid calls if the
 ambient treatment mismatches.
 
+Completed dual-lane runs retain the proxy's exact delivery, shaping, fallback,
+and freshness trace fields. Saved JSON includes `dual_lane_summary` and a
+machine-readable `dual_lane_acceptance` verdict for all eight pre-registered
+checks. Missing probe or paired cache telemetry is `INCONCLUSIVE`, never a
+silent pass. The evaluator itself is pure and makes no network requests.
+
 Read-only preflight check — performs only a local `GET /admin/config` against the
 proxy and raises `ArmPreflightError` if the ambient treatment mismatches. No chat
 requests are sent and the upstream API is never contacted:
