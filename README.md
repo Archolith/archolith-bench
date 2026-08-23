@@ -277,6 +277,7 @@ Set environment variables in `.env`:
 - `PROXY_URL` (default: `http://localhost:9800/v1`)
 - `UPSTREAM_BASE_URL` (default: `https://api.openai.com/v1`)
 - `BENCHMARK_MODEL` (default: `gpt-4o-mini`)
+- `BENCHMARK_MAX_OUTPUT_TOKENS` (default: `2048`; set `off` to omit the response cap)
 
 ## Checkpoints
 

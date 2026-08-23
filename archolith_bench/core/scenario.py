@@ -34,6 +34,7 @@ class TaskSuccessCheck:
     after_turn: int
     keywords: list[str]
     description: str = ""
+    forbidden_phrases: list[str] = field(default_factory=list)
 
 
 @dataclass

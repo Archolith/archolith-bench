@@ -38,7 +38,12 @@ def _stem_token(token: str) -> str:
     return token
 
 
-def _keyword_hit(keyword: str, response_text: str) -> bool:
+def _keyword_hit(
+    keyword: str,
+    response_text: str,
+    *,
+    reject_negated: bool = False,
+) -> bool:
     """Return True when a probe keyword or phrase is recalled.
 
     Exact normalized phrase matching still wins. If that misses, compare simple
@@ -48,16 +53,39 @@ def _keyword_hit(keyword: str, response_text: str) -> bool:
     normalized_keyword_text = _THOUSANDS_SEPARATOR_RE.sub("", keyword.lower())
     normalized_response_text = _THOUSANDS_SEPARATOR_RE.sub("", response_text.lower())
     keyword_tokens = [_stem_token(t) for t in _WORD_RE.findall(normalized_keyword_text)]
-    response_tokens = {_stem_token(t) for t in _WORD_RE.findall(normalized_response_text)}
+    raw_response_tokens = _WORD_RE.findall(normalized_response_text)
+    response_token_list = [_stem_token(t) for t in raw_response_tokens]
+    response_tokens = set(response_token_list)
     if not keyword_tokens:
         return False
 
-    normalized_keyword = " ".join(_WORD_RE.findall(normalized_keyword_text))
-    normalized_response = " ".join(_WORD_RE.findall(normalized_response_text))
-    if normalized_keyword and normalized_keyword in normalized_response:
-        return True
+    if reject_negated:
+        negations = {"not", "no", "never", "isn", "isnt", "non"}
+        for keyword_token in keyword_tokens:
+            positions = [
+                index for index, token in enumerate(response_token_list)
+                if token == keyword_token
+            ]
+            if positions and all(
+                set(response_token_list[max(0, index - 2):index]) & negations
+                for index in positions
+            ):
+                return False
 
     return all(token in response_tokens for token in keyword_tokens)
+
+
+def _forbidden_phrase_hit(phrase: str, response_text: str) -> bool:
+    """Match a forbidden phrase on normalized token boundaries."""
+    phrase_tokens = _WORD_RE.findall(phrase.lower())
+    response_tokens = _WORD_RE.findall(response_text.lower())
+    if not phrase_tokens:
+        return False
+    width = len(phrase_tokens)
+    return any(
+        response_tokens[index:index + width] == phrase_tokens
+        for index in range(len(response_tokens) - width + 1)
+    )
 
 
 def run_task_success_checks(
@@ -82,10 +110,26 @@ def run_task_success_checks(
         if check.after_turn != turn_index:
             continue
         total = len(check.keywords)
-        arm_hits = sum(1 for kw in check.keywords if _keyword_hit(kw, arm_text))
-        direct_hits = sum(1 for kw in check.keywords if _keyword_hit(kw, direct_text))
+        arm_hits = sum(
+            1 for kw in check.keywords
+            if _keyword_hit(kw, arm_text, reject_negated=True)
+        )
+        direct_hits = sum(
+            1 for kw in check.keywords
+            if _keyword_hit(kw, direct_text, reject_negated=True)
+        )
+        arm_forbidden = [
+            phrase for phrase in check.forbidden_phrases
+            if _forbidden_phrase_hit(phrase, arm_text)
+        ]
+        direct_forbidden = [
+            phrase for phrase in check.forbidden_phrases
+            if _forbidden_phrase_hit(phrase, direct_text)
+        ]
         arm_evaluable = not arm_has_tool_calls
         direct_evaluable = not direct_has_tool_calls
+        required_arm_ok = total > 0 and arm_hits == total
+        required_direct_ok = total > 0 and direct_hits == total
         results.append({
             "after_turn": check.after_turn,
             "description": check.description,
@@ -94,10 +138,13 @@ def run_task_success_checks(
             "total_keywords": total,
             "arm_hits": arm_hits,
             "direct_hits": direct_hits,
+            "forbidden_phrases": check.forbidden_phrases,
+            "arm_forbidden_hits": arm_forbidden,
+            "direct_forbidden_hits": direct_forbidden,
             "arm_evaluable": arm_evaluable,
             "direct_evaluable": direct_evaluable,
-            "arm_pass": total > 0 and arm_hits == total if arm_evaluable else None,
-            "direct_pass": total > 0 and direct_hits == total if direct_evaluable else None,
+            "arm_pass": required_arm_ok and not arm_forbidden if arm_evaluable else None,
+            "direct_pass": required_direct_ok and not direct_forbidden if direct_evaluable else None,
         })
         status = "DEFERRED (tool call)" if not arm_evaluable else ("PASS" if results[-1]["arm_pass"] else "FAIL")
         print(f"  [task]   After turn {turn_index}: {status} -- "
@@ -121,6 +168,7 @@ def summarize_task_success(task_results: list[dict]) -> dict:
             int(result.get("after_turn", 0)),
             str(result.get("description", "")),
             tuple(result.get("keywords", ())),
+            tuple(result.get("forbidden_phrases", ())),
         ) if identified else ("legacy", index)
         first.setdefault(key, result)
         latest[key] = result

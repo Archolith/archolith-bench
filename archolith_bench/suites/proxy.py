@@ -24,6 +24,7 @@ import httpx
 from ..arms import ARMS, PROXY_FAMILY_ARMS, arm_initial_system_messages, arm_session_id
 from ..core.api import (
     API_KEY,
+    accept_quality_candidate,
     get_proxy_trace,
     render_response,
     response_finish_reason,
@@ -114,6 +115,9 @@ def _normalize_proxy_trace_turn(
     """Build the canonical per-attempt trace used by normal and retry calls."""
     trace = _preserve_dual_lane_trace(raw, {
         "turn_id": raw.get("turn_id", ""),
+        "proxy_turn_number": raw.get("turn_number"),
+        "is_user_turn": bool(raw.get("is_user_turn", True)),
+        "bench_quality_candidate": bool(raw.get("bench_quality_candidate", False)),
         "upstream_status": raw.get("upstream_status", 0),
         "assembly_mode": raw.get("assembly_mode", "unknown"),
         "input_tokens": raw.get("input_tokens", 0),
@@ -1021,6 +1025,49 @@ def run_benchmark(
                 ):
                     quality_abort_reason = f"quality_check_failed_after_retry_turn_{i}"
                     print("  [ABORT] Quality retry also failed; rejected response will not enter history")
+
+            if (
+                quality_candidate
+                and not quality_abort_reason
+                and not is_direct_arm
+                and not is_filter_only
+            ):
+                try:
+                    acceptance = accept_quality_candidate(
+                        client,
+                        proxy_url,
+                        _key,
+                        session_id=proxy_session_id or "",
+                        turn_id=str(trace_turn.get("turn_id") or ""),
+                        messages=arm_history,
+                        response_text=arm_text,
+                        finish_reason=response_finish_reason(arm_usage),
+                    )
+                    additive_updates = {
+                        "facts_stored",
+                        "duplicates_skipped",
+                        "invalidations_attempted",
+                        "invalidations_matched",
+                        "extraction_latency_ms",
+                        "extractor_prompt_tokens",
+                        "extractor_completion_tokens",
+                        "extractor_llm_calls",
+                        "extractor_cached_tokens",
+                        "embedding_tokens",
+                    }
+                    for key, value in acceptance.get("trace_updates", {}).items():
+                        if key in additive_updates:
+                            trace_turn[key] = (trace_turn.get(key, 0) or 0) + (value or 0)
+                    trace_turn["quality_candidate_promoted"] = True
+                    print("  [quality] Accepted response promoted into durable context")
+                except Exception as exc:
+                    quality_abort_reason = f"quality_promotion_failed_turn_{i}"
+                    trace_turn["quality_candidate_promoted"] = False
+                    trace_turn["quality_promotion_error"] = str(exc)
+                    print(
+                        "  [ABORT] Accepted response could not be promoted; "
+                        "it will not enter history"
+                    )
 
             continuity_turn = tracker.observe_turn(i, arm_text)
 

@@ -7,6 +7,8 @@ import json
 import httpx
 
 from archolith_bench.core.api import (
+    accept_quality_candidate,
+    benchmark_max_output_tokens,
     render_response,
     response_finish_reason,
     response_has_tool_calls,
@@ -14,6 +16,54 @@ from archolith_bench.core.api import (
     response_tool_calls,
     send_chat,
 )
+
+
+def test_benchmark_output_cap_can_be_disabled(monkeypatch) -> None:
+    import archolith_bench.core.api as api
+
+    monkeypatch.setattr(api, "_MAX_OUTPUT_TOKENS_RAW", "off")
+    assert benchmark_max_output_tokens() is None
+
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        send_chat(client, "http://provider.test/v1", "key", [], "unit-model")
+
+    assert "max_tokens" not in captured
+
+
+def test_accept_quality_candidate_posts_without_upstream_completion() -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["path"] = request.url.path
+        captured["body"] = json.loads(request.content)
+        captured["session"] = request.headers.get("X-Session-ID")
+        return httpx.Response(200, json={
+            "accepted": True,
+            "trace_updates": {"extractor_prompt_tokens": 10},
+        })
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        result = accept_quality_candidate(
+            client,
+            "http://proxy.test/v1",
+            "key",
+            session_id="session-1",
+            turn_id="turn-1",
+            messages=[{"role": "user", "content": "question"}],
+            response_text="answer",
+            finish_reason="stop",
+        )
+
+    assert captured["path"] == "/v1/bench/quality/accept"
+    assert captured["session"] == "session-1"
+    assert captured["body"]["response_text"] == "answer"
+    assert result["trace_updates"]["extractor_prompt_tokens"] == 10
 
 
 def test_send_chat_preserves_structured_tool_calls() -> None:

@@ -13,6 +13,13 @@ def test_keyword_hit_matches_simple_morphology() -> None:
     assert probes._keyword_hit("run", "The tests are running now.")
     assert probes._keyword_hit("migration order", "The migration ordering is the blocker.")
     assert not probes._keyword_hit("deploy", "The tests are running now.")
+    assert not probes._keyword_hit("EXEC", "Execute the transaction now.")
+    assert not probes._keyword_hit("atomic", "This is not atomic.", reject_negated=True)
+    assert probes._keyword_hit("atomic", "Use an atomic Lua operation.", reject_negated=True)
+    assert probes._keyword_hit(
+        "atomic", "The old code was not atomic; the Lua replacement is atomic.",
+        reject_negated=True,
+    )
 
 
 def test_run_fact_probes_uses_morphology_aware_hits(monkeypatch) -> None:

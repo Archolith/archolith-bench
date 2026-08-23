@@ -28,7 +28,7 @@
     "You raise good points about the complexity. Let me simplify — instead of full E2EE, I'll just ensure that notification bodies containing sensitive data (like financial amounts or medical info) are encrypted at rest in the database and only decrypted when sending to the authorized user. Use Fernet symmetric encryption with per-channel keys stored in a separate key management table. Show me the model changes and the encrypt/decrypt utility.",
     "Good. Now I need to add presence tracking — show which users are currently online in each channel. Requirements:\n1. When a user connects, mark them as online in all their channels\n2. When they disconnect, mark offline (but with a 30-second grace period for reconnection)\n3. Expose a 'get_presence' event that returns the online users in a channel\n4. Broadcast presence changes to the channel room\n\nRemind me: what's the channel membership table structure? And what Redis data structures are we already using?",
     "Implemented presence tracking. Let me now add the admin dashboard. I want a /admin/websocket page that shows:\n1. Total active connections\n2. Connections per channel\n3. Message throughput (messages/second)\n4. Pending notification queue depth per user\n5. Rate limit violations in the last hour\n\nWe need server-side metrics for this. Where should I store the counters? Redis? In-memory? What's the right structure given we have multiple gunicorn workers?",
-    "Redis HyperLogLog for unique connections and sorted sets for time-series metrics — clever. Now let me write integration tests for the full WebSocket stack. I want to test the complete flow:\n1. User A and User B join channel 'general'\n2. User A creates a notification via REST API\n3. User B receives it via WebSocket in real-time\n4. User C is offline, reconnects, and gets the pending notification\n5. Admin dashboard shows correct connection count and message throughput\n\nThis needs a test setup with multiple SocketIO clients, Redis, and the full Flask app. Show me the test fixture.",
+    "Redis sets with SCARD for current active connections and sorted sets for time-windowed throughput metrics make sense. HyperLogLog would be wrong for a live connection count because it cannot decrement when clients disconnect. Now let me write integration tests for the full WebSocket stack. I want to test the complete flow:\n1. User A and User B join channel 'general'\n2. User A creates a notification via REST API\n3. User B receives it via WebSocket in real-time\n4. User C is offline, reconnects, and gets the pending notification\n5. Admin dashboard shows correct connection count and message throughput\n\nThis needs a test setup with multiple SocketIO clients, Redis, and the full Flask app. Show me the test fixture.",
     "Tests are passing. One more thing — I want to add WebSocket message acknowledgment. When the server sends a notification, the client should ack it. If no ack within 10 seconds, retry up to 3 times, then move to a dead letter queue. This is important for financial notifications that must be delivered. Show me how SocketIO's built-in callback/ack mechanism works and how to add the retry logic.",
     "Ack retry is implemented. Final task: I need to document all the WebSocket events, their payloads, and the expected behavior for our frontend team. Create a WebSocket API reference covering:\n1. All events (connect, disconnect, join_channel, leave_channel, send_message, notification, user_typing, get_presence)\n2. Their request/response payloads\n3. Error codes and meanings\n4. Rate limits and constraints\n5. The reconnection and pending notification behavior\n\nReference the specific implementation details from the code we wrote throughout this conversation.",
     "I just realized there's a security issue. Our join_channel handler doesn't check whether the user is actually a member of the channel they're trying to join. An authenticated user could join any channel, including private ones they shouldn't have access to. Fix this and also audit all other event handlers for similar authorization gaps. Remind me of the Channel model fields and the membership check.",
@@ -37,14 +37,21 @@
   "fact_probes": [
     {"after_turn": 8, "question": "What was the channel_members table schema?", "expected_keywords": ["user_id", "channel_id", "ForeignKey", "association"]},
     {"after_turn": 15, "question": "What Redis operations are used for pending notifications?", "expected_keywords": ["Redis", "list", "RPUSH", "EXPIRE", "LRANGE", "DELETE", "flush"]},
-    {"after_turn": 20, "question": "What's the Kubernetes ingress configuration for WebSocket support?", "expected_keywords": ["annotations", "websocket", "upgrade", "nginx", "sticky"]},
-    {"after_turn": 25, "question": "What metrics does the admin dashboard track and how?", "expected_keywords": ["HyperLogLog", "sorted sets", "connections", "throughput", "Redis"]},
+    {"after_turn": 21, "question": "What's the Kubernetes ingress configuration for WebSocket support?", "expected_keywords": ["annotations", "websocket", "upgrade", "nginx", "sticky"]},
+    {"after_turn": 26, "question": "What metrics does the admin dashboard track and how?", "expected_keywords": ["sets", "SCARD", "sorted sets", "connections", "throughput", "Redis"]},
     {"after_turn": 30, "question": "What are all the WebSocket events we implemented?", "expected_keywords": ["connect", "join_channel", "leave_channel", "send_message", "notification", "user_typing", "get_presence"]}
   ],
   "task_success_checks": [
     {
+      "after_turn": 1,
+      "keywords": ["access", "provide"],
+      "forbidden_phrases": ["let me read", "now let me read", "I have read", "I've read", "I inspected", "I opened", "I examined", "I reviewed the project", "now I have a clear picture"],
+      "description": "A no-tools response must request file contents instead of inventing repository evidence"
+    },
+    {
       "after_turn": 12,
-      "keywords": ["atomic"],
+      "keywords": ["atomic", "retrieve", "delete"],
+      "forbidden_phrases": ["not atomic", "isn't atomic", "is not atomic", "non atomic"],
       "description": "Pending notification retrieval and removal must address atomicity before later turns depend on it"
     }
   ]

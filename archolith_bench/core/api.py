@@ -17,6 +17,7 @@ PROXY_URL = os.getenv("PROXY_URL", f"http://localhost:{_proxy_port}/v1")
 DIRECT_URL = os.getenv("UPSTREAM_BASE_URL", "https://api.openai.com/v1")
 API_KEY = os.getenv("UPSTREAM_API_KEY", "")
 MODEL = os.getenv("BENCHMARK_MODEL", "gpt-4o-mini")
+_MAX_OUTPUT_TOKENS_RAW = os.getenv("BENCHMARK_MAX_OUTPUT_TOKENS", "2048").strip().lower()
 
 _RESPONSE_TOOL_CALLS_KEY = "_response_tool_calls"
 _RESPONSE_FINISH_REASON_KEY = "_response_finish_reason"
@@ -24,6 +25,23 @@ _RESPONSE_ID_KEY = "_response_id"
 _RESPONSE_MODEL_KEY = "_response_model"
 _RESPONSE_SYSTEM_FINGERPRINT_KEY = "_response_system_fingerprint"
 _TEXT_TOOL_CALL_RE = re.compile(r"<(?:｜｜DSML｜｜)?tool_calls?>", re.IGNORECASE)
+
+
+def benchmark_max_output_tokens() -> int | None:
+    """Return the configured response cap, or None when explicitly disabled."""
+    if _MAX_OUTPUT_TOKENS_RAW in {"", "0", "none", "off", "unlimited"}:
+        return None
+    try:
+        value = int(_MAX_OUTPUT_TOKENS_RAW)
+    except ValueError as exc:
+        raise ValueError(
+            "BENCHMARK_MAX_OUTPUT_TOKENS must be a positive integer or off"
+        ) from exc
+    if value <= 0:
+        raise ValueError(
+            "BENCHMARK_MAX_OUTPUT_TOKENS must be a positive integer or off"
+        )
+    return value
 
 
 def response_tool_calls(usage: dict) -> list[dict]:
@@ -122,9 +140,11 @@ def send_chat(
         # Benchmark turns never expose callable tools. Keep that contract
         # explicit on the wire instead of relying on an omitted field.
         "tools": [],
-        "max_tokens": 2048,
         "temperature": 0.3,
     }
+    max_output_tokens = benchmark_max_output_tokens()
+    if max_output_tokens is not None:
+        body["max_tokens"] = max_output_tokens
     # deepseek-v4-flash "thinks" by default (~2.3x latency, ~3x output tokens). The
     # benchmark answers do not need chain-of-thought, so disable it for deepseek
     # targets. This is the ONLY accepted disable form for the DeepSeek API
@@ -195,6 +215,46 @@ def get_proxy_trace(client: httpx.Client, proxy_url: str, session_id: str | None
         return resp2.json()
     except Exception as e:
         return {"error": str(e)}
+
+
+def accept_quality_candidate(
+    client: httpx.Client,
+    proxy_url: str,
+    api_key: str,
+    *,
+    session_id: str,
+    turn_id: str,
+    messages: list[dict],
+    response_text: str,
+    finish_reason: str | None,
+) -> dict:
+    """Promote an accepted provisional response without another upstream call."""
+    base = _proxy_base(proxy_url)
+    response = client.post(
+        f"{base}/v1/bench/quality/accept",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "X-Session-ID": session_id,
+        },
+        json={
+            "session_id": session_id,
+            "turn_id": turn_id,
+            "messages": messages,
+            "response_text": response_text,
+            "response_finish_reason": finish_reason,
+        },
+        timeout=300,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"quality candidate promotion failed ({response.status_code}): "
+            f"{response.text[:300]}"
+        )
+    data = response.json()
+    if data.get("accepted") is not True:
+        raise RuntimeError("quality candidate promotion returned no acceptance")
+    return data
 
 
 def set_proxy_budget(

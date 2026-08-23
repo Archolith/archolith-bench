@@ -643,6 +643,83 @@ def test_append_epoch_provider_cache_failure_stops_before_direct_comparison(
     assert artifact["failure"]["reuse_realization"] == 0.0
 
 
+def test_accepted_proxy_quality_candidate_is_promoted_before_history(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    promoted: list[dict] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        return "Use an atomic retrieve and delete operation.", 1.0, {
+            "prompt_tokens": 100,
+            "completion_tokens": 20,
+            "_response_finish_reason": "stop",
+        }
+
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(
+        proxy,
+        "snapshot_proxy_config",
+        lambda *args, **kwargs: {"filter_enabled": True},
+    )
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
+    monkeypatch.setattr(proxy, "_wait_for_new_trace_turn", lambda *args, **kwargs: {
+        "turn_id": "candidate-turn-1",
+        "turn_number": 0,
+        "is_user_turn": True,
+        "bench_quality_candidate": True,
+        "upstream_status": 200,
+        "cache_hit_tokens": 0,
+        "cache_miss_tokens": 100,
+        "cache_drift_attempts": [{"attempt": "initial", "status": "cold_start"}],
+    })
+
+    def fake_accept(*args, **kwargs):
+        promoted.append({
+            **kwargs,
+            "messages": [dict(message) for message in kwargs["messages"]],
+        })
+        return {
+            "accepted": True,
+            "trace_updates": {
+                "facts_stored": 2,
+                "extractor_prompt_tokens": 50,
+                "extractor_completion_tokens": 10,
+                "embedding_tokens": 5,
+            },
+        }
+
+    monkeypatch.setattr(proxy, "accept_quality_candidate", fake_accept)
+    scenario = _scenario(["implement safe queue"])
+    scenario.task_success_checks = [TaskSuccessCheck(
+        after_turn=1,
+        keywords=["atomic", "retrieve", "delete"],
+        description="safe queue",
+    )]
+
+    data = proxy.run_benchmark(
+        scenario,
+        "proxy_plus_filter_append_epoch",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="deepseek-chat",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert data["aborted"] is False
+    assert len(promoted) == 1
+    assert promoted[0]["turn_id"] == "candidate-turn-1"
+    assert promoted[0]["messages"][-1]["content"] == "implement safe queue"
+    trace = data["turns"][0]["trace"]
+    assert trace["quality_candidate_promoted"] is True
+    assert trace["facts_stored"] == 2
+    assert trace["extractor_prompt_tokens"] == 50
+    assert data["turns"][0]["quality_accepted"] is True
+
+
 def test_send_chat_probe_flag_sets_read_only_header() -> None:
     """Fact probes must be READ-ONLY: X-Bench-Probe marks them for the proxy."""
 

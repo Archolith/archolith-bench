@@ -23,6 +23,8 @@ DEEPSEEK_NO_TOOLS_INSTRUCTION = (
     "This is a read-only evaluation. No tools are available. "
     "All file and command outputs needed for the task are already included "
     "in the conversation. Respond with plain text, markdown, and code blocks only. "
+    "If asked to inspect a file whose contents were not supplied, state that you "
+    "cannot access it and ask for the relevant contents; never invent file contents. "
     "Do not request or invoke tools, emit function invocations or DSML markup, "
     "or use any other special invocation syntax in your response."
 )

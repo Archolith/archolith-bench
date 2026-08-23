@@ -323,6 +323,22 @@ class TestTaskSuccessChecks:
         results = run_task_success_checks(checks, turn_index=1, arm_text="anything", direct_text="anything")
         assert results[0]["arm_pass"] is False
 
+    def test_forbidden_claim_rejects_otherwise_complete_response(self):
+        checks = [TaskSuccessCheck(
+            after_turn=1,
+            keywords=["access", "provide"],
+            forbidden_phrases=["let me read"],
+        )]
+        results = run_task_success_checks(
+            checks,
+            turn_index=1,
+            arm_text="I lack access; provide the files. Let me read them now.",
+            direct_text="I lack access; please provide the files.",
+        )
+        assert results[0]["arm_pass"] is False
+        assert results[0]["arm_forbidden_hits"] == ["let me read"]
+        assert results[0]["direct_pass"] is True
+
     def test_numeric_thousands_separators_are_equivalent(self):
         assert _keyword_hit("1000", "standard allows 1,000 events/s") is True
         assert _keyword_hit("25,000", "enterprise allows 25000 events/s") is True
