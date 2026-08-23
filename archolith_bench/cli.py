@@ -45,6 +45,8 @@ def _add_common_proxy_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--no-restart", action="store_true", help="Skip restart/bootstrap scoring")
     parser.add_argument("--no-collapse-abort", action="store_true",
                         help="Disable the consecutive short-output safety abort")
+    parser.add_argument("--no-quality-retry", action="store_true",
+                        help="Disable the one-shot retry for failed declared task-success checks")
     parser.add_argument("--poll-interval", type=float, default=3.0,
                         help="Seconds to wait between proxy turn completion and trace fetch")
     parser.add_argument("--provider", default=None,
@@ -655,6 +657,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
                 run_probes=not args.no_probes,
                 run_restart=not args.no_restart,
                 collapse_abort=not args.no_collapse_abort,
+                quality_retry=not args.no_quality_retry,
             )
         except (ArmPreflightError, CacheDriftDetected) as e:
             print(f"ABORTED: {e}", file=sys.stderr)
@@ -709,6 +712,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
                         run_restart=not args.no_restart,
                         pricing=pricing,
                         collapse_abort=not args.no_collapse_abort,
+                        quality_retry=not args.no_quality_retry,
                         poll_interval_s=args.poll_interval,
                     )
                 except ArmPreflightError as e:

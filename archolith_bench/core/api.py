@@ -74,6 +74,7 @@ def send_chat(
     session_config: dict | None = None,
     probe: bool = False,
     cache_drift_guard: bool = False,
+    quality_candidate: bool = False,
 ) -> tuple[str, float, dict]:
     """Send a chat completion request. Returns (response_text, latency_ms, usage_dict).
 
@@ -95,6 +96,10 @@ def send_chat(
 
     When ``cache_drift_guard`` is True the append-epoch proxy must reject a
     drifted provider-bound prefix before making the upstream call.
+
+    When ``quality_candidate`` is True the proxy exercises its normal prompt
+    and epoch path but does not promote this response into durable extraction
+    state. The benchmark decides whether to retain it after local checks.
     """
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
@@ -109,6 +114,8 @@ def send_chat(
         headers["X-Bench-Probe"] = "1"
     if cache_drift_guard:
         headers["X-Bench-Cache-Drift-Guard"] = "1"
+    if quality_candidate:
+        headers["X-Bench-Quality-Candidate"] = "1"
     body = {
         "model": model,
         "messages": messages,

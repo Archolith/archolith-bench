@@ -92,6 +92,46 @@ def _preserve_dual_lane_trace(source: dict, narrowed: dict) -> dict:
     return narrowed
 
 
+def _normalize_proxy_trace_turn(
+    raw: dict,
+    *,
+    session_id: str,
+    turn: int,
+    output_tokens: int,
+    usage: dict,
+) -> dict:
+    """Build the canonical per-attempt trace used by normal and retry calls."""
+    trace = _preserve_dual_lane_trace(raw, {
+        "turn_id": raw.get("turn_id", ""),
+        "upstream_status": raw.get("upstream_status", 0),
+        "assembly_mode": raw.get("assembly_mode", "unknown"),
+        "input_tokens": raw.get("input_tokens", 0),
+        "rewritten_tokens": raw.get("rewritten_tokens", 0),
+        "savings_tokens": raw.get("savings_tokens", 0),
+        "savings_ratio": raw.get("savings_ratio", 0.0),
+        "facts_stored": raw.get("facts_stored", 0),
+        "assembly_latency_ms": raw.get("assembly_latency_ms", 0.0),
+        "extraction_latency_ms": raw.get("extraction_latency_ms", 0.0),
+        "session_id": session_id,
+        "cache_hit_tokens": raw.get("cache_hit_tokens", 0),
+        "cache_miss_tokens": raw.get("cache_miss_tokens", 0),
+        "prompt_tokens_actual": raw.get(
+            "prompt_tokens_actual", raw.get("input_tokens", 0)
+        ),
+        "output_tokens": output_tokens,
+        "turn": turn,
+        "warm_start": raw.get("warm_start"),
+        "prefix_frozen": bool(raw.get("prefix_frozen", False)),
+        "phase2_enabled": bool(raw.get("phase2_enabled", False)),
+        "phase2_appended": bool(raw.get("phase2_appended", False)),
+        "prefix_intact": raw.get("prefix_intact"),
+        "prefix_invalidated": bool(raw.get("prefix_invalidated", False)),
+        **{field: raw.get(field) for field in EPOCH_TRACE_FIELDS},
+    })
+    trace.update(response_provider_metadata(usage))
+    return trace
+
+
 def _upstream_cache_split(usage: dict, prompt_tokens: int) -> tuple[int, int]:
     """Extract (cache_hit, cache_miss) from an upstream usage dict.
 
@@ -121,9 +161,26 @@ def _compute_cost_summary(results: list[dict], pricing: PricingModel) -> dict:
     The passthrough arm has no cache breakdown, so its cost falls back to the
     full input rate -- ``passthrough_cache_data_available`` flags that.
     """
-    arm_cost = compute_arm_cost([r["trace"] for r in results], pricing)
+    arm_traces = [
+        trace
+        for result in results
+        for trace in [
+            *(attempt.get("trace", {}) for attempt in result.get("arm", {}).get("rejected_attempts", [])),
+            result["trace"],
+        ]
+        if trace
+    ]
+    direct_attempts = [
+        attempt
+        for result in results
+        for attempt in [
+            *result["direct"].get("rejected_attempts", []),
+            result["direct"],
+        ]
+    ]
+    arm_cost = compute_arm_cost(arm_traces, pricing)
     passthrough_cost = compute_arm_cost(
-        [r["direct"] for r in results if "direct" in r], pricing
+        direct_attempts, pricing
     )
 
     total = arm_cost.total_effective_cost_usd
@@ -208,6 +265,63 @@ def _wait_for_new_trace_turn(
         time.sleep(max(0.05, poll_interval_s))
 
 
+def _retry_proxy_call(
+    *,
+    client: httpx.Client,
+    proxy_url: str,
+    api_key: str,
+    history: list[dict],
+    model: str,
+    session_id: str,
+    arm_config: dict,
+    scenario: Scenario,
+    arm: str,
+    turn: int,
+    output_dir: Path,
+    previous_prompt_tokens: int,
+    poll_interval_s: float,
+) -> tuple[str, float, dict, int, int, bool, dict]:
+    """Repeat one rejected proxy response against the byte-identical prompt."""
+    trace_before = get_proxy_trace(client, proxy_url, session_id=session_id)
+    known_turn_ids = {
+        str(item.get("turn_id"))
+        for item in trace_before.get("turns", [])
+        if item.get("turn_id")
+    }
+    started_at = time.time()
+    text, latency, usage = send_chat(
+        client, proxy_url, api_key, history, model,
+        session_id=session_id, session_config=arm_config,
+        cache_drift_guard=True,
+        quality_candidate=True,
+    )
+    input_tokens = usage.get("prompt_tokens", estimate_messages_tokens(history))
+    output_tokens = usage.get("completion_tokens", estimate_tokens(text))
+    has_tool_calls = response_has_tool_calls(text, usage)
+    raw = _wait_for_new_trace_turn(
+        client, proxy_url, session_id, known_turn_ids, started_at,
+        poll_interval_s=poll_interval_s,
+    )
+    trace = _normalize_proxy_trace_turn(
+        raw,
+        session_id=session_id,
+        turn=turn,
+        output_tokens=output_tokens,
+        usage=usage,
+    )
+    for audit_line in format_cache_drift_attempts(turn, trace):
+        print(audit_line)
+    enforce_cache_drift_guard(
+        turn=turn,
+        scenario=scenario.name,
+        arm=arm,
+        trace=trace,
+        output_dir=output_dir,
+        previous_prompt_tokens=previous_prompt_tokens,
+    )
+    return text, latency, usage, input_tokens, output_tokens, has_tool_calls, trace
+
+
 def _build_gate_inputs(trace_turn: dict) -> dict:
     """3-axis gate decision inputs (cache-respecting strategy Phase 0).
 
@@ -231,8 +345,16 @@ def _build_run_summary(
     pricing: PricingModel | None,
 ) -> dict:
     """Aggregate run-level token, collapse, and optional cost fields."""
-    total_direct_input = sum(r["direct"]["input_tokens"] for r in results)
-    total_arm_input = sum(r["arm"]["input_tokens"] for r in results)
+    total_direct_input = sum(
+        r["direct"]["input_tokens"]
+        + sum(a.get("input_tokens", 0) for a in r["direct"].get("rejected_attempts", []))
+        for r in results
+    )
+    total_arm_input = sum(
+        r["arm"]["input_tokens"]
+        + sum(a.get("input_tokens", 0) for a in r["arm"].get("rejected_attempts", []))
+        for r in results
+    )
     collapsed_turns = [
         r["turn"] for r in results
         if r["arm"].get(
@@ -256,8 +378,17 @@ def _build_run_summary(
     # strategy Phase 0). Cache tokens are recorded per turn on the trace; the
     # arm-side split decides whether compression preserved the upstream prefix
     # cache or busted it.
-    total_cache_hit = sum(r["trace"].get("cache_hit_tokens", 0) for r in results)
-    total_cache_miss = sum(r["trace"].get("cache_miss_tokens", 0) for r in results)
+    arm_traces = [
+        trace
+        for result in results
+        for trace in [
+            *(attempt.get("trace", {}) for attempt in result["arm"].get("rejected_attempts", [])),
+            result["trace"],
+        ]
+        if trace
+    ]
+    total_cache_hit = sum(t.get("cache_hit_tokens", 0) for t in arm_traces)
+    total_cache_miss = sum(t.get("cache_miss_tokens", 0) for t in arm_traces)
     total_cache = total_cache_hit + total_cache_miss
     summary["cache_hit_rate"] = round(total_cache_hit / total_cache, 4) if total_cache > 0 else 0.0
     summary["total_cache_hit_tokens"] = total_cache_hit
@@ -266,8 +397,16 @@ def _build_run_summary(
     # direct request's own upstream cache split on result["direct"], so this
     # field is meaningful for every arm. Stable key per the plan contract --
     # always present, 0.0 when the provider reports no cache data.
-    direct_cache_hit = sum(r["direct"].get("cache_hit_tokens", 0) for r in results)
-    direct_cache_miss = sum(r["direct"].get("cache_miss_tokens", 0) for r in results)
+    direct_attempts = [
+        attempt
+        for result in results
+        for attempt in [
+            *result["direct"].get("rejected_attempts", []),
+            result["direct"],
+        ]
+    ]
+    direct_cache_hit = sum(a.get("cache_hit_tokens", 0) for a in direct_attempts)
+    direct_cache_miss = sum(a.get("cache_miss_tokens", 0) for a in direct_attempts)
     direct_cache = direct_cache_hit + direct_cache_miss
     summary["direct_cache_hit_rate"] = round(direct_cache_hit / direct_cache, 4) if direct_cache > 0 else 0.0
     summary["warm_start_turns"] = sum(
@@ -426,6 +565,7 @@ def run_benchmark(
     run_restart: bool = True,
     pricing: PricingModel | None = None,
     collapse_abort: bool = True,
+    quality_retry: bool = True,
     poll_interval_s: float = 3.0,
 ) -> dict:
     """Run the benchmark for a single scenario/arm/budget combination.
@@ -452,6 +592,7 @@ def run_benchmark(
     )
     start_turn = 0
     consecutive_collapses = 0
+    quality_abort_reason = ""
     tracker = ContinuityTracker()
 
     ckpt_path = checkpoint_path(output_dir, scenario.name, arm, budget)
@@ -512,6 +653,9 @@ def run_benchmark(
                 continue
             user_display = turn["user"] if isinstance(turn, dict) else turn
             turn_messages = build_turn_messages(turn)
+            quality_candidate = any(
+                check.after_turn == i for check in scenario.task_success_checks
+            )
             print(f"\n{'='*60}")
             print(f"  TURN {i}/{len(turns)}: {scenario.name} [{arm}]")
             print(f"  User: {user_display[:80]}...")
@@ -628,6 +772,7 @@ def run_benchmark(
                     client, proxy_url, _key, arm_history, model,
                     session_id=proxy_session_id, session_config=arm_config,
                     cache_drift_guard=True,
+                    quality_candidate=quality_candidate,
                 )
                 arm_input = arm_usage.get("prompt_tokens", arm_est)
                 arm_output = arm_usage.get("completion_tokens", estimate_tokens(arm_text))
@@ -643,39 +788,13 @@ def run_benchmark(
                     poll_interval_s=poll_interval_s,
                 )
 
-                trace_turn = _preserve_dual_lane_trace(raw_trace_turn, {
-                    "turn_id": raw_trace_turn.get("turn_id", ""),
-                    "upstream_status": raw_trace_turn.get("upstream_status", 0),
-                    "assembly_mode": raw_trace_turn.get("assembly_mode", "unknown"),
-                    "input_tokens": raw_trace_turn.get("input_tokens", 0),
-                    "rewritten_tokens": raw_trace_turn.get("rewritten_tokens", 0),
-                    "savings_tokens": raw_trace_turn.get("savings_tokens", 0),
-                    "savings_ratio": raw_trace_turn.get("savings_ratio", 0.0),
-                    "facts_stored": raw_trace_turn.get("facts_stored", 0),
-                    "assembly_latency_ms": raw_trace_turn.get("assembly_latency_ms", 0.0),
-                    "extraction_latency_ms": raw_trace_turn.get("extraction_latency_ms", 0.0),
-                    "session_id": proxy_session_id or "",
-                    "cache_hit_tokens": raw_trace_turn.get("cache_hit_tokens", 0),
-                    "cache_miss_tokens": raw_trace_turn.get("cache_miss_tokens", 0),
-                    "prompt_tokens_actual": raw_trace_turn.get(
-                        "prompt_tokens_actual", raw_trace_turn.get("input_tokens", 0)
-                    ),
-                    "output_tokens": arm_output,
-                    "turn": i,
-                    "warm_start": raw_trace_turn.get("warm_start"),
-                    "prefix_frozen": bool(raw_trace_turn.get("prefix_frozen", False)),
-                    # Phase 2 append-only evidence (plan §3).
-                    "phase2_enabled": bool(raw_trace_turn.get("phase2_enabled", False)),
-                    "phase2_appended": bool(raw_trace_turn.get("phase2_appended", False)),
-                    "prefix_intact": raw_trace_turn.get("prefix_intact"),
-                    "prefix_invalidated": bool(raw_trace_turn.get("prefix_invalidated", False)),
-                    # Phase 5 append-only epoch evidence (exact proxy names).
-                    **{
-                        field: raw_trace_turn.get(field)
-                        for field in EPOCH_TRACE_FIELDS
-                    },
-                })
-                trace_turn.update(response_provider_metadata(arm_usage))
+                trace_turn = _normalize_proxy_trace_turn(
+                    raw_trace_turn,
+                    session_id=proxy_session_id or "",
+                    turn=i,
+                    output_tokens=arm_output,
+                    usage=arm_usage,
+                )
                 for audit_line in format_cache_drift_attempts(i, trace_turn):
                     print(audit_line)
                 expected_exact_repeats = (
@@ -716,17 +835,133 @@ def run_benchmark(
                         f"in {direct_latency:.0f}ms"
                     )
 
-            continuity_turn = tracker.observe_turn(i, arm_text)
-
             # Main-line task-success checks (cache-respecting Phase 0): the
             # quality instrument for agent-solo scenarios -- asserts the
             # agent's actual response still carries expected signals after
             # history compression, where fact probes never fire.
-            task_success_results.extend(run_task_success_checks(
+            turn_task_results = run_task_success_checks(
                 scenario.task_success_checks, i, arm_text, direct_text,
                 arm_has_tool_calls=arm_has_tool_calls,
                 direct_has_tool_calls=direct_has_tool_calls,
-            ))
+                attempt=1,
+            )
+            task_success_results.extend(turn_task_results)
+            rejected_arm_attempts: list[dict] = []
+            rejected_direct_attempts: list[dict] = []
+            arm_needs_retry = any(r.get("arm_pass") is False for r in turn_task_results)
+            direct_needs_retry = any(r.get("direct_pass") is False for r in turn_task_results)
+
+            if quality_retry and (arm_needs_retry or direct_needs_retry):
+                print("  [quality] First attempt failed a declared check; discarding it and retrying once")
+                first_arm_input = arm_input
+
+                if direct_needs_retry:
+                    rejected_direct_attempts.append({
+                        "attempt": 1,
+                        "input_tokens": direct_input,
+                        "output_tokens": direct_output,
+                        "latency_ms": round(direct_latency, 1),
+                        "response": render_response(direct_text, direct_usage),
+                        "cache_hit_tokens": direct_hit,
+                        "cache_miss_tokens": direct_miss,
+                    })
+                    print(f"  [direct] Quality retry with unchanged {len(direct_history)}-message prompt...")
+                    direct_text, direct_latency, direct_usage = send_chat(
+                        client, direct_url, _key, direct_history, model
+                    )
+                    direct_input = direct_usage.get("prompt_tokens", direct_est)
+                    direct_output = direct_usage.get(
+                        "completion_tokens", estimate_tokens(direct_text),
+                    )
+                    direct_has_tool_calls = response_has_tool_calls(direct_text, direct_usage)
+                    direct_hit, direct_miss = _upstream_cache_split(direct_usage, direct_input)
+
+                if arm_needs_retry:
+                    rejected_arm_attempts.append({
+                        "attempt": 1,
+                        "input_tokens": arm_input,
+                        "output_tokens": arm_output,
+                        "latency_ms": round(arm_latency, 1),
+                        "response": render_response(arm_text, arm_usage),
+                        "trace": trace_turn,
+                    })
+                    print(f"  [arm={arm}] Quality retry with unchanged prompt...")
+                    if is_direct_arm:
+                        # Direct arms have one physical response for both sides.
+                        # Reuse the direct retry when it already ran.
+                        if not direct_needs_retry:
+                            direct_text, direct_latency, direct_usage = send_chat(
+                                client, direct_url, _key, direct_history, model
+                            )
+                            direct_input = direct_usage.get("prompt_tokens", direct_est)
+                            direct_output = direct_usage.get(
+                                "completion_tokens", estimate_tokens(direct_text),
+                            )
+                            direct_has_tool_calls = response_has_tool_calls(direct_text, direct_usage)
+                            direct_hit, direct_miss = _upstream_cache_split(direct_usage, direct_input)
+                        arm_text, arm_latency, arm_usage = direct_text, direct_latency, direct_usage
+                        arm_input, arm_output = direct_input, direct_output
+                        arm_has_tool_calls = direct_has_tool_calls
+                        trace_turn.update({
+                            "input_tokens": arm_input,
+                            "rewritten_tokens": arm_input,
+                            "prompt_tokens_actual": arm_input,
+                            "output_tokens": arm_output,
+                            "cache_hit_tokens": direct_hit,
+                            "cache_miss_tokens": direct_miss,
+                        })
+                    elif is_filter_only:
+                        arm_text, arm_latency, arm_usage = send_chat(
+                            client, direct_url, _key, arm_chat_history, model
+                        )
+                        arm_input = arm_usage.get("prompt_tokens", arm_est)
+                        arm_output = arm_usage.get(
+                            "completion_tokens", estimate_tokens(arm_text),
+                        )
+                        arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
+                        arm_hit, arm_miss = _upstream_cache_split(arm_usage, arm_input)
+                        trace_turn.update({
+                            "input_tokens": arm_input,
+                            "prompt_tokens_actual": arm_input,
+                            "output_tokens": arm_output,
+                            "cache_hit_tokens": arm_hit,
+                            "cache_miss_tokens": arm_miss,
+                        })
+                    else:
+                        (
+                            arm_text, arm_latency, arm_usage, arm_input,
+                            arm_output, arm_has_tool_calls, trace_turn,
+                        ) = _retry_proxy_call(
+                            client=client,
+                            proxy_url=proxy_url,
+                            api_key=_key,
+                            history=arm_history,
+                            model=model,
+                            session_id=proxy_session_id or "",
+                            arm_config=arm_config,
+                            scenario=scenario,
+                            arm=arm,
+                            turn=i,
+                            output_dir=output_dir,
+                            previous_prompt_tokens=first_arm_input,
+                            poll_interval_s=poll_interval_s,
+                        )
+
+                retry_results = run_task_success_checks(
+                    scenario.task_success_checks, i, arm_text, direct_text,
+                    arm_has_tool_calls=arm_has_tool_calls,
+                    direct_has_tool_calls=direct_has_tool_calls,
+                    attempt=2,
+                )
+                task_success_results.extend(retry_results)
+                if any(
+                    r.get("arm_pass") is False or r.get("direct_pass") is False
+                    for r in retry_results
+                ):
+                    quality_abort_reason = f"quality_check_failed_after_retry_turn_{i}"
+                    print("  [ABORT] Quality retry also failed; rejected response will not enter history")
+
+            continuity_turn = tracker.observe_turn(i, arm_text)
 
             # Agent-solo tool-continuation turns naturally produce short
             # responses (the model just acknowledges the tool result before the
@@ -749,8 +984,9 @@ def run_benchmark(
 
             direct_rendered = render_response(direct_text, direct_usage)
             arm_rendered = render_response(arm_text, arm_usage)
-            direct_history.append({"role": "assistant", "content": direct_rendered})
-            arm_history.append({"role": "assistant", "content": arm_rendered})
+            if not quality_abort_reason:
+                direct_history.append({"role": "assistant", "content": direct_rendered})
+                arm_history.append({"role": "assistant", "content": arm_rendered})
 
             result = {
                 "turn": i,
@@ -769,6 +1005,7 @@ def run_benchmark(
                     # Paired baseline cache split (see capture above).
                     "cache_hit_tokens": direct_hit,
                     "cache_miss_tokens": direct_miss,
+                    "rejected_attempts": rejected_direct_attempts,
                 },
                 "arm": {
                     "input_tokens": arm_input,
@@ -781,9 +1018,11 @@ def run_benchmark(
                     "finish_reason": response_finish_reason(arm_usage),
                     "provider": response_provider_metadata(arm_usage),
                     "collapsed": arm_collapsed,
+                    "rejected_attempts": rejected_arm_attempts,
                 },
                 "trace": trace_turn,
                 "continuity": continuity_turn,
+                "quality_accepted": not bool(quality_abort_reason),
             }
             if (
                 isinstance(turn, dict)
@@ -809,7 +1048,7 @@ def run_benchmark(
             results.append(result)
             previous_arm_prompt_tokens = int(arm_input or 0)
 
-            if run_probes:
+            if run_probes and not quality_abort_reason:
                 probes = run_fact_probes(
                     client, scenario, direct_history, arm_history,
                     proxy_url, direct_url, model, i, api_key=_key,
@@ -829,6 +1068,9 @@ def run_benchmark(
                 direct_history, arm_history, proxy_session_id,
                 task_success_results=task_success_results,
             )
+
+            if quality_abort_reason:
+                break
 
             if collapse_abort and consecutive_collapses >= COLLAPSE_CONSECUTIVE_LIMIT:
                 print(f"\n  [ABORT]  Output collapsed for {COLLAPSE_CONSECUTIVE_LIMIT} "
@@ -879,7 +1121,7 @@ def run_benchmark(
     if task_success_summary:
         quality["task_success"] = task_success_summary
 
-    aborted = consecutive_collapses >= COLLAPSE_CONSECUTIVE_LIMIT
+    aborted = bool(quality_abort_reason) or consecutive_collapses >= COLLAPSE_CONSECUTIVE_LIMIT
 
     if not results:
         final_continuity = tracker.compute()
@@ -910,7 +1152,12 @@ def run_benchmark(
         "turns_run": len(results),
         "turns_total": len(turns),
         "aborted": aborted,
-        "abort_reason": f"output_collapse_{COLLAPSE_CONSECUTIVE_LIMIT}_consecutive" if aborted else "",
+        "abort_reason": (
+            quality_abort_reason
+            if quality_abort_reason
+            else f"output_collapse_{COLLAPSE_CONSECUTIVE_LIMIT}_consecutive"
+            if aborted else ""
+        ),
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "summary": summary,
         "quality": quality,
@@ -950,6 +1197,7 @@ def run_experiment(
     run_probes: bool = True,
     run_restart: bool = True,
     collapse_abort: bool = True,
+    quality_retry: bool = True,
 ) -> dict:
     """Run a named experiment across scenarios x arms x budgets.
 
@@ -981,6 +1229,7 @@ def run_experiment(
                     run_probes=run_probes,
                     run_restart=run_restart,
                     collapse_abort=collapse_abort,
+                    quality_retry=quality_retry,
                 )
                 data["experiment"] = experiment_name
                 # Persist completed evidence before rendering. A display-only

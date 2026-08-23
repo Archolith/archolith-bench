@@ -356,6 +356,22 @@ class TestTaskSuccessChecks:
         assert summary["arm_success_rate"] == round(2 / 3, 3)
         assert summary["direct_success_rate"] == 1.0
 
+    def test_retry_recovery_is_one_check_and_preserves_first_pass_rate(self):
+        summary = summarize_task_success([
+            {
+                "after_turn": 12, "description": "atomic queue", "keywords": ["atomic"],
+                "attempt": 1, "arm_pass": False, "direct_pass": True,
+            },
+            {
+                "after_turn": 12, "description": "atomic queue", "keywords": ["atomic"],
+                "attempt": 2, "arm_pass": True, "direct_pass": True,
+            },
+        ])
+        assert summary["total_checks"] == 1
+        assert summary["arm_success_rate"] == 1.0
+        assert summary["arm_first_pass_rate"] == 0.0
+        assert summary["arm_recovered"] == 1
+
     def test_summarize_empty_returns_empty_dict(self):
         assert summarize_task_success([]) == {}
 

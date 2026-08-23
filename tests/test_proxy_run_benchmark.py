@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.core.scenario import Scenario
+from archolith_bench.core.scenario import Scenario, TaskSuccessCheck
 from archolith_bench.suites.checkpoints import checkpoint_path, save_checkpoint
 from archolith_bench.suites import proxy
 
@@ -171,6 +171,78 @@ def test_run_benchmark_checkpoint_json_is_removed_after_success(
     )
 
     assert list(tmp_path.glob(".checkpoint_*.json")) == []
+
+
+def test_failed_quality_attempt_is_discarded_then_retried_once(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    responses = iter(["non-transactional queue", "atomic queue operation"])
+    calls: list[list[dict]] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        calls.append(list(messages))
+        return next(responses), 12.0, {
+            "prompt_tokens": len(messages) * 10,
+            "completion_tokens": 20,
+        }
+
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(proxy, "snapshot_proxy_config", lambda *args, **kwargs: {"mode": "test"})
+    scenario = _scenario(["implement safe queue"])
+    scenario.task_success_checks = [
+        TaskSuccessCheck(after_turn=1, keywords=["atomic"], description="safe queue")
+    ]
+
+    data = proxy.run_benchmark(
+        scenario,
+        "direct",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert len(calls) == 2
+    assert calls[0] == calls[1]
+    assert data["aborted"] is False
+    assert data["turns"][0]["quality_accepted"] is True
+    assert data["turns"][0]["arm"]["response"] == "atomic queue operation"
+    assert data["turns"][0]["arm"]["rejected_attempts"][0]["response"] == "non-transactional queue"
+    assert data["summary"]["total_proxy_input_tokens"] == 40
+    assert data["quality"]["task_success"]["arm_first_pass_rate"] == 0.0
+    assert data["quality"]["task_success"]["arm_recovered"] == 1
+
+
+def test_second_quality_failure_aborts_without_accepting_response(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _patch_offline_dependencies(monkeypatch, text="unsafe queue")
+    scenario = _scenario(["implement safe queue", "depend on queue"])
+    scenario.task_success_checks = [
+        TaskSuccessCheck(after_turn=1, keywords=["atomic"], description="safe queue")
+    ]
+
+    data = proxy.run_benchmark(
+        scenario,
+        "direct",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert data["turns_run"] == 1
+    assert data["aborted"] is True
+    assert data["abort_reason"] == "quality_check_failed_after_retry_turn_1"
+    assert data["turns"][0]["quality_accepted"] is False
 
 
 def test_tool_call_responses_are_retained_and_do_not_trigger_collapse(
@@ -593,3 +665,10 @@ def test_send_chat_probe_flag_sets_read_only_header() -> None:
 
         send_chat(client, "http://proxy.test/v1", "k", [{"role": "user", "content": "normal"}], "m")
         assert "x-bench-probe" not in captured["headers"]
+
+        send_chat(
+            client, "http://proxy.test/v1", "k",
+            [{"role": "user", "content": "candidate"}], "m",
+            quality_candidate=True,
+        )
+        assert captured["headers"].get("x-bench-quality-candidate") == "1"

@@ -68,6 +68,7 @@ def run_task_success_checks(
     *,
     arm_has_tool_calls: bool = False,
     direct_has_tool_calls: bool = False,
+    attempt: int = 1,
 ) -> list[dict]:
     """Evaluate main-line task-success checks scheduled for this turn.
 
@@ -88,6 +89,7 @@ def run_task_success_checks(
         results.append({
             "after_turn": check.after_turn,
             "description": check.description,
+            "attempt": attempt,
             "keywords": check.keywords,
             "total_keywords": total,
             "arm_hits": arm_hits,
@@ -108,11 +110,29 @@ def summarize_task_success(task_results: list[dict]) -> dict:
     """Aggregate per-turn task-success check results into a summary block."""
     if not task_results:
         return {}
-    arm_evaluated = [r for r in task_results if r.get("arm_pass") is not None]
-    direct_evaluated = [r for r in task_results if r.get("direct_pass") is not None]
+    # A retry is another observation of the SAME declared check, not another
+    # acceptance criterion. Final correctness uses the latest attempt while
+    # first-pass reliability remains visible separately.
+    latest: dict[tuple, dict] = {}
+    first: dict[tuple, dict] = {}
+    for index, result in enumerate(task_results):
+        identified = "after_turn" in result or "description" in result or "keywords" in result
+        key = (
+            int(result.get("after_turn", 0)),
+            str(result.get("description", "")),
+            tuple(result.get("keywords", ())),
+        ) if identified else ("legacy", index)
+        first.setdefault(key, result)
+        latest[key] = result
+    final_results = list(latest.values())
+    first_results = list(first.values())
+    arm_evaluated = [r for r in final_results if r.get("arm_pass") is not None]
+    direct_evaluated = [r for r in final_results if r.get("direct_pass") is not None]
     arm_passed = sum(1 for r in arm_evaluated if r.get("arm_pass"))
     direct_passed = sum(1 for r in direct_evaluated if r.get("direct_pass"))
-    total = len(task_results)
+    total = len(final_results)
+    arm_first = [r for r in first_results if r.get("arm_pass") is not None]
+    direct_first = [r for r in first_results if r.get("direct_pass") is not None]
     return {
         "total_checks": total,
         "arm_evaluated": len(arm_evaluated),
@@ -121,6 +141,20 @@ def summarize_task_success(task_results: list[dict]) -> dict:
         "direct_passed": direct_passed,
         "arm_success_rate": round(arm_passed / len(arm_evaluated), 3) if arm_evaluated else None,
         "direct_success_rate": round(direct_passed / len(direct_evaluated), 3) if direct_evaluated else None,
+        "arm_first_pass_rate": round(
+            sum(1 for r in arm_first if r.get("arm_pass")) / len(arm_first), 3
+        ) if arm_first else None,
+        "direct_first_pass_rate": round(
+            sum(1 for r in direct_first if r.get("direct_pass")) / len(direct_first), 3
+        ) if direct_first else None,
+        "arm_recovered": sum(
+            1 for key, initial in first.items()
+            if initial.get("arm_pass") is False and latest[key].get("arm_pass") is True
+        ),
+        "direct_recovered": sum(
+            1 for key, initial in first.items()
+            if initial.get("direct_pass") is False and latest[key].get("direct_pass") is True
+        ),
     }
 
 

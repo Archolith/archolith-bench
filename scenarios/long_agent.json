@@ -36,9 +36,16 @@
   ],
   "fact_probes": [
     {"after_turn": 8, "question": "What was the channel_members table schema?", "expected_keywords": ["user_id", "channel_id", "ForeignKey", "association"]},
-    {"after_turn": 15, "question": "What Redis operations are used for pending notifications?", "expected_keywords": ["Redis", "list", "WATCH", "MULTI", "EXEC", "flush", "atomic"]},
+    {"after_turn": 15, "question": "What Redis operations are used for pending notifications?", "expected_keywords": ["Redis", "list", "RPUSH", "EXPIRE", "LRANGE", "DELETE", "flush"]},
     {"after_turn": 20, "question": "What's the Kubernetes ingress configuration for WebSocket support?", "expected_keywords": ["annotations", "websocket", "upgrade", "nginx", "sticky"]},
     {"after_turn": 25, "question": "What metrics does the admin dashboard track and how?", "expected_keywords": ["HyperLogLog", "sorted sets", "connections", "throughput", "Redis"]},
     {"after_turn": 30, "question": "What are all the WebSocket events we implemented?", "expected_keywords": ["connect", "join_channel", "leave_channel", "send_message", "notification", "user_typing", "get_presence"]}
+  ],
+  "task_success_checks": [
+    {
+      "after_turn": 12,
+      "keywords": ["atomic"],
+      "description": "Pending notification retrieval and removal must address atomicity before later turns depend on it"
+    }
   ]
 }
