@@ -19,6 +19,13 @@ that map to proxy /admin/config overrides.
 from __future__ import annotations
 
 
+DEEPSEEK_NO_TOOLS_INSTRUCTION = (
+    "Respond with plain text, markdown, and code blocks only. "
+    "Do not emit tool calls, function invocations, DSML markup, "
+    "or any other special invocation syntax in your response."
+)
+
+
 ARM_DEFINITIONS = {
     "direct": {
         "label": "Direct (baseline)",
@@ -121,6 +128,7 @@ ARM_DEFINITIONS = {
         # ids so offline evidence can attribute traces to this exact arm
         # without ambiguity across runs.
         "cache_marker": "epoch-p5",
+        "no_tools_instruction": DEEPSEEK_NO_TOOLS_INSTRUCTION,
         "config_overrides": {
             # Enable the accepted append-only epoch system (requires a
             # non-off context_block_mode and max_prompt_tokens > 0).
@@ -144,6 +152,27 @@ ARM_DEFINITIONS = {
 ARMS = dict(ARM_DEFINITIONS)
 
 PROXY_FAMILY_ARMS = [k for k in ARMS if ARMS[k]["proxy_enabled"]]
+
+
+def arm_initial_system_messages(
+    arm_name: str, base_prompt: str, model: str,
+) -> tuple[dict, dict]:
+    """Paired direct/treatment system messages with equal, isolated cache shape."""
+    arm = ARM_DEFINITIONS[arm_name]
+    common = base_prompt
+    instruction = arm.get("no_tools_instruction", "")
+    if instruction and "deepseek" in model.lower() and instruction not in common:
+        common = f"{common}\n\n{instruction}"
+    marker = arm.get("cache_marker")
+    if not marker:
+        message = {"role": "system", "content": common}
+        return dict(message), dict(message)
+    direct = f"{common}\n\n[ARCHOLITH CACHE ARM {marker} A]"
+    treatment = f"{common}\n\n[ARCHOLITH CACHE ARM {marker} B]"
+    return (
+        {"role": "system", "content": direct},
+        {"role": "system", "content": treatment},
+    )
 
 
 def arm_session_id(arm_name: str, suffix: str, *, restart: bool = False) -> str:

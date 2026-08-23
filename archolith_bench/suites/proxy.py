@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from ..arms import ARMS, PROXY_FAMILY_ARMS, arm_session_id
+from ..arms import ARMS, PROXY_FAMILY_ARMS, arm_initial_system_messages, arm_session_id
 from ..core.api import (
     API_KEY,
     get_proxy_trace,
@@ -460,9 +460,11 @@ def run_benchmark(
             print(f"  Resuming from turn {start_turn + 1}")
 
     if not direct_history:
-        system_msg = {"role": "system", "content": scenario.system_prompt}
-        direct_history.append(system_msg)
-        arm_history.append(system_msg)
+        direct_system, arm_system = arm_initial_system_messages(
+            arm, scenario.system_prompt, model,
+        )
+        direct_history.append(direct_system)
+        arm_history.append(arm_system)
 
     turns = scenario.turns[:max_turns] if max_turns else scenario.turns
 

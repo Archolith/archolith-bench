@@ -33,6 +33,35 @@ def test_append_epoch_exact_override_dict() -> None:
     assert arm["cache_marker"] == "epoch-p5"
 
 
+def test_epoch_arm_system_prompts_have_parity_and_separate_provider_cache() -> None:
+    from archolith_bench.arms import (
+        DEEPSEEK_NO_TOOLS_INSTRUCTION,
+        arm_initial_system_messages,
+    )
+
+    direct, treatment = arm_initial_system_messages(
+        "proxy_plus_filter_append_epoch", "base", "deepseek-chat",
+    )
+    direct_content = direct["content"]
+    treatment_content = treatment["content"]
+
+    assert direct_content.count(DEEPSEEK_NO_TOOLS_INSTRUCTION) == 1
+    assert treatment_content.count(DEEPSEEK_NO_TOOLS_INSTRUCTION) == 1
+    assert len(direct_content) == len(treatment_content)
+    assert direct_content != treatment_content
+    assert direct_content.endswith("epoch-p5 A]")
+    assert treatment_content.endswith("epoch-p5 B]")
+
+
+def test_historical_arm_system_prompt_is_unchanged() -> None:
+    from archolith_bench.arms import arm_initial_system_messages
+
+    direct, treatment = arm_initial_system_messages(
+        "proxy_plus_filter", "base", "deepseek-chat",
+    )
+    assert direct == treatment == {"role": "system", "content": "base"}
+
+
 def test_append_epoch_is_proxy_family() -> None:
     from archolith_bench.arms import PROXY_FAMILY_ARMS
 
