@@ -140,6 +140,18 @@ def print_summary(data: dict) -> None:
         print(f"    Decision retention:      {c.get('decision_retention', 0):.1%}")
         print(f"    Verification continuity:  {c.get('verification_continuity', 0):.1%}  (experimental)")
         print(f"    Orientation score:        {c.get('turn_one_orientation_score', 0):.1%}  (experimental)")
+
+    drift = data.get("cache_drift_audit")
+    if drift and drift.get("verdict") != "NOT_AUDITED":
+        print("\n  Provider-Bound Cache Drift Audit:")
+        print(f"    Verdict:                  {drift.get('verdict')}")
+        print(f"    Audited turns:            {drift.get('audited_turns', 0)}")
+        print(f"    Drift turns:              {drift.get('drift_turns', [])}")
+        print(f"    Semantic retries:         {drift.get('semantic_retries', 0)}")
+        print(
+            "    Clean append but 0 cache: "
+            f"{drift.get('zero_cache_despite_clean_append_turns', [])}"
+        )
     print()
 
 

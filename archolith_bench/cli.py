@@ -567,6 +567,7 @@ def main(argv: list[str] | None = None) -> None:
 
 def _run_proxy(args: argparse.Namespace) -> None:
     from .core.api import ArmPreflightError
+    from .core.cache_drift import CacheDriftDetected
     from .suites.proxy import run_benchmark, run_experiment
 
     if args.list:
@@ -655,7 +656,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
                 run_restart=not args.no_restart,
                 collapse_abort=not args.no_collapse_abort,
             )
-        except ArmPreflightError as e:
+        except (ArmPreflightError, CacheDriftDetected) as e:
             print(f"ABORTED: {e}", file=sys.stderr)
             sys.exit(1)
         experiment_metadata = experiment_result["metadata"]

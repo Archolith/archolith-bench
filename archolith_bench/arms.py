@@ -20,9 +20,11 @@ from __future__ import annotations
 
 
 DEEPSEEK_NO_TOOLS_INSTRUCTION = (
-    "Respond with plain text, markdown, and code blocks only. "
-    "Do not emit tool calls, function invocations, DSML markup, "
-    "or any other special invocation syntax in your response."
+    "This is a read-only evaluation. No tools are available. "
+    "All file and command outputs needed for the task are already included "
+    "in the conversation. Respond with plain text, markdown, and code blocks only. "
+    "Do not request or invoke tools, emit function invocations or DSML markup, "
+    "or use any other special invocation syntax in your response."
 )
 
 

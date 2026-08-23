@@ -20,6 +20,9 @@ MODEL = os.getenv("BENCHMARK_MODEL", "gpt-4o-mini")
 
 _RESPONSE_TOOL_CALLS_KEY = "_response_tool_calls"
 _RESPONSE_FINISH_REASON_KEY = "_response_finish_reason"
+_RESPONSE_ID_KEY = "_response_id"
+_RESPONSE_MODEL_KEY = "_response_model"
+_RESPONSE_SYSTEM_FINGERPRINT_KEY = "_response_system_fingerprint"
 _TEXT_TOOL_CALL_RE = re.compile(r"<(?:｜｜DSML｜｜)?tool_calls?>", re.IGNORECASE)
 
 
@@ -33,6 +36,15 @@ def response_finish_reason(usage: dict) -> str | None:
     """Return the provider finish reason captured alongside usage telemetry."""
     value = usage.get(_RESPONSE_FINISH_REASON_KEY) if usage else None
     return str(value) if value is not None else None
+
+
+def response_provider_metadata(usage: dict) -> dict:
+    """Return non-content provider identifiers useful for cache diagnostics."""
+    return {
+        "response_id": usage.get(_RESPONSE_ID_KEY, ""),
+        "response_model": usage.get(_RESPONSE_MODEL_KEY, ""),
+        "system_fingerprint": usage.get(_RESPONSE_SYSTEM_FINGERPRINT_KEY, ""),
+    }
 
 
 def response_has_tool_calls(text: str, usage: dict) -> bool:
@@ -61,6 +73,7 @@ def send_chat(
     session_id: str | None = None,
     session_config: dict | None = None,
     probe: bool = False,
+    cache_drift_guard: bool = False,
 ) -> tuple[str, float, dict]:
     """Send a chat completion request. Returns (response_text, latency_ms, usage_dict).
 
@@ -79,6 +92,9 @@ def send_chat(
     probe. The proxy serves it from existing context but skips fact extraction
     and ride-invalidation marking for that response, so probing cannot
     contaminate the recall it is measuring.
+
+    When ``cache_drift_guard`` is True the append-epoch proxy must reject a
+    drifted provider-bound prefix before making the upstream call.
     """
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
@@ -91,9 +107,14 @@ def send_chat(
         headers["X-Session-Config"] = json.dumps(session_config)
     if probe:
         headers["X-Bench-Probe"] = "1"
+    if cache_drift_guard:
+        headers["X-Bench-Cache-Drift-Guard"] = "1"
     body = {
         "model": model,
         "messages": messages,
+        # Benchmark turns never expose callable tools. Keep that contract
+        # explicit on the wire instead of relying on an omitted field.
+        "tools": [],
         "max_tokens": 2048,
         "temperature": 0.3,
     }
@@ -143,6 +164,9 @@ def send_chat(
     usage = dict(data.get("usage") or {})
     usage[_RESPONSE_TOOL_CALLS_KEY] = message.get("tool_calls") or []
     usage[_RESPONSE_FINISH_REASON_KEY] = choice.get("finish_reason")
+    usage[_RESPONSE_ID_KEY] = data.get("id") or ""
+    usage[_RESPONSE_MODEL_KEY] = data.get("model") or ""
+    usage[_RESPONSE_SYSTEM_FINGERPRINT_KEY] = data.get("system_fingerprint") or ""
     return text, latency_ms, usage
 
 

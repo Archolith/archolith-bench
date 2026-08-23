@@ -47,6 +47,9 @@ def test_epoch_arm_system_prompts_have_parity_and_separate_provider_cache() -> N
 
     assert direct_content.count(DEEPSEEK_NO_TOOLS_INSTRUCTION) == 1
     assert treatment_content.count(DEEPSEEK_NO_TOOLS_INSTRUCTION) == 1
+    assert "This is a read-only evaluation" in direct_content
+    assert "No tools are available" in direct_content
+    assert "already included in the conversation" in direct_content
     assert len(direct_content) == len(treatment_content)
     assert direct_content != treatment_content
     assert direct_content.endswith("epoch-p5 A]")
