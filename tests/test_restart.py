@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from archolith_bench.core.scenario import Scenario
+from archolith_bench.core.scenario import RestartOracle, Scenario
 from archolith_bench.suites import restart
 
 
@@ -98,3 +98,72 @@ def test_restart_bootstrap_pins_every_request_to_one_session(
     assert session_ids[0]
     assert len(set(session_ids)) == 1
     assert result["session_id"] == session_ids[0]
+
+
+def test_score_declared_oracle_scores_fields_independently() -> None:
+    from archolith_bench.suites.restart import score_declared_oracle
+
+    scores = score_declared_oracle(
+        "The current task is migrating the auth module.",
+        current_task="migrating the auth module",
+        next_action="write integration tests for auth",
+    )
+    assert scores["current_task_score"] == 1.0
+    assert 0.0 < scores["next_action_score"] < 1.0
+
+
+def test_score_declared_oracle_ignores_prior_response_vocabulary() -> None:
+    from archolith_bench.suites.restart import score_declared_oracle
+
+    # Response parrots prior-response keywords but never the declared
+    # next_action; the declared field must score independently low.
+    scores = score_declared_oracle(
+        "migration ordering blocker rerun python tests",
+        current_task="deploy the staging cluster",
+        next_action="notify the on-call rotation",
+    )
+    assert scores["next_action_score"] < 0.5
+
+
+def test_restart_bootstrap_uses_declared_oracle(monkeypatch: pytest.MonkeyPatch) -> None:
+    responses = iter([
+        "Working on the migration.",
+        "Next we run tests.",
+        "Continuing the migration and then tests.",
+    ])
+    monkeypatch.setattr(restart, "send_chat",
+                        lambda *a, **k: (next(responses), 10.0, {}))
+
+    scenario = _scenario()
+    scenario.restart_oracle = RestartOracle(
+        current_task="migrate the ordering module",
+        next_action="rerun the full test suite",
+    )
+    with httpx.Client() as client:
+        result = restart.run_restart_bootstrap(
+            client, scenario,
+            proxy_url="http://proxy.test/v1", direct_url="http://direct.test/v1",
+            model="unit-model", api_key="test-key",
+        )
+    assert result["oracle_source"] == "declared"
+    assert set(result["current_task"].split()) >= {"ordering"}
+    assert 0.0 <= result["current_task_score"] <= 1.0
+    assert 0.0 <= result["next_action_score"] <= 1.0
+    # Independent scoring: the two fields need not move together.
+    assert isinstance(result["current_task_score"], float)
+    assert isinstance(result["next_action_score"], float)
+
+
+def test_restart_bootstrap_falls_back_without_oracle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        restart, "send_chat", lambda *a, **k: ("blocker is ordering.", 10.0, {}))
+    with httpx.Client() as client:
+        result = restart.run_restart_bootstrap(
+            client, _scenario(),
+            proxy_url="http://proxy.test/v1", direct_url="http://direct.test/v1",
+            model="unit-model", api_key="test-key",
+        )
+    assert result["oracle_source"] == "keyword_overlap_fallback"
+    assert "current_task_score" not in result

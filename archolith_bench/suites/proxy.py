@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from ..arms import ARMS, PROXY_FAMILY_ARMS
+from ..arms import ARMS, PROXY_FAMILY_ARMS, arm_session_id
 from ..core.api import (
     API_KEY,
     get_proxy_trace,
@@ -47,6 +47,7 @@ from ..core.scenario import Scenario, build_turn_messages, is_tool_turn
 from .checkpoints import checkpoint_path, load_checkpoint, save_checkpoint
 from .continuity import ContinuityTracker
 from .dual_lane_acceptance import evaluate_dual_lane_acceptance, summarize_dual_lane
+from .epoch_offline import EPOCH_TRACE_FIELDS
 from .probes import run_fact_probes, run_task_success_checks, summarize_task_success
 from .restart import run_restart_bootstrap
 
@@ -71,6 +72,7 @@ _DUAL_LANE_TRACE_DEFAULTS = {
     "context_freshness_files": 0,
     "context_freshness_baseline_turn": 0,
     "context_freshness_current_turn": 0,
+    **{field: None for field in EPOCH_TRACE_FIELDS},
 }
 
 
@@ -436,7 +438,9 @@ def run_benchmark(
     # Pin a known session id for this run and send it as X-Session-ID on every proxy
     # call. The proxy honors X-Session-ID as the primary key, so the trace query reads
     # exactly this session instead of guessing sessions[0] (which read stale runs).
-    proxy_session_id: str | None = f"bench-{scenario.name}-{arm}-{uuid.uuid4().hex[:12]}"
+    proxy_session_id: str | None = arm_session_id(
+        arm, f"{scenario.name}-{uuid.uuid4().hex[:12]}"
+    )
     start_turn = 0
     consecutive_collapses = 0
     tracker = ContinuityTracker()
@@ -642,6 +646,11 @@ def run_benchmark(
                     "phase2_appended": bool(raw_trace_turn.get("phase2_appended", False)),
                     "prefix_intact": raw_trace_turn.get("prefix_intact"),
                     "prefix_invalidated": bool(raw_trace_turn.get("prefix_invalidated", False)),
+                    # Phase 5 append-only epoch evidence (exact proxy names).
+                    **{
+                        field: raw_trace_turn.get(field)
+                        for field in EPOCH_TRACE_FIELDS
+                    },
                 })
 
             continuity_turn = tracker.observe_turn(i, arm_text)
@@ -806,6 +815,8 @@ def run_benchmark(
                 bootstrap_result = run_restart_bootstrap(
                     restart_client, scenario, proxy_url, direct_url,
                     model, _key, arm_config=arm_config,
+                    restart_oracle=getattr(scenario, "restart_oracle", None),
+                    arm_name=arm,
                 )
             final_continuity.turn_one_orientation_score = bootstrap_result.get("orientation_score", 0.0)
         except Exception as e:

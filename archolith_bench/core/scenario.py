@@ -37,6 +37,18 @@ class TaskSuccessCheck:
 
 
 @dataclass
+class RestartOracle:
+    """Independently declared restart expectations (Phase 5).
+
+    current_task and next_action are declared by the scenario author and
+    scored independently -- never derived from the model's prior response.
+    """
+
+    current_task: str
+    next_action: str
+
+
+@dataclass
 class Scenario:
     name: str
     description: str
@@ -44,6 +56,7 @@ class Scenario:
     turns: list[str | dict]
     fact_probes: list[FactProbe] = field(default_factory=list)
     task_success_checks: list[TaskSuccessCheck] = field(default_factory=list)
+    restart_oracle: RestartOracle | None = None
 
     @classmethod
     def from_file(cls, path: Path) -> "Scenario":
@@ -51,6 +64,8 @@ class Scenario:
             data = json.load(f)
         probes = [FactProbe(**p) for p in data.get("fact_probes", [])]
         checks = [TaskSuccessCheck(**c) for c in data.get("task_success_checks", [])]
+        oracle_data = data.get("restart_oracle")
+        oracle = RestartOracle(**oracle_data) if oracle_data else None
         return cls(
             name=data["name"],
             description=data["description"],
@@ -58,6 +73,7 @@ class Scenario:
             turns=data["turns"],
             fact_probes=probes,
             task_success_checks=checks,
+            restart_oracle=oracle,
         )
 
 
