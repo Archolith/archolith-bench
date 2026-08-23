@@ -38,6 +38,7 @@
     "So the runtime call path still needs the real import. Explain the difference between an import needed only for type annotations versus one needed at runtime, and how that maps to our two failures.",
     {
       "user": "Re-read app/models.py as it stands now and the failing test file, and pinpoint the exact line still triggering the cycle.",
+      "expected_exact_tool_repeats": 1,
       "tool_calls": [
         {
           "name": "read_file",
@@ -71,6 +72,7 @@
     "Two failures remain in the Batch annotations. What's the right way to keep the type hints without importing at class-definition time? Explain the mechanism.",
     {
       "user": "Re-read app/pipeline.py and app/models.py and confirm whether any other class still has the same annotation-time import problem.",
+      "expected_exact_tool_repeats": 2,
       "tool_calls": [
         {
           "name": "read_file",

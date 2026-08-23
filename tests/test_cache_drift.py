@@ -6,6 +6,7 @@ import pytest
 
 from archolith_bench.core.cache_drift import (
     CacheDriftDetected,
+    enforce_append_admission_guard,
     enforce_cache_drift_guard,
     format_cache_drift_attempts,
     summarize_cache_drift,
@@ -138,3 +139,41 @@ def test_guard_accepts_clean_append_with_realized_provider_cache(tmp_path) -> No
     )
 
     assert list(tmp_path.iterdir()) == []
+
+
+def test_append_admission_guard_accepts_declared_repeat(tmp_path) -> None:
+    enforce_append_admission_guard(
+        turn=5,
+        scenario="tool_heavy",
+        arm="append",
+        trace={"context_exact_repeat_count": 1},
+        output_dir=tmp_path,
+        expected_exact_repeats=1,
+    )
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_append_admission_guard_writes_artifact_and_aborts(tmp_path) -> None:
+    with pytest.raises(CacheDriftDetected) as caught:
+        enforce_append_admission_guard(
+            turn=5,
+            scenario="tool_heavy",
+            arm="append",
+            trace={
+                "session_id": "s1",
+                "context_epoch_id": "e1",
+                "context_epoch_version": 5,
+                "context_exact_repeat_count": 0,
+            },
+            output_dir=tmp_path,
+            expected_exact_repeats=1,
+        )
+
+    artifact = json.loads(caught.value.artifact_path.read_text(encoding="utf-8"))
+    assert artifact["failure"] == {
+        "status": "exact_tool_repeat_not_deduplicated",
+        "expected_exact_repeats": 1,
+        "actual_exact_repeats": 0,
+        "reported_chars_saved": 0,
+    }

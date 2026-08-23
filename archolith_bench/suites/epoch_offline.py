@@ -33,6 +33,8 @@ EPOCH_TRACE_FIELDS = (
     "context_cursor_to_turn",
     "context_ledger_bytes",
     "context_transform_count",
+    "context_exact_repeat_count",
+    "context_exact_repeat_chars_saved",
     "context_client_head_length",
     "context_client_tail_length",
     "context_output_boundary_match",
@@ -261,6 +263,12 @@ def summarize_epochs(run: dict) -> dict:
         "sparse_ledger_bytes_growth": ledger_growth,
         "insertion_operations": insertions,
         "transform_operations": transforms,
+        "exact_tool_repeats_deduplicated": sum(
+            int(t.get("context_exact_repeat_count") or 0) for t in evidence
+        ),
+        "exact_tool_repeat_chars_saved": sum(
+            int(t.get("context_exact_repeat_chars_saved") or 0) for t in evidence
+        ),
         "work_units": insertions + transforms,
         "transcript_bytes_total": transcript_bytes,
         "non_prefix_fallback_turns": sum(
@@ -349,6 +357,25 @@ def evaluate_epoch_acceptance(run: dict) -> dict:
         PASS, value=summary["duplicate_revisions_skipped"], threshold=None,
         reason="duplicates prevented are positive telemetry, not failures",
     )
+
+    repeat_expectations: list[tuple[str, int, int]] = []
+    for turn in turns:
+        expected = turn.get("expected") or {}
+        if "exact_tool_repeats" not in expected:
+            continue
+        repeat_expectations.append((
+            str(expected.get("label") or turn.get("turn", "?")),
+            int(expected["exact_tool_repeats"]),
+            int(turn.get("trace", {}).get("context_exact_repeat_count") or 0),
+        ))
+    if repeat_expectations:
+        missed = [item for item in repeat_expectations if item[1] != item[2]]
+        checks["expected_exact_tool_repeats"] = _check(
+            PASS if not missed else FAIL,
+            value={"expected_vs_actual": repeat_expectations},
+            threshold="each declared exact repeat is replaced before append",
+            reason="known repeated tool payload was not deduplicated" if missed else "",
+        )
 
     undeclared = sorted(
         reason for reason in summary["rollover_reasons"]

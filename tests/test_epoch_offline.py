@@ -38,6 +38,8 @@ def _trace(**overrides) -> dict:
         "context_cursor_to_turn": 2,
         "context_ledger_bytes": 200,
         "context_transform_count": 1,
+        "context_exact_repeat_count": 0,
+        "context_exact_repeat_chars_saved": 0,
         "context_client_head_length": 3,
         "context_client_tail_length": 2,
         "context_output_boundary_match": True,
@@ -102,6 +104,50 @@ def _base_run(turns: list[dict], **run_overrides) -> dict:
     }
     run.update(run_overrides)
     return run
+
+
+def test_known_exact_tool_repeat_is_gated_and_savings_reported() -> None:
+    turns = [
+        _turn(
+            _trace(context_epoch_version=1, context_epoch_started=True),
+            artifact=_artifact("first\n"),
+        ),
+        _turn(
+            _trace(
+                context_epoch_version=2,
+                context_exact_repeat_count=1,
+                context_exact_repeat_chars_saved=8192,
+            ),
+            artifact=_artifact("first\nmarker\n"),
+            expected={"exact_tool_repeats": 1, "label": "models.py reread"},
+        ),
+    ]
+
+    result = evaluate_epoch_acceptance(_base_run(turns))
+
+    assert result["checks"]["expected_exact_tool_repeats"]["status"] == "PASS"
+    assert result["summary"]["exact_tool_repeats_deduplicated"] == 1
+    assert result["summary"]["exact_tool_repeat_chars_saved"] == 8192
+
+
+def test_known_exact_tool_repeat_missing_fails_immediately() -> None:
+    turns = [
+        _turn(
+            _trace(context_epoch_version=1, context_epoch_started=True),
+            artifact=_artifact("first\n"),
+        ),
+        _turn(
+            _trace(context_epoch_version=2, context_exact_repeat_count=0),
+            artifact=_artifact("first\nfull-repeat\n"),
+            expected={"exact_tool_repeats": 1, "label": "models.py reread"},
+        ),
+    ]
+
+    result = evaluate_epoch_acceptance(_base_run(turns))
+
+    check = result["checks"]["expected_exact_tool_repeats"]
+    assert check["status"] == FAIL
+    assert "not deduplicated" in check["reason"]
 
 
 VECTORS: list[dict] = [

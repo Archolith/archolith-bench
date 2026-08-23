@@ -37,6 +37,7 @@ from ..core.api import (
 )
 from ..core.cache_drift import (
     CACHE_DRIFT_TRACE_FIELDS,
+    enforce_append_admission_guard,
     enforce_cache_drift_guard,
     format_cache_drift_attempts,
     summarize_cache_drift,
@@ -677,6 +678,20 @@ def run_benchmark(
                 trace_turn.update(response_provider_metadata(arm_usage))
                 for audit_line in format_cache_drift_attempts(i, trace_turn):
                     print(audit_line)
+                expected_exact_repeats = (
+                    int(turn["expected_exact_tool_repeats"])
+                    if isinstance(turn, dict)
+                    and "expected_exact_tool_repeats" in turn
+                    else None
+                )
+                enforce_append_admission_guard(
+                    turn=i,
+                    scenario=scenario.name,
+                    arm=arm,
+                    trace=trace_turn,
+                    output_dir=output_dir,
+                    expected_exact_repeats=expected_exact_repeats,
+                )
                 enforce_cache_drift_guard(
                     turn=i,
                     scenario=scenario.name,
@@ -770,6 +785,16 @@ def run_benchmark(
                 "trace": trace_turn,
                 "continuity": continuity_turn,
             }
+            if (
+                isinstance(turn, dict)
+                and "expected_exact_tool_repeats" in turn
+            ):
+                result["expected"] = {
+                    "exact_tool_repeats": int(
+                        turn["expected_exact_tool_repeats"]
+                    ),
+                    "label": "scenario-declared repeated tool payload",
+                }
 
             # 3-axis gate decision inputs (cache-respecting strategy Phase 0):
             # emitted per turn so the cost x quality x recall gate can be tuned

@@ -168,3 +168,50 @@ def enforce_cache_drift_guard(
         f"diagnostic: {artifact_path}",
         artifact_path,
     )
+
+
+def enforce_append_admission_guard(
+    *,
+    turn: int,
+    scenario: str,
+    arm: str,
+    trace: dict,
+    output_dir: Path,
+    expected_exact_repeats: int | None,
+) -> None:
+    """Abort when a scenario-declared exact reread was not replaced."""
+    if expected_exact_repeats is None:
+        return
+    actual = int(trace.get("context_exact_repeat_count") or 0)
+    if actual == expected_exact_repeats:
+        return
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    artifact_path = output_dir / (
+        f"append_admission_failure_{scenario}_{arm}_turn{turn}.json"
+    )
+    artifact = {
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "scenario": scenario,
+        "arm": arm,
+        "turn": turn,
+        "session_id": trace.get("session_id", ""),
+        "turn_id": trace.get("turn_id", ""),
+        "failure": {
+            "status": "exact_tool_repeat_not_deduplicated",
+            "expected_exact_repeats": expected_exact_repeats,
+            "actual_exact_repeats": actual,
+            "reported_chars_saved": int(
+                trace.get("context_exact_repeat_chars_saved") or 0
+            ),
+        },
+        "context_epoch_id": trace.get("context_epoch_id", ""),
+        "context_epoch_version": trace.get("context_epoch_version", 0),
+    }
+    artifact_path.write_text(json.dumps(artifact, indent=2), encoding="utf-8")
+    raise CacheDriftDetected(
+        f"append admission failed at turn {turn}: expected "
+        f"{expected_exact_repeats} exact tool-result replacement(s), got {actual}; "
+        f"diagnostic: {artifact_path}",
+        artifact_path,
+    )
