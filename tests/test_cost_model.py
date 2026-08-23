@@ -182,6 +182,25 @@ def test_compute_turn_cost_helper_spend() -> None:
     assert tc.helper_cost == pytest.approx(0.195, abs=1e-6)
 
 
+def test_compute_turn_cost_prices_proxy_embedding_tokens() -> None:
+    """The proxy's input-only embedding_tokens field is included in helper spend."""
+    pricing = PricingModel(
+        provider="test",
+        input_full=1.00,
+        input_cache_hit=0.10,
+        input_cache_miss=1.00,
+        output=2.00,
+        helper_input=0.40,
+        helper_output=1.60,
+    )
+    tc = compute_turn_cost(
+        {"turn": 1, "embedding_tokens": 500_000},
+        pricing,
+    )
+
+    assert tc.helper_cost == pytest.approx(0.20, abs=1e-6)
+
+
 def test_compute_turn_cost_helper_defaults_to_full_rate() -> None:
     """When helper_input/output are zero/unset, fall back to full rates."""
     # Inline model with helper rates unset, so this stays decoupled from

@@ -84,6 +84,17 @@ _DUAL_LANE_TRACE_DEFAULTS = {
     **{field: [] if field == "cache_drift_attempts" else None for field in CACHE_DRIFT_TRACE_FIELDS},
 }
 
+_HELPER_TRACE_FIELDS = (
+    "extractor_prompt_tokens",
+    "extractor_completion_tokens",
+    "extractor_llm_calls",
+    "extractor_cached_tokens",
+    "curator_prompt_tokens",
+    "curator_completion_tokens",
+    "curator_cached_tokens",
+    "embedding_tokens",
+)
+
 
 def _preserve_dual_lane_trace(source: dict, narrowed: dict) -> dict:
     """Copy the exact dual-lane evidence keys without inventing aliases."""
@@ -112,6 +123,10 @@ def _normalize_proxy_trace_turn(
         "facts_stored": raw.get("facts_stored", 0),
         "assembly_latency_ms": raw.get("assembly_latency_ms", 0.0),
         "extraction_latency_ms": raw.get("extraction_latency_ms", 0.0),
+        "helper_telemetry_available": any(
+            field in raw for field in _HELPER_TRACE_FIELDS
+        ),
+        **{field: raw.get(field, 0) or 0 for field in _HELPER_TRACE_FIELDS},
         "session_id": session_id,
         "cache_hit_tokens": raw.get("cache_hit_tokens", 0),
         "cache_miss_tokens": raw.get("cache_miss_tokens", 0),
@@ -150,7 +165,11 @@ def _upstream_cache_split(usage: dict, prompt_tokens: int) -> tuple[int, int]:
     return hit, miss
 
 
-def _compute_cost_summary(results: list[dict], pricing: PricingModel) -> dict:
+def _compute_cost_summary(
+    results: list[dict],
+    pricing: PricingModel,
+    background_passes: list[dict] | None = None,
+) -> dict:
     """Proxy-arm effective cost + passthrough (direct-arm) delta.
 
     ``results`` are per-turn dicts carrying ``trace`` (the proxy/arm trace, with
@@ -178,7 +197,14 @@ def _compute_cost_summary(results: list[dict], pricing: PricingModel) -> dict:
             result["direct"],
         ]
     ]
-    arm_cost = compute_arm_cost(arm_traces, pricing)
+    background_helper_traces = [
+        {
+            "background_prompt_tokens": item.get("prompt_tokens_used", 0) or 0,
+            "background_completion_tokens": item.get("completion_tokens_used", 0) or 0,
+        }
+        for item in (background_passes or [])
+    ]
+    arm_cost = compute_arm_cost([*arm_traces, *background_helper_traces], pricing)
     passthrough_cost = compute_arm_cost(
         direct_attempts, pricing
     )
@@ -188,12 +214,46 @@ def _compute_cost_summary(results: list[dict], pricing: PricingModel) -> dict:
     delta = round(total - passthrough, 6)
     ratio = round(delta / passthrough, 6) if passthrough else 0.0
 
+    helper_usage = {
+        field: sum(int(trace.get(field, 0) or 0) for trace in arm_traces)
+        for field in _HELPER_TRACE_FIELDS
+    }
+    helper_usage["background_prompt_tokens"] = sum(
+        int(item.get("prompt_tokens_used", 0) or 0)
+        for item in (background_passes or [])
+    )
+    helper_usage["background_completion_tokens"] = sum(
+        int(item.get("completion_tokens_used", 0) or 0)
+        for item in (background_passes or [])
+    )
+    helper_prompt_tokens = (
+        helper_usage["extractor_prompt_tokens"]
+        + helper_usage["curator_prompt_tokens"]
+        + helper_usage["embedding_tokens"]
+        + helper_usage["background_prompt_tokens"]
+    )
+    helper_completion_tokens = (
+        helper_usage["extractor_completion_tokens"]
+        + helper_usage["curator_completion_tokens"]
+        + helper_usage["background_completion_tokens"]
+    )
+    helper_trace_complete = all(
+        trace.get("helper_telemetry_available", False)
+        for trace in arm_traces
+    ) if arm_traces else False
+
     return {
         "total_effective_cost_usd": total,
         "cache_data_available": arm_cost.cache_data_available,
         "upstream_input_cost": arm_cost.upstream_input_cost,
         "upstream_output_cost": arm_cost.upstream_output_cost,
         "helper_cost": arm_cost.helper_cost,
+        "helper_usage": helper_usage,
+        "helper_prompt_tokens": helper_prompt_tokens,
+        "helper_completion_tokens": helper_completion_tokens,
+        "helper_total_tokens": helper_prompt_tokens + helper_completion_tokens,
+        "helper_cost_complete": helper_trace_complete and background_passes is not None,
+        "background_helper_telemetry_available": background_passes is not None,
         "passthrough_effective_cost_usd": passthrough,
         "passthrough_cache_data_available": passthrough_cost.cache_data_available,
         "cost_delta_usd": delta,
@@ -343,6 +403,7 @@ def _build_run_summary(
     *,
     total_savings: int,
     pricing: PricingModel | None,
+    background_passes: list[dict] | None = None,
 ) -> dict:
     """Aggregate run-level token, collapse, and optional cost fields."""
     total_direct_input = sum(
@@ -416,7 +477,7 @@ def _build_run_summary(
         1 for r in results if r["trace"].get("prefix_frozen") is True
     )
     if pricing is not None and results:
-        summary.update(_compute_cost_summary(results, pricing))
+        summary.update(_compute_cost_summary(results, pricing, background_passes))
     return summary
 
 
@@ -1141,7 +1202,21 @@ def run_benchmark(
             print(f"  [WARN] Restart/bootstrap failed: {e}")
             bootstrap_result = {"error": str(e)}
 
-    summary = _build_run_summary(results, total_savings=total_savings, pricing=pricing)
+    background_passes: list[dict] | None = None
+    if proxy_session_id and not is_direct_arm and not is_filter_only:
+        with httpx.Client() as trace_client:
+            final_proxy_trace = get_proxy_trace(
+                trace_client, proxy_url, session_id=proxy_session_id,
+            )
+        if not final_proxy_trace.get("error"):
+            background_passes = final_proxy_trace.get("background_passes", [])
+
+    summary = _build_run_summary(
+        results,
+        total_savings=total_savings,
+        pricing=pricing,
+        background_passes=background_passes,
+    )
 
     data = {
         "scenario": scenario.name,

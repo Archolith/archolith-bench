@@ -228,7 +228,7 @@ def compute_arm_cost(turns: list[dict], pricing: PricingModel) -> ArmCost:
 
 
 def _compute_helper_spend(trace_turn: dict, pricing: PricingModel) -> float:
-    """Sum helper-LLM token costs (extractor / curator / embedding).
+    """Sum helper-model token costs (extractor / curator / background / embedding).
 
     Helper fields are expected to be present only when the archolith-context
     telemetry plan has landed.  Until then this returns 0.0.
@@ -240,7 +240,7 @@ def _compute_helper_spend(trace_turn: dict, pricing: PricingModel) -> float:
     # unset, so this is a no-op until archolith-context emits *_cached_tokens.
     hc = pricing.helper_cache_hit if pricing.helper_cache_hit else hi
     total = 0.0
-    for prefix in ("extractor", "curator", "embedding"):
+    for prefix in ("extractor", "curator", "background"):
         # `or 0`: keys may be present-but-None on direct/cold-start trace turns.
         h_in = trace_turn.get(f"{prefix}_prompt_tokens") or 0
         h_out = trace_turn.get(f"{prefix}_completion_tokens") or 0
@@ -249,6 +249,16 @@ def _compute_helper_spend(trace_turn: dict, pricing: PricingModel) -> float:
         total += h_uncached * hi / _PER_M
         total += h_cached * hc / _PER_M
         total += h_out * ho / _PER_M
+
+    # The proxy emits embedding usage as ``embedding_tokens`` because embedding
+    # APIs have input only.  Keep accepting the older
+    # ``embedding_prompt_tokens`` spelling for imported historical traces.
+    embedding_tokens = (
+        trace_turn.get("embedding_tokens")
+        or trace_turn.get("embedding_prompt_tokens")
+        or 0
+    )
+    total += embedding_tokens * hi / _PER_M
     return total
 
 

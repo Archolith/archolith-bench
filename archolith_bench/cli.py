@@ -63,10 +63,12 @@ def _add_evidence_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _load_pricing(args: argparse.Namespace) -> PricingModel | None:
-    """Resolve pricing model from --provider, --pricing-file, or neither.
+    """Resolve pricing from an override or the selected known model.
 
-    Returns None when the user supplied no pricing flags (cost columns are
-    omitted and the report caveats accordingly).
+    Explicit pricing always wins.  Known benchmark models automatically use
+    their matching built-in rates so a normal run cannot silently omit cost.
+    Unknown models retain the legacy no-cost behavior until the caller supplies
+    ``--provider`` or ``--pricing-file``.
     """
     if args.pricing_file:
         with open(args.pricing_file, encoding="utf-8") as f:
@@ -80,6 +82,10 @@ def _load_pricing(args: argparse.Namespace) -> PricingModel | None:
                   f"Available: {', '.join(PRICING_DEFAULTS)}", file=sys.stderr)
             sys.exit(1)
         return PRICING_DEFAULTS[provider]
+
+    model = str(getattr(args, "model", "") or "").lower()
+    if model in PRICING_DEFAULTS:
+        return PRICING_DEFAULTS[model]
 
     return None
 

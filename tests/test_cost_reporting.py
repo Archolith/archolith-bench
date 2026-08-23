@@ -10,7 +10,7 @@ import pytest
 from archolith_bench.core.display import print_summary
 from archolith_bench.core.metrics import PricingModel
 from archolith_bench.core.report import write_benchmarks_md
-from archolith_bench.suites.proxy import _compute_cost_summary
+from archolith_bench.suites.proxy import _compute_cost_summary, _normalize_proxy_trace_turn
 
 
 def test_cost_summary_persists_passthrough_delta_fields() -> None:
@@ -45,6 +45,74 @@ def test_cost_summary_persists_passthrough_delta_fields() -> None:
     assert summary["cost_delta_ratio"] == pytest.approx(-0.95, abs=1e-6)
     assert summary["cache_data_available"] is True
     assert summary["passthrough_cache_data_available"] is False
+
+
+def test_normalized_proxy_trace_preserves_helper_usage() -> None:
+    """Helper telemetry must survive the narrowed benchmark trace."""
+    trace = _normalize_proxy_trace_turn(
+        {
+            "turn_id": "turn-1",
+            "extractor_prompt_tokens": 100,
+            "extractor_completion_tokens": 25,
+            "extractor_llm_calls": 1,
+            "extractor_cached_tokens": 40,
+            "curator_prompt_tokens": 50,
+            "curator_completion_tokens": 10,
+            "curator_cached_tokens": 20,
+            "embedding_tokens": 30,
+        },
+        session_id="session-1",
+        turn=1,
+        output_tokens=5,
+        usage={},
+    )
+
+    assert trace["extractor_prompt_tokens"] == 100
+    assert trace["extractor_completion_tokens"] == 25
+    assert trace["extractor_cached_tokens"] == 40
+    assert trace["curator_prompt_tokens"] == 50
+    assert trace["curator_completion_tokens"] == 10
+    assert trace["curator_cached_tokens"] == 20
+    assert trace["embedding_tokens"] == 30
+    assert trace["helper_telemetry_available"] is True
+
+
+def test_cost_summary_counts_turn_and_background_helper_usage() -> None:
+    """Effective cost includes every metered proxy helper stage."""
+    pricing = PricingModel(
+        provider="test",
+        input_full=1.0,
+        input_cache_hit=0.1,
+        input_cache_miss=1.0,
+        output=2.0,
+        helper_input=0.4,
+        helper_output=1.6,
+    )
+    results = [
+        {
+            "turn": 1,
+            "direct": {"input_tokens": 0, "output_tokens": 0},
+            "trace": {
+                "turn": 1,
+                "extractor_prompt_tokens": 100_000,
+                "extractor_completion_tokens": 10_000,
+                "embedding_tokens": 20_000,
+            },
+        }
+    ]
+    background = [{"prompt_tokens_used": 30_000, "completion_tokens_used": 5_000}]
+
+    results[0]["trace"]["helper_telemetry_available"] = True
+    summary = _compute_cost_summary(results, pricing, background)
+
+    # Inputs: 150K * $0.40/M; outputs: 15K * $1.60/M.
+    assert summary["helper_cost"] == pytest.approx(0.084, abs=1e-6)
+    assert summary["total_effective_cost_usd"] == pytest.approx(0.084, abs=1e-6)
+    assert summary["helper_prompt_tokens"] == 150_000
+    assert summary["helper_completion_tokens"] == 15_000
+    assert summary["helper_total_tokens"] == 165_000
+    assert summary["helper_usage"]["background_prompt_tokens"] == 30_000
+    assert summary["helper_cost_complete"] is True
 
 
 def test_benchmarks_report_includes_direct_baseline_and_cache_caveat(tmp_path: Path) -> None:
