@@ -89,6 +89,7 @@ def test_cost_summary_counts_turn_and_background_helper_usage() -> None:
         output=2.0,
         helper_input=0.4,
         helper_output=1.6,
+        helper_cache_hit=0.1,
     )
     results = [
         {
@@ -102,22 +103,58 @@ def test_cost_summary_counts_turn_and_background_helper_usage() -> None:
             },
         }
     ]
-    background = [{"prompt_tokens_used": 30_000, "completion_tokens_used": 5_000}]
+    background = [{
+        "helper_telemetry_available": True,
+        "prompt_tokens_used": 30_000,
+        "completion_tokens_used": 5_000,
+        "cached_tokens_used": 20_000,
+    }]
 
     results[0]["trace"]["helper_telemetry_available"] = True
     summary = _compute_cost_summary(
         results, pricing, background, background_settled=True,
     )
 
-    # Inputs: 150K * $0.40/M; outputs: 15K * $1.60/M.
-    assert summary["helper_cost"] == pytest.approx(0.084, abs=1e-6)
-    assert summary["total_effective_cost_usd"] == pytest.approx(0.084, abs=1e-6)
+    # Inputs: 130K * $0.40/M + 20K cached * $0.10/M;
+    # outputs: 15K * $1.60/M.
+    assert summary["helper_cost"] == pytest.approx(0.078, abs=1e-6)
+    assert summary["total_effective_cost_usd"] == pytest.approx(0.078, abs=1e-6)
     assert summary["helper_prompt_tokens"] == 150_000
     assert summary["helper_completion_tokens"] == 15_000
     assert summary["helper_total_tokens"] == 165_000
     assert summary["helper_usage"]["background_prompt_tokens"] == 30_000
+    assert summary["helper_usage"]["background_cached_tokens"] == 20_000
     assert summary["helper_cost_complete"] is True
+    assert summary["background_helper_telemetry_complete"] is True
     assert summary["background_helper_settled"] is True
+
+
+def test_background_helper_cost_fails_closed_without_telemetry_marker() -> None:
+    """A settled worker is not complete when its pass dropped token usage."""
+    pricing = PricingModel(
+        provider="test",
+        input_full=1.0,
+        input_cache_hit=0.1,
+        input_cache_miss=1.0,
+        output=2.0,
+        helper_input=0.4,
+        helper_output=1.6,
+    )
+    results = [{
+        "turn": 1,
+        "direct": {"input_tokens": 0, "output_tokens": 0},
+        "trace": {"turn": 1, "helper_telemetry_available": True},
+    }]
+
+    summary = _compute_cost_summary(
+        results,
+        pricing,
+        [{"prompt_tokens_used": 0, "completion_tokens_used": 0}],
+        background_settled=True,
+    )
+
+    assert summary["background_helper_telemetry_complete"] is False
+    assert summary["helper_cost_complete"] is False
 
 
 def test_benchmarks_report_includes_direct_baseline_and_cache_caveat(tmp_path: Path) -> None:

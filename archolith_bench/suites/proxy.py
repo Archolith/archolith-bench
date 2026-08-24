@@ -209,6 +209,7 @@ def _compute_cost_summary(
         {
             "background_prompt_tokens": item.get("prompt_tokens_used", 0) or 0,
             "background_completion_tokens": item.get("completion_tokens_used", 0) or 0,
+            "background_cached_tokens": item.get("cached_tokens_used", 0) or 0,
         }
         for item in (background_passes or [])
     ]
@@ -234,6 +235,10 @@ def _compute_cost_summary(
         int(item.get("completion_tokens_used", 0) or 0)
         for item in (background_passes or [])
     )
+    helper_usage["background_cached_tokens"] = sum(
+        int(item.get("cached_tokens_used", 0) or 0)
+        for item in (background_passes or [])
+    )
     helper_prompt_tokens = (
         helper_usage["extractor_prompt_tokens"]
         + helper_usage["curator_prompt_tokens"]
@@ -249,6 +254,13 @@ def _compute_cost_summary(
         trace.get("helper_telemetry_available", False)
         for trace in arm_traces
     ) if arm_traces else False
+    background_trace_complete = (
+        background_passes is not None
+        and all(
+            item.get("helper_telemetry_available") is True
+            for item in background_passes
+        )
+    )
 
     return {
         "pricing": {
@@ -274,10 +286,11 @@ def _compute_cost_summary(
         "helper_total_tokens": helper_prompt_tokens + helper_completion_tokens,
         "helper_cost_complete": (
             helper_trace_complete
-            and background_passes is not None
+            and background_trace_complete
             and background_settled
         ),
         "background_helper_telemetry_available": background_passes is not None,
+        "background_helper_telemetry_complete": background_trace_complete,
         "background_helper_settled": background_settled,
         "passthrough_effective_cost_usd": passthrough,
         "passthrough_cache_data_available": passthrough_cost.cache_data_available,

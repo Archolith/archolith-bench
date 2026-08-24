@@ -1,5 +1,13 @@
 # archolith-bench Changelog
 
+## 2026-08-23 - Cache-aware background helper cost completion
+
+- Price background curator cached tokens at the helper cache-hit rate instead
+  of treating every background prompt token as uncached.
+- Require an explicit per-pass telemetry marker before reporting
+  `helper_cost_complete=true`; a settled worker with dropped usage now fails
+  closed as incomplete.
+
 ## 2026-08-21 - Read-only fact probes (feat/cache-respecting-context)
 
 Review safeguard: probes ran inside the arm's session and their answers were extracted into the graph, contaminating the very recall they measure. `send_chat` now takes `probe=True`, sending `X-Bench-Probe: 1`; the proxy serves probe requests from existing context but skips extraction and ride-invalidation marking. Same session id is kept deliberately — probes must read the arm's context.
