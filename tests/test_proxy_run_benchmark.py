@@ -757,7 +757,7 @@ def test_append_epoch_provider_cache_failure_stops_before_direct_comparison(
     def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
         calls.append((base_url, kwargs.get("cache_drift_guard", False)))
         return "A complete benchmark response.", 1.0, {
-            "prompt_tokens": 128,
+            "prompt_tokens": 2112,
             "completion_tokens": 80,
         }
 

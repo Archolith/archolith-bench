@@ -120,25 +120,70 @@ def test_guard_aborts_when_clean_append_does_not_realize_provider_cache(tmp_path
 
 
 def test_guard_accepts_clean_append_with_realized_provider_cache(tmp_path) -> None:
+    trace = {
+        "cache_hit_tokens": 19456,
+        "cache_miss_tokens": 159,
+        "cache_drift_attempts": [{
+            "attempt": "initial",
+            "status": "append_only",
+            "stable_prefix_messages": 7,
+            "appended_messages": 2,
+        }],
+    }
     enforce_cache_drift_guard(
         turn=2,
         scenario="tool_heavy",
         arm="append",
-        trace={
-            "cache_hit_tokens": 19456,
-            "cache_miss_tokens": 159,
-            "cache_drift_attempts": [{
-                "attempt": "initial",
-                "status": "append_only",
-                "stable_prefix_messages": 7,
-                "appended_messages": 2,
-            }],
-        },
+        trace=trace,
         output_dir=tmp_path,
         previous_prompt_tokens=18656,
     )
 
     assert list(tmp_path.iterdir()) == []
+    assert trace["cache_reuse_audit"]["status"] == "pass"
+    assert trace["cache_reuse_audit"]["enforced"] is True
+
+
+def test_guard_records_but_does_not_enforce_cache_below_2048(tmp_path) -> None:
+    trace = {
+        "cache_hit_tokens": 0,
+        "cache_miss_tokens": 1339,
+        "cache_drift_attempts": [{
+            "attempt": "initial",
+            "status": "append_only",
+            "stable_prefix_messages": 6,
+            "appended_messages": 2,
+        }],
+    }
+
+    enforce_cache_drift_guard(
+        turn=4,
+        scenario="lifecycle",
+        arm="append",
+        trace=trace,
+        output_dir=tmp_path,
+        previous_prompt_tokens=1094,
+    )
+
+    assert list(tmp_path.iterdir()) == []
+    assert trace["cache_reuse_audit"] == {
+        "status": "observe_only_below_2048",
+        "previous_prompt_tokens": 1094,
+        "expected_cacheable_tokens": 1088,
+        "cache_hit_tokens": 0,
+        "cache_miss_tokens": 1339,
+        "reuse_realization": 0.0,
+        "minimum_reuse_realization": 0.90,
+        "minimum_expected_prefix_tokens": 2048,
+        "telemetry_available": True,
+        "enforced": False,
+    }
+
+    summary = summarize_cache_drift([{"turn": 4, "trace": trace}])
+    assert summary["zero_cache_despite_clean_append_turns"] == [4]
+    assert summary["cache_reuse_enforced_turns"] == []
+    assert summary["cache_reuse_observe_only_turns"] == [4]
+    assert summary["cache_reuse_observations"][0]["cache_hit_tokens"] == 0
 
 
 def test_append_admission_guard_accepts_declared_repeat(tmp_path) -> None:

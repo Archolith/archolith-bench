@@ -20,6 +20,7 @@ CACHE_DRIFT_TRACE_FIELDS = (
 _BAD_STATUSES = {"drift", "truncated", "envelope_drift", "malformed"}
 _CACHE_BLOCK_TOKENS = 64
 _MIN_REUSE_REALIZATION = 0.90
+_MIN_EXPECTED_CACHE_PREFIX_TOKENS = 2048
 
 
 class CacheDriftDetected(RuntimeError):
@@ -86,13 +87,62 @@ def summarize_cache_drift(results: list[dict]) -> dict:
         and audit.get("stable_prefix_messages", 0) > 0
         and int(trace.get("cache_hit_tokens") or 0) == 0
     ]
+    reuse_observations = [
+        {"turn": turn, **trace["cache_reuse_audit"]}
+        for turn, _, trace in initial
+        if trace.get("cache_reuse_audit")
+    ]
     return {
         "verdict": "DRIFT" if drift_turns else "CLEAN",
         "audited_turns": len(initial),
         "clean_append_turns": clean_appends,
         "drift_turns": drift_turns,
         "zero_cache_despite_clean_append_turns": zero_cache,
+        "cache_reuse_observations": reuse_observations,
+        "cache_reuse_enforced_turns": [
+            item["turn"] for item in reuse_observations if item.get("enforced")
+        ],
+        "cache_reuse_observe_only_turns": [
+            item["turn"] for item in reuse_observations
+            if item.get("status") == "observe_only_below_2048"
+        ],
         "semantic_retries": retry_count,
+    }
+
+
+def _cache_reuse_observation(trace: dict, previous_prompt_tokens: int | None) -> dict | None:
+    """Record provider reuse; enforce it only after a conservative prefix."""
+    if not previous_prompt_tokens:
+        return None
+
+    previous = int(previous_prompt_tokens)
+    expected = (previous // _CACHE_BLOCK_TOKENS) * _CACHE_BLOCK_TOKENS
+    cache_hit = int(trace.get("cache_hit_tokens") or 0)
+    cache_miss = int(trace.get("cache_miss_tokens") or 0)
+    telemetry_available = cache_hit + cache_miss > 0
+    realization = cache_hit / expected if expected else 1.0
+    enforce = previous >= _MIN_EXPECTED_CACHE_PREFIX_TOKENS
+
+    if not telemetry_available:
+        status = "telemetry_unavailable"
+    elif not enforce:
+        status = "observe_only_below_2048"
+    elif realization >= _MIN_REUSE_REALIZATION:
+        status = "pass"
+    else:
+        status = "provider_cache_under_reuse"
+
+    return {
+        "status": status,
+        "previous_prompt_tokens": previous,
+        "expected_cacheable_tokens": expected,
+        "cache_hit_tokens": cache_hit,
+        "cache_miss_tokens": cache_miss,
+        "reuse_realization": round(realization, 4),
+        "minimum_reuse_realization": _MIN_REUSE_REALIZATION,
+        "minimum_expected_prefix_tokens": _MIN_EXPECTED_CACHE_PREFIX_TOKENS,
+        "telemetry_available": telemetry_available,
+        "enforced": enforce and telemetry_available,
     }
 
 
@@ -110,28 +160,16 @@ def enforce_cache_drift_guard(
     failure = next((item for item in attempts if item.get("status") in _BAD_STATUSES), None)
     provider_failure = None
     initial = next((item for item in attempts if item.get("attempt") == "initial"), None)
-    cache_hit = int(trace.get("cache_hit_tokens") or 0)
-    cache_miss = int(trace.get("cache_miss_tokens") or 0)
     if (
         failure is None
         and initial is not None
         and initial.get("status") in {"append_only", "identical"}
-        and previous_prompt_tokens
-        and cache_hit + cache_miss > 0
     ):
-        expected = (int(previous_prompt_tokens) // _CACHE_BLOCK_TOKENS) * _CACHE_BLOCK_TOKENS
-        realization = cache_hit / expected if expected else 1.0
-        if realization < _MIN_REUSE_REALIZATION:
-            provider_failure = {
-                "attempt": "initial",
-                "status": "provider_cache_under_reuse",
-                "previous_prompt_tokens": int(previous_prompt_tokens),
-                "expected_cacheable_tokens": expected,
-                "cache_hit_tokens": cache_hit,
-                "cache_miss_tokens": cache_miss,
-                "reuse_realization": round(realization, 4),
-                "minimum_reuse_realization": _MIN_REUSE_REALIZATION,
-            }
+        observation = _cache_reuse_observation(trace, previous_prompt_tokens)
+        if observation is not None:
+            trace["cache_reuse_audit"] = observation
+            if observation["status"] == "provider_cache_under_reuse":
+                provider_failure = {"attempt": "initial", **observation}
 
     failure = failure or provider_failure
     if failure is None:

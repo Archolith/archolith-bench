@@ -152,6 +152,14 @@ def print_summary(data: dict) -> None:
             "    Clean append but 0 cache: "
             f"{drift.get('zero_cache_despite_clean_append_turns', [])}"
         )
+        print(
+            "    Reuse enforced (>=2048):  "
+            f"{drift.get('cache_reuse_enforced_turns', [])}"
+        )
+        print(
+            "    Reuse observed (<2048):   "
+            f"{drift.get('cache_reuse_observe_only_turns', [])}"
+        )
     print()
 
 
