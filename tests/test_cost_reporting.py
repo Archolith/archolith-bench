@@ -58,6 +58,12 @@ def test_normalized_proxy_trace_preserves_helper_usage() -> None:
             "extractor_completion_tokens": 25,
             "extractor_llm_calls": 1,
             "extractor_cached_tokens": 40,
+            "extractor_cache_calls": [{
+                "model": "gpt-4.1-nano",
+                "prompt_tokens": 100,
+                "cached_tokens": 40,
+                "completion_tokens": 25,
+            }],
             "curator_prompt_tokens": 50,
             "curator_completion_tokens": 10,
             "curator_cached_tokens": 20,
@@ -72,6 +78,7 @@ def test_normalized_proxy_trace_preserves_helper_usage() -> None:
     assert trace["extractor_prompt_tokens"] == 100
     assert trace["extractor_completion_tokens"] == 25
     assert trace["extractor_cached_tokens"] == 40
+    assert trace["extractor_cache_calls"][0]["model"] == "gpt-4.1-nano"
     assert trace["curator_prompt_tokens"] == 50
     assert trace["curator_completion_tokens"] == 10
     assert trace["curator_cached_tokens"] == 20
@@ -127,6 +134,48 @@ def test_cost_summary_counts_turn_and_background_helper_usage() -> None:
     assert summary["helper_cost_complete"] is True
     assert summary["background_helper_telemetry_complete"] is True
     assert summary["background_helper_settled"] is True
+
+
+def test_cost_summary_reports_extractor_usage_by_model() -> None:
+    pricing = PricingModel(
+        provider="test",
+        input_full=1.0,
+        input_cache_hit=0.1,
+        input_cache_miss=1.0,
+        output=2.0,
+        helper_input=0.4,
+        helper_output=1.6,
+        helper_cache_hit=0.1,
+    )
+    call = {
+        "model": "gpt-4.1-nano",
+        "prompt_tokens": 100,
+        "cached_tokens": 40,
+        "completion_tokens": 25,
+    }
+    results = [{
+        "turn": 1,
+        "direct": {"input_tokens": 0, "output_tokens": 0},
+        "trace": {
+            "turn": 1,
+            "helper_telemetry_available": True,
+            "extractor_prompt_tokens": 100,
+            "extractor_cached_tokens": 40,
+            "extractor_completion_tokens": 25,
+            "extractor_cache_calls": [call],
+        },
+    }]
+
+    summary = _compute_cost_summary(results, pricing)
+
+    assert summary["extractor_model_usage"] == {
+        "gpt-4.1-nano": {
+            "calls": 1,
+            "prompt_tokens": 100,
+            "cached_tokens": 40,
+            "completion_tokens": 25,
+        }
+    }
 
 
 def test_background_helper_cost_fails_closed_without_telemetry_marker() -> None:

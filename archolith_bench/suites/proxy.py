@@ -98,6 +98,8 @@ _HELPER_TRACE_FIELDS = (
     "embedding_tokens",
 )
 
+_HELPER_DETAIL_FIELDS = ("extractor_cache_calls",)
+
 
 def _preserve_dual_lane_trace(source: dict, narrowed: dict) -> dict:
     """Copy the exact dual-lane evidence keys without inventing aliases."""
@@ -130,9 +132,10 @@ def _normalize_proxy_trace_turn(
         "assembly_latency_ms": raw.get("assembly_latency_ms", 0.0),
         "extraction_latency_ms": raw.get("extraction_latency_ms", 0.0),
         "helper_telemetry_available": any(
-            field in raw for field in _HELPER_TRACE_FIELDS
+            field in raw for field in (*_HELPER_TRACE_FIELDS, *_HELPER_DETAIL_FIELDS)
         ),
         **{field: raw.get(field, 0) or 0 for field in _HELPER_TRACE_FIELDS},
+        "extractor_cache_calls": list(raw.get("extractor_cache_calls", []) or []),
         "session_id": session_id,
         "cache_hit_tokens": raw.get("cache_hit_tokens", 0),
         "cache_miss_tokens": raw.get("cache_miss_tokens", 0),
@@ -227,6 +230,20 @@ def _compute_cost_summary(
         field: sum(int(trace.get(field, 0) or 0) for trace in arm_traces)
         for field in _HELPER_TRACE_FIELDS
     }
+    extractor_model_usage: dict[str, dict[str, int]] = {}
+    for trace in arm_traces:
+        for call in trace.get("extractor_cache_calls", []) or []:
+            if not isinstance(call, dict):
+                continue
+            model = str(call.get("model") or "unknown")
+            bucket = extractor_model_usage.setdefault(
+                model,
+                {"calls": 0, "prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0},
+            )
+            bucket["calls"] += 1
+            bucket["prompt_tokens"] += int(call.get("prompt_tokens", 0) or 0)
+            bucket["cached_tokens"] += int(call.get("cached_tokens", 0) or 0)
+            bucket["completion_tokens"] += int(call.get("completion_tokens", 0) or 0)
     helper_usage["background_prompt_tokens"] = sum(
         int(item.get("prompt_tokens_used", 0) or 0)
         for item in (background_passes or [])
@@ -281,6 +298,7 @@ def _compute_cost_summary(
         "upstream_output_cost": arm_cost.upstream_output_cost,
         "helper_cost": arm_cost.helper_cost,
         "helper_usage": helper_usage,
+        "extractor_model_usage": extractor_model_usage,
         "helper_prompt_tokens": helper_prompt_tokens,
         "helper_completion_tokens": helper_completion_tokens,
         "helper_total_tokens": helper_prompt_tokens + helper_completion_tokens,

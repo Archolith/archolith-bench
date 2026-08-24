@@ -175,6 +175,13 @@ class ArmCost:
 
 _PER_M = 1_000_000.0
 
+# OpenAI helper rates in USD per 1M tokens. Keep this narrow: only models that
+# the proxy can route extraction through need a model-specific override here.
+_HELPER_MODEL_RATES: dict[str, tuple[float, float, float]] = {
+    "gpt-4.1-mini": (0.40, 0.10, 1.60),
+    "gpt-4.1-nano": (0.10, 0.025, 0.40),
+}
+
 
 def compute_turn_cost(trace_turn: dict, pricing: PricingModel) -> TurnCost:
     """Compute cache-weighted effective cost for a single trace turn.
@@ -278,10 +285,33 @@ def _compute_helper_spend(trace_turn: dict, pricing: PricingModel) -> float:
         h_in = trace_turn.get(f"{prefix}_prompt_tokens") or 0
         h_out = trace_turn.get(f"{prefix}_completion_tokens") or 0
         h_cached = trace_turn.get(f"{prefix}_cached_tokens") or 0
-        h_uncached = max(0, h_in - h_cached)
-        total += h_uncached * hi / _PER_M
-        total += h_cached * hc / _PER_M
-        total += h_out * ho / _PER_M
+        calls = (trace_turn.get("extractor_cache_calls") or []) if prefix == "extractor" else []
+        recorded_in = recorded_cached = recorded_out = 0
+        for call in calls:
+            if not isinstance(call, dict):
+                continue
+            call_in = int(call.get("prompt_tokens", 0) or 0)
+            call_cached = min(call_in, int(call.get("cached_tokens", 0) or 0))
+            call_out = int(call.get("completion_tokens", 0) or 0)
+            call_hi, call_hc, call_ho = _HELPER_MODEL_RATES.get(
+                str(call.get("model") or ""), (hi, hc, ho)
+            )
+            total += (call_in - call_cached) * call_hi / _PER_M
+            total += call_cached * call_hc / _PER_M
+            total += call_out * call_ho / _PER_M
+            recorded_in += call_in
+            recorded_cached += call_cached
+            recorded_out += call_out
+
+        # Old/imported traces have only aggregate counters. Mixed traces can
+        # also contain non-modelled extractor calls. Price any unrepresented
+        # remainder at the configured helper fallback rate.
+        residual_in = max(0, h_in - recorded_in)
+        residual_cached = min(residual_in, max(0, h_cached - recorded_cached))
+        residual_out = max(0, h_out - recorded_out)
+        total += (residual_in - residual_cached) * hi / _PER_M
+        total += residual_cached * hc / _PER_M
+        total += residual_out * ho / _PER_M
 
     # The proxy emits embedding usage as ``embedding_tokens`` because embedding
     # APIs have input only.  Keep accepting the older

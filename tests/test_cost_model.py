@@ -187,6 +187,41 @@ def test_compute_turn_cost_helper_spend() -> None:
     assert tc.helper_cost == pytest.approx(0.195, abs=1e-6)
 
 
+def test_extractor_calls_use_their_actual_model_rates() -> None:
+    pricing = PricingModel(
+        provider="test",
+        input_full=1.00,
+        input_cache_hit=0.10,
+        input_cache_miss=1.00,
+        output=2.00,
+        helper_input=0.40,
+        helper_output=1.60,
+        helper_cache_hit=0.10,
+    )
+    tc = compute_turn_cost({
+        "turn": 1,
+        "extractor_prompt_tokens": 2_000_000,
+        "extractor_completion_tokens": 2_000_000,
+        "extractor_cache_calls": [
+            {
+                "model": "gpt-4.1-nano",
+                "prompt_tokens": 1_000_000,
+                "cached_tokens": 0,
+                "completion_tokens": 1_000_000,
+            },
+            {
+                "model": "gpt-4.1-mini",
+                "prompt_tokens": 1_000_000,
+                "cached_tokens": 0,
+                "completion_tokens": 1_000_000,
+            },
+        ],
+    }, pricing)
+
+    # nano ($0.10 + $0.40) + mini ($0.40 + $1.60)
+    assert tc.helper_cost == pytest.approx(2.50, abs=1e-6)
+
+
 def test_compute_turn_cost_prices_proxy_embedding_tokens() -> None:
     """The proxy's input-only embedding_tokens field is included in helper spend."""
     pricing = PricingModel(
