@@ -251,6 +251,18 @@ def _compute_cost_summary(
     ) if arm_traces else False
 
     return {
+        "pricing": {
+            "provider": pricing.provider,
+            "input_full": pricing.input_full,
+            "input_cache_hit": pricing.input_cache_hit,
+            "input_cache_miss": pricing.input_cache_miss,
+            "output": pricing.output,
+            "helper_input": pricing.helper_input,
+            "helper_cache_hit": pricing.helper_cache_hit,
+            "helper_output": pricing.helper_output,
+            "embedding_input": pricing.embedding_input,
+            "comment": pricing.comment,
+        },
         "total_effective_cost_usd": total,
         "cache_data_available": arm_cost.cache_data_available,
         "upstream_input_cost": arm_cost.upstream_input_cost,

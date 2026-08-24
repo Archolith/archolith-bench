@@ -45,6 +45,8 @@ def test_cost_summary_persists_passthrough_delta_fields() -> None:
     assert summary["cost_delta_ratio"] == pytest.approx(-0.95, abs=1e-6)
     assert summary["cache_data_available"] is True
     assert summary["passthrough_cache_data_available"] is False
+    assert summary["pricing"]["provider"] == "test"
+    assert summary["pricing"]["input_cache_hit"] == 0.1
 
 
 def test_normalized_proxy_trace_preserves_helper_usage() -> None:

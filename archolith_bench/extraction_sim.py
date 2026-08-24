@@ -76,9 +76,10 @@ PRICING: dict[str, tuple[float, float, float]] = {
     "gpt-4.1": (0.50, 2.00, 8.00),
     "gpt-4o-mini": (0.075, 0.15, 0.60),
     "gpt-4o": (1.25, 2.50, 10.00),
-    # DeepSeek (api-docs.deepseek.com/quick_start/pricing)
-    "deepseek-v4-flash": (0.0028, 0.14, 0.28),
-    "deepseek-v4-pro": (0.003625, 0.435, 0.87),
+    # DeepSeek off-peak (api-docs.deepseek.com/quick_start/pricing, 2026-08-23).
+    # Weekday peak windows are exactly 2x these rates.
+    "deepseek-v4-flash": (0.007, 0.22, 0.66),
+    "deepseek-v4-pro": (0.022, 0.66, 1.98),
     # Google (cloud.google.com/.../generative-ai/pricing) -- Global standard tier
     "gemini-3.1-flash-lite": (0.025, 0.25, 1.50),   # 3.x is pricier than 2.5: output $1.50 (3.75x nano)
     "gemini-3.5-flash": (0.15, 1.50, 9.00),

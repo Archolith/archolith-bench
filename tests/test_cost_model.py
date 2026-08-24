@@ -30,6 +30,11 @@ def test_pricing_defaults_exist() -> None:
     d = PRICING_DEFAULTS["deepseek-v4-flash"]
     assert d.input_cache_hit < d.input_full  # cache hits are cheaper
     assert d.input_cache_write is None  # deepseek has no write asymmetry
+    assert (d.input_cache_hit, d.input_cache_miss, d.output) == (0.007, 0.22, 0.66)
+    assert d.embedding_input == 0.02
+
+    peak = PRICING_DEFAULTS["deepseek-v4-flash-peak"]
+    assert (peak.input_cache_hit, peak.input_cache_miss, peak.output) == (0.014, 0.44, 1.32)
 
 
 def test_pricing_defaults_helper_rate_completeness() -> None:
@@ -106,9 +111,9 @@ def test_compute_turn_cost_residual_pricing() -> None:
 
     assert tc.cache_data_available is True
     # residual = 1M - 500K - 200K = 300K
-    # 500K * 0.0028/M + 200K * 0.14/M + 300K * 0.14/M
-    # = 0.0014 + 0.028 + 0.042 = 0.0714
-    assert tc.upstream_input_cost == pytest.approx(0.0714, abs=1e-6)
+    # 500K * 0.007/M + 200K * 0.22/M + 300K * 0.22/M
+    # = 0.0035 + 0.044 + 0.066 = 0.1135
+    assert tc.upstream_input_cost == pytest.approx(0.1135, abs=1e-6)
 
 
 # ---------------------------------------------------------------------------
@@ -129,9 +134,9 @@ def test_compute_turn_cost_no_cache_fallback() -> None:
     tc = compute_turn_cost(turn, pricing)
 
     assert tc.cache_data_available is False
-    assert tc.upstream_input_cost == pytest.approx(0.14, abs=1e-6)  # 1M * 0.14
-    assert tc.upstream_output_cost == pytest.approx(0.14, abs=1e-6)  # 500K * 0.28
-    assert tc.effective_cost_usd == pytest.approx(0.28, abs=1e-6)
+    assert tc.upstream_input_cost == pytest.approx(0.22, abs=1e-6)  # 1M * 0.22
+    assert tc.upstream_output_cost == pytest.approx(0.33, abs=1e-6)  # 500K * 0.66
+    assert tc.effective_cost_usd == pytest.approx(0.55, abs=1e-6)
 
 
 def test_compute_turn_cost_falls_back_to_input_tokens() -> None:
@@ -145,7 +150,7 @@ def test_compute_turn_cost_falls_back_to_input_tokens() -> None:
     tc = compute_turn_cost(turn, pricing)
 
     assert tc.cache_data_available is False
-    assert tc.upstream_input_cost == pytest.approx(0.07, abs=1e-6)  # 500K * 0.14
+    assert tc.upstream_input_cost == pytest.approx(0.11, abs=1e-6)  # 500K * 0.22
 
 
 # ---------------------------------------------------------------------------
@@ -199,6 +204,25 @@ def test_compute_turn_cost_prices_proxy_embedding_tokens() -> None:
     )
 
     assert tc.helper_cost == pytest.approx(0.20, abs=1e-6)
+
+
+def test_compute_turn_cost_uses_embedding_specific_rate() -> None:
+    pricing = PricingModel(
+        provider="test",
+        input_full=1.00,
+        input_cache_hit=0.10,
+        input_cache_miss=1.00,
+        output=2.00,
+        helper_input=0.40,
+        helper_output=1.60,
+        embedding_input=0.02,
+    )
+    tc = compute_turn_cost(
+        {"turn": 1, "embedding_tokens": 500_000},
+        pricing,
+    )
+
+    assert tc.helper_cost == pytest.approx(0.01, abs=1e-6)
 
 
 def test_compute_turn_cost_helper_defaults_to_full_rate() -> None:
@@ -274,12 +298,12 @@ def test_compute_arm_cost_aggregates_turns() -> None:
     # even though turn 2 (no cache keys) does not. A single no-cache turn must not
     # poison the arm (the cold-start turn is unavoidably a miss).
     assert ac.cache_data_available is True
-    # turn 1: 500K*0.0028 + 100K*0.14 = 0.0014 + 0.014 = 0.0154 input
-    #         + 50K*0.28/M = 0.014 output
-    # turn 2: 400K*0.14 = 0.056 input + 30K*0.28/M = 0.0084 output
-    assert ac.upstream_input_cost == pytest.approx(0.0714, abs=1e-6)
-    assert ac.upstream_output_cost == pytest.approx(0.0224, abs=1e-6)
-    assert ac.total_effective_cost_usd == pytest.approx(0.0938, abs=1e-6)
+    # turn 1: 500K*0.007 + 100K*0.22 = 0.0035 + 0.022 = 0.0255 input
+    #         + 50K*0.66/M = 0.033 output
+    # turn 2: 400K*0.22 = 0.088 input + 30K*0.66/M = 0.0198 output
+    assert ac.upstream_input_cost == pytest.approx(0.1135, abs=1e-6)
+    assert ac.upstream_output_cost == pytest.approx(0.0528, abs=1e-6)
+    assert ac.total_effective_cost_usd == pytest.approx(0.1663, abs=1e-6)
 
 
 def test_compute_arm_cost_all_cache_available() -> None:

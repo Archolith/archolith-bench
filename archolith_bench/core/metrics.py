@@ -55,6 +55,7 @@ class PricingModel:
     helper_input: float = 0.0
     helper_output: float = 0.0
     helper_cache_hit: float = 0.0
+    embedding_input: float = 0.0
     input_cache_write: float | None = None
     comment: str = ""
 
@@ -62,27 +63,59 @@ class PricingModel:
 PRICING_DEFAULTS: dict[str, PricingModel] = {
     "deepseek-v4-flash": PricingModel(
         provider="deepseek-v4-flash",
-        input_full=0.14,
-        input_cache_hit=0.0028,
-        input_cache_miss=0.14,
-        output=0.28,
+        input_full=0.22,
+        input_cache_hit=0.007,
+        input_cache_miss=0.22,
+        output=0.66,
         helper_input=0.40,
         helper_output=1.60,
         helper_cache_hit=0.10,
-        comment="api-docs.deepseek.com/quick_start/pricing (2026-06-13). "
-                "Helper = gpt-4.1-mini ($0.40/$1.60, cached $0.10).",
+        embedding_input=0.02,
+        comment="DeepSeek V4 Flash off-peak, api-docs.deepseek.com/quick_start/pricing "
+                "(2026-08-23): cached $0.007, miss $0.22, output $0.66. "
+                "Helper = gpt-4.1-mini ($0.40/$1.60, cached $0.10); "
+                "embeddings = text-embedding-3-small ($0.02).",
+    ),
+    "deepseek-v4-flash-peak": PricingModel(
+        provider="deepseek-v4-flash-peak",
+        input_full=0.44,
+        input_cache_hit=0.014,
+        input_cache_miss=0.44,
+        output=1.32,
+        helper_input=0.40,
+        helper_output=1.60,
+        helper_cache_hit=0.10,
+        embedding_input=0.02,
+        comment="DeepSeek V4 Flash peak, api-docs.deepseek.com/quick_start/pricing "
+                "(2026-08-23). Peak is 01:00-04:00 and 06:00-10:00 UTC, Monday-Friday.",
     ),
     "deepseek-v4-pro": PricingModel(
         provider="deepseek-v4-pro",
-        input_full=0.435,
-        input_cache_hit=0.003625,
-        input_cache_miss=0.435,
-        output=0.87,
+        input_full=0.66,
+        input_cache_hit=0.022,
+        input_cache_miss=0.66,
+        output=1.98,
         helper_input=0.40,
         helper_output=1.60,
         helper_cache_hit=0.10,
-        comment="api-docs.deepseek.com/quick_start/pricing (2026-06-13). "
-                "Helper = gpt-4.1-mini ($0.40/$1.60, cached $0.10).",
+        embedding_input=0.02,
+        comment="DeepSeek V4 Pro off-peak, api-docs.deepseek.com/quick_start/pricing "
+                "(2026-08-23): cached $0.022, miss $0.66, output $1.98. "
+                "Helper = gpt-4.1-mini ($0.40/$1.60, cached $0.10); "
+                "embeddings = text-embedding-3-small ($0.02).",
+    ),
+    "deepseek-v4-pro-peak": PricingModel(
+        provider="deepseek-v4-pro-peak",
+        input_full=1.32,
+        input_cache_hit=0.044,
+        input_cache_miss=1.32,
+        output=3.96,
+        helper_input=0.40,
+        helper_output=1.60,
+        helper_cache_hit=0.10,
+        embedding_input=0.02,
+        comment="DeepSeek V4 Pro peak, api-docs.deepseek.com/quick_start/pricing "
+                "(2026-08-23). Peak is 01:00-04:00 and 06:00-10:00 UTC, Monday-Friday.",
     ),
     "opus-4-8": PricingModel(
         provider="opus-4-8",
@@ -258,7 +291,8 @@ def _compute_helper_spend(trace_turn: dict, pricing: PricingModel) -> float:
         or trace_turn.get("embedding_prompt_tokens")
         or 0
     )
-    total += embedding_tokens * hi / _PER_M
+    embedding_rate = pricing.embedding_input if pricing.embedding_input else hi
+    total += embedding_tokens * embedding_rate / _PER_M
     return total
 
 
