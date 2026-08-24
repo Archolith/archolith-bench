@@ -24,7 +24,8 @@ def save_checkpoint(
     Allows resuming from a point in the middle of a scenario run.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    temp_path = path.with_suffix(path.suffix + ".tmp")
+    with open(temp_path, "w", encoding="utf-8") as f:
         json.dump({
             "scenario": scenario_name,
             "arm": arm,
@@ -36,6 +37,8 @@ def save_checkpoint(
             "arm_history": arm_history,
             "proxy_session_id": proxy_session_id,
         }, f)
+        f.flush()
+    temp_path.replace(path)
 
 
 def load_checkpoint(path: Path) -> dict | None:

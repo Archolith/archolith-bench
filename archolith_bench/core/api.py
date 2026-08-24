@@ -24,6 +24,7 @@ _RESPONSE_FINISH_REASON_KEY = "_response_finish_reason"
 _RESPONSE_ID_KEY = "_response_id"
 _RESPONSE_MODEL_KEY = "_response_model"
 _RESPONSE_SYSTEM_FINGERPRINT_KEY = "_response_system_fingerprint"
+_RESPONSE_ERROR_KEY = "_response_error"
 _TEXT_TOOL_CALL_RE = re.compile(r"<(?:｜｜DSML｜｜)?tool_calls?>", re.IGNORECASE)
 
 
@@ -68,6 +69,34 @@ def response_provider_metadata(usage: dict) -> dict:
 def response_has_tool_calls(text: str, usage: dict) -> bool:
     """Detect structured or provider-rendered tool-call responses."""
     return bool(response_tool_calls(usage) or _TEXT_TOOL_CALL_RE.search(text or ""))
+
+
+def response_failure_reason(text: str, usage: dict) -> str | None:
+    """Return why a no-tools benchmark completion is not safe to retain.
+
+    Benchmark calls explicitly send ``tools: []``. Transport/provider errors,
+    empty answers, unexpected tool calls, and truncated completions must not be
+    replayed into later turns as if they were valid assistant history.
+    """
+    recorded_error = usage.get(_RESPONSE_ERROR_KEY) if usage else None
+    if recorded_error:
+        return str(recorded_error)
+    if (text or "").startswith(("[TIMEOUT", "[HTTP ERROR]", "[ERROR ", "[INVALID RESPONSE]")):
+        return "provider_or_transport_error"
+    if response_has_tool_calls(text, usage):
+        return "unexpected_tool_call_with_empty_tool_set"
+    if not (text or "").strip():
+        return "empty_response"
+    finish_reason = response_finish_reason(usage)
+    if finish_reason == "length":
+        return "truncated_response"
+    if finish_reason and finish_reason != "stop":
+        return f"unexpected_finish_reason:{finish_reason}"
+    return None
+
+
+def _error_usage(reason: str) -> dict:
+    return {_RESPONSE_ERROR_KEY: reason}
 
 
 def render_response(text: str, usage: dict) -> str:
@@ -158,10 +187,12 @@ def send_chat(
             resp = client.post(url, json=body, headers=headers, timeout=300)
         except httpx.TimeoutException:
             latency_ms = (time.monotonic() - total_start) * 1000
-            return f"[TIMEOUT after {latency_ms/1000:.0f}s]", latency_ms, {}
+            reason = f"timeout_after_{latency_ms/1000:.0f}s"
+            return f"[TIMEOUT after {latency_ms/1000:.0f}s]", latency_ms, _error_usage(reason)
         except httpx.HTTPError as e:
             latency_ms = (time.monotonic() - total_start) * 1000
-            return f"[HTTP ERROR]: {e}", latency_ms, {}
+            reason = f"http_transport_error:{type(e).__name__}"
+            return f"[HTTP ERROR]: {e}", latency_ms, _error_usage(reason)
 
         if resp.status_code == 429 and attempt < max_retries:
             retry_after = resp.headers.get("Retry-After") or resp.headers.get("retry-after")
@@ -182,11 +213,26 @@ def send_chat(
     latency_ms = (time.monotonic() - total_start) * 1000
 
     if resp.status_code != 200:
-        return f"[ERROR {resp.status_code}]: {resp.text[:300]}", latency_ms, {}
+        reason = f"http_status_{resp.status_code}"
+        return (
+            f"[ERROR {resp.status_code}]: {resp.text[:300]}",
+            latency_ms,
+            _error_usage(reason),
+        )
 
-    data = resp.json()
-    choice = data.get("choices", [{}])[0]
+    try:
+        data = resp.json()
+    except ValueError:
+        return "[INVALID RESPONSE]: non-JSON body", latency_ms, _error_usage("invalid_json_response")
+    if not isinstance(data, dict):
+        return "[INVALID RESPONSE]: invalid payload", latency_ms, _error_usage("invalid_response_payload")
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return "[INVALID RESPONSE]: missing choice", latency_ms, _error_usage("missing_response_choice")
+    choice = choices[0]
     message = choice.get("message", {})
+    if not isinstance(message, dict):
+        return "[INVALID RESPONSE]: missing message", latency_ms, _error_usage("missing_response_message")
     text = message.get("content", "") or ""
     usage = dict(data.get("usage") or {})
     usage[_RESPONSE_TOOL_CALLS_KEY] = message.get("tool_calls") or []

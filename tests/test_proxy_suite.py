@@ -292,6 +292,22 @@ class TestEvaluateRecallGateV2:
         assert verdict["verdict"] == "PASS"
 
 
+def test_recall_gate_excludes_aborted_partial_runs() -> None:
+    runs = [{
+        "arm": "proxy_plus_filter_append_epoch",
+        "aborted": True,
+        "turns_run": 2,
+        "turns_total": 5,
+        "fact_probes": [{"direct_recall": 0.0, "arm_recall": 1.0}],
+    }]
+
+    verdict = evaluate_recall_gate(runs, noninferiority_margin=0.05)
+
+    assert verdict["verdict"] == "INCONCLUSIVE"
+    assert verdict["total_probes"] == 0
+    assert verdict["excluded_incomplete_runs"] == 1
+
+
 class TestTaskSuccessChecks:
     def _check(self, after_turn: int, keywords: list[str], description: str = "") -> TaskSuccessCheck:
         return TaskSuccessCheck(after_turn=after_turn, keywords=keywords, description=description)
@@ -441,7 +457,9 @@ def test_tool_call_probe_is_recorded_but_excluded_from_recall(
 
     assert len(results) == 1
     assert results[0]["evaluable"] is False
-    assert results[0]["unevaluable_reason"] == "tool_call_response"
+    assert results[0]["unevaluable_reason"] == (
+        "direct:unexpected_tool_call_with_empty_tool_set"
+    )
     assert "direct_recall" not in results[0]
     assert "arm_recall" not in results[0]
 

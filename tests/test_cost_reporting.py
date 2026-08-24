@@ -103,7 +103,9 @@ def test_cost_summary_counts_turn_and_background_helper_usage() -> None:
     background = [{"prompt_tokens_used": 30_000, "completion_tokens_used": 5_000}]
 
     results[0]["trace"]["helper_telemetry_available"] = True
-    summary = _compute_cost_summary(results, pricing, background)
+    summary = _compute_cost_summary(
+        results, pricing, background, background_settled=True,
+    )
 
     # Inputs: 150K * $0.40/M; outputs: 15K * $1.60/M.
     assert summary["helper_cost"] == pytest.approx(0.084, abs=1e-6)
@@ -113,6 +115,7 @@ def test_cost_summary_counts_turn_and_background_helper_usage() -> None:
     assert summary["helper_total_tokens"] == 165_000
     assert summary["helper_usage"]["background_prompt_tokens"] == 30_000
     assert summary["helper_cost_complete"] is True
+    assert summary["background_helper_settled"] is True
 
 
 def test_benchmarks_report_includes_direct_baseline_and_cache_caveat(tmp_path: Path) -> None:

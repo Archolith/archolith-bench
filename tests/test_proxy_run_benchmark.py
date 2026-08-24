@@ -37,6 +37,11 @@ def _patch_offline_dependencies(
         }
 
     monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(
+        proxy,
+        "accept_quality_candidate",
+        lambda *args, **kwargs: {"accepted": True, "trace_updates": {}},
+    )
     # Proxy-backed arms preflight filter_enabled against the effective config;
     # offline tests pretend the proxy runs with the filter enabled.
     monkeypatch.setattr(proxy, "snapshot_proxy_config", lambda *args, **kwargs: {"mode": "test", "filter_enabled": True})
@@ -70,14 +75,14 @@ def test_run_benchmark_resume_preserves_checkpointed_results(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    _patch_offline_dependencies(monkeypatch)
+    _patch_offline_dependencies(monkeypatch, text="Rechecked app/models.py")
     ckpt = checkpoint_path(tmp_path, "unit", "direct", None)
     saved_result = {
         "turn": 1,
         "user_msg_preview": "first turn",
         "user_msg": "first turn",
-        "direct": {"input_tokens": 10, "output_tokens": 80, "latency_ms": 12.0, "response": "done"},
-        "arm": {"input_tokens": 10, "output_tokens": 80, "latency_ms": 12.0, "response": "done"},
+        "direct": {"input_tokens": 10, "output_tokens": 80, "latency_ms": 12.0, "response": "Updated app/models.py"},
+        "arm": {"input_tokens": 10, "output_tokens": 80, "latency_ms": 12.0, "response": "Updated app/models.py"},
         "trace": {
             "assembly_mode": "direct",
             "input_tokens": 10,
@@ -103,8 +108,16 @@ def test_run_benchmark_resume_preserves_checkpointed_results(
         None,
         [saved_result],
         [],
-        [{"role": "system", "content": "You are testing."}, {"role": "user", "content": "first turn"}],
-        [{"role": "system", "content": "You are testing."}, {"role": "user", "content": "first turn"}],
+        [
+            {"role": "system", "content": "You are testing."},
+            {"role": "user", "content": "first turn"},
+            {"role": "assistant", "content": "Updated app/models.py"},
+        ],
+        [
+            {"role": "system", "content": "You are testing."},
+            {"role": "user", "content": "first turn"},
+            {"role": "assistant", "content": "Updated app/models.py"},
+        ],
         "session-1",
     )
 
@@ -124,8 +137,114 @@ def test_run_benchmark_resume_preserves_checkpointed_results(
     assert data["turns_run"] == 2
     assert data["turns"][0]["turn"] == 1
     assert data["turns"][1]["turn"] == 2
-    assert data["summary"]["total_direct_input_tokens"] == 40
+    assert data["summary"]["total_direct_input_tokens"] == 50
+    assert data["continuity"]["repeat_file_reads"] == 1
     assert not ckpt.exists()
+
+
+def test_resume_restores_consecutive_collapse_streak(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _patch_offline_dependencies(monkeypatch, completion_tokens=1, text="ok")
+    ckpt = checkpoint_path(tmp_path, "unit", "direct", None)
+    saved_result = {
+        "turn": 1,
+        "direct": {"input_tokens": 10, "output_tokens": 1, "response": "ok"},
+        "arm": {
+            "input_tokens": 10,
+            "output_tokens": 1,
+            "response": "ok",
+            "collapsed": True,
+        },
+        "trace": {"savings_tokens": 0},
+        "continuity": {},
+    }
+    history = [
+        {"role": "system", "content": "You are testing."},
+        {"role": "user", "content": "first turn"},
+        {"role": "assistant", "content": "ok"},
+    ]
+    save_checkpoint(
+        ckpt,
+        "unit",
+        "direct",
+        None,
+        [saved_result],
+        [],
+        history,
+        history,
+        "session-1",
+    )
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn", "second turn", "third turn"]),
+        "direct",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        resume=True,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert data["turns_run"] == 2
+    assert data["aborted"] is True
+    assert data["abort_reason"] == "output_collapse_2_consecutive"
+
+
+def test_proxy_resume_refuses_missing_original_session_before_paid_call(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from archolith_bench.core.api import ArmPreflightError
+
+    calls = _patch_offline_dependencies(monkeypatch)
+    ckpt = checkpoint_path(tmp_path, "unit", "proxy_plus_filter_phase1", None)
+    history = [
+        {"role": "system", "content": "You are testing."},
+        {"role": "user", "content": "first turn"},
+        {"role": "assistant", "content": "done"},
+    ]
+    save_checkpoint(
+        ckpt,
+        "unit",
+        "proxy_plus_filter_phase1",
+        None,
+        [{
+            "turn": 1,
+            "arm": {"response": "done", "output_tokens": 80},
+            "direct": {"response": "done", "output_tokens": 80},
+            "trace": {"savings_tokens": 0},
+        }],
+        [],
+        history,
+        history,
+        "lost-session",
+    )
+    monkeypatch.setattr(
+        proxy,
+        "get_proxy_trace",
+        lambda *args, **kwargs: {"error": "trace session detail 404"},
+    )
+
+    with pytest.raises(ArmPreflightError, match="Cannot safely resume"):
+        proxy.run_benchmark(
+            _scenario(["first turn", "second turn"]),
+            "proxy_plus_filter_phase1",
+            proxy_url="http://proxy.test/v1",
+            direct_url="http://direct.test/v1",
+            model="unit-model",
+            output_dir=tmp_path,
+            resume=True,
+            api_key="test-key",
+            run_probes=False,
+            run_restart=False,
+        )
+
+    assert calls == []
 
 
 def test_run_benchmark_aborts_after_consecutive_collapses(
@@ -171,6 +290,27 @@ def test_run_benchmark_checkpoint_json_is_removed_after_success(
     )
 
     assert list(tmp_path.glob(".checkpoint_*.json")) == []
+
+
+def test_background_cost_waits_for_worker_settlement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    traces = iter([
+        {"background_worker": {"busy": True, "queued_events": 0, "settled": False}},
+        {
+            "background_worker": {"busy": False, "queued_events": 0, "settled": True},
+            "background_passes": [{"outcome": "success"}],
+        },
+    ])
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: next(traces))
+    monkeypatch.setattr(proxy.time, "sleep", lambda *_: None)
+
+    trace, settled = proxy._wait_for_background_settle(
+        object(), "http://proxy.test/v1", "session-1", poll_interval_s=0.01,
+    )
+
+    assert settled is True
+    assert trace["background_passes"][0]["outcome"] == "success"
 
 
 def test_failed_quality_attempt_is_discarded_then_retried_once(
@@ -245,7 +385,44 @@ def test_second_quality_failure_aborts_without_accepting_response(
     assert data["turns"][0]["quality_accepted"] is False
 
 
-def test_tool_call_responses_are_retained_and_do_not_trigger_collapse(
+def test_unchecked_transport_failure_is_discarded_and_retried(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    responses = iter([
+        ("[ERROR 503]: unavailable", 1.0, {"_response_error": "http_status_503"}),
+        ("Recovered response", 1.0, {"prompt_tokens": 20, "completion_tokens": 10}),
+    ])
+    calls: list[list[dict]] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        calls.append(list(messages))
+        return next(responses)
+
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(proxy, "snapshot_proxy_config", lambda *args, **kwargs: {})
+
+    data = proxy.run_benchmark(
+        _scenario(["unchecked turn"]),
+        "direct",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert data["aborted"] is False
+    assert calls[0] == calls[1]
+    assert data["turns"][0]["arm"]["response"] == "Recovered response"
+    assert data["turns"][0]["arm"]["rejected_attempts"][0]["failure_reason"] == (
+        "http_status_503"
+    )
+
+
+def test_unexpected_tool_calls_are_retried_then_rejected_without_history(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -280,13 +457,18 @@ def test_tool_call_responses_are_retained_and_do_not_trigger_collapse(
         run_restart=False,
     )
 
-    assert data["turns_run"] == 3
-    assert data["aborted"] is False
+    assert data["turns_run"] == 1
+    assert data["aborted"] is True
+    assert data["abort_reason"] == "invalid_response_after_retry_turn_1"
     assert data["summary"]["collapsed_turns"] == []
-    assert all(turn["arm"]["has_tool_calls"] for turn in data["turns"])
-    assert all(turn["arm"]["collapsed"] is False for turn in data["turns"])
+    assert data["turns"][0]["arm"]["has_tool_calls"] is True
+    assert data["turns"][0]["arm"]["collapsed"] is False
     assert data["turns"][0]["arm"]["tool_calls"] == tool_calls
-    assert any("exec_command" in message.get("content", "") for message in observed_histories[1])
+    assert observed_histories[0] == observed_histories[1]
+    assert not any(
+        "exec_command" in message.get("content", "")
+        for history in observed_histories for message in history
+    )
 
 
 def test_phase1_arm_records_activation_overrides_and_trace(
@@ -613,6 +795,11 @@ def test_append_epoch_provider_cache_failure_stops_before_direct_comparison(
     monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
     monkeypatch.setattr(
         proxy,
+        "accept_quality_candidate",
+        lambda *args, **kwargs: {"accepted": True, "trace_updates": {}},
+    )
+    monkeypatch.setattr(
+        proxy,
         "_wait_for_new_trace_turn",
         lambda *args, **kwargs: next(traces),
     )
@@ -718,6 +905,63 @@ def test_accepted_proxy_quality_candidate_is_promoted_before_history(
     assert trace["facts_stored"] == 2
     assert trace["extractor_prompt_tokens"] == 50
     assert data["turns"][0]["quality_accepted"] is True
+
+
+def test_unchecked_proxy_turn_is_provisional_then_promoted(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    request_flags: list[tuple[str, bool]] = []
+    promoted: list[str] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        request_flags.append((base_url, kwargs.get("quality_candidate", False)))
+        return "Valid response", 1.0, {
+            "prompt_tokens": 100,
+            "completion_tokens": 20,
+            "_response_finish_reason": "stop",
+        }
+
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(
+        proxy,
+        "snapshot_proxy_config",
+        lambda *args, **kwargs: {"filter_enabled": True},
+    )
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
+    monkeypatch.setattr(proxy, "_wait_for_new_trace_turn", lambda *args, **kwargs: {
+        "turn_id": "unchecked-candidate",
+        "request_timestamp": proxy.time.time(),
+        "bench_quality_candidate": True,
+        "upstream_status": 200,
+        "cache_hit_tokens": 0,
+        "cache_miss_tokens": 100,
+    })
+
+    def fake_accept(*args, **kwargs):
+        promoted.append(kwargs["turn_id"])
+        return {"accepted": True, "trace_updates": {}}
+
+    monkeypatch.setattr(proxy, "accept_quality_candidate", fake_accept)
+
+    data = proxy.run_benchmark(
+        _scenario(["ordinary unchecked turn"]),
+        "proxy_plus_filter_phase1",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    assert data["aborted"] is False
+    assert request_flags == [
+        ("http://direct.test/v1", False),
+        ("http://proxy.test/v1", True),
+    ]
+    assert promoted == ["unchecked-candidate"]
 
 
 def test_send_chat_probe_flag_sets_read_only_header() -> None:

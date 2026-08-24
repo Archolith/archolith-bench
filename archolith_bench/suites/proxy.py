@@ -24,9 +24,11 @@ import httpx
 from ..arms import ARMS, PROXY_FAMILY_ARMS, arm_initial_system_messages, arm_session_id
 from ..core.api import (
     API_KEY,
+    ArmPreflightError,
     accept_quality_candidate,
     get_proxy_trace,
     render_response,
+    response_failure_reason,
     response_finish_reason,
     response_has_tool_calls,
     response_provider_metadata,
@@ -173,6 +175,8 @@ def _compute_cost_summary(
     results: list[dict],
     pricing: PricingModel,
     background_passes: list[dict] | None = None,
+    *,
+    background_settled: bool = False,
 ) -> dict:
     """Proxy-arm effective cost + passthrough (direct-arm) delta.
 
@@ -256,8 +260,13 @@ def _compute_cost_summary(
         "helper_prompt_tokens": helper_prompt_tokens,
         "helper_completion_tokens": helper_completion_tokens,
         "helper_total_tokens": helper_prompt_tokens + helper_completion_tokens,
-        "helper_cost_complete": helper_trace_complete and background_passes is not None,
+        "helper_cost_complete": (
+            helper_trace_complete
+            and background_passes is not None
+            and background_settled
+        ),
         "background_helper_telemetry_available": background_passes is not None,
+        "background_helper_settled": background_settled,
         "passthrough_effective_cost_usd": passthrough,
         "passthrough_cache_data_available": passthrough_cost.cache_data_available,
         "cost_delta_usd": delta,
@@ -329,6 +338,32 @@ def _wait_for_new_trace_turn(
         time.sleep(max(0.05, poll_interval_s))
 
 
+def _wait_for_background_settle(
+    client: httpx.Client,
+    proxy_url: str,
+    session_id: str,
+    *,
+    poll_interval_s: float,
+    timeout_s: float = 300.0,
+) -> tuple[dict, bool]:
+    """Wait until the existing curator worker reports no queued or active work."""
+    deadline = time.monotonic() + timeout_s
+    latest: dict = {}
+    while True:
+        latest = get_proxy_trace(client, proxy_url, session_id=session_id)
+        if latest.get("error"):
+            return latest, False
+        worker = latest.get("background_worker")
+        if not isinstance(worker, dict):
+            # Older proxies cannot prove terminal helper-cost settlement.
+            return latest, False
+        if worker.get("settled") is True:
+            return latest, True
+        if time.monotonic() >= deadline:
+            return latest, False
+        time.sleep(max(0.05, poll_interval_s))
+
+
 def _retry_proxy_call(
     *,
     client: httpx.Client,
@@ -344,6 +379,7 @@ def _retry_proxy_call(
     output_dir: Path,
     previous_prompt_tokens: int,
     poll_interval_s: float,
+    expected_exact_repeats: int | None = None,
 ) -> tuple[str, float, dict, int, int, bool, dict]:
     """Repeat one rejected proxy response against the byte-identical prompt."""
     trace_before = get_proxy_trace(client, proxy_url, session_id=session_id)
@@ -362,10 +398,20 @@ def _retry_proxy_call(
     input_tokens = usage.get("prompt_tokens", estimate_messages_tokens(history))
     output_tokens = usage.get("completion_tokens", estimate_tokens(text))
     has_tool_calls = response_has_tool_calls(text, usage)
-    raw = _wait_for_new_trace_turn(
-        client, proxy_url, session_id, known_turn_ids, started_at,
-        poll_interval_s=poll_interval_s,
-    )
+    failure_reason = response_failure_reason(text, usage)
+    try:
+        raw = _wait_for_new_trace_turn(
+            client, proxy_url, session_id, known_turn_ids, started_at,
+            poll_interval_s=poll_interval_s,
+        )
+    except RuntimeError as exc:
+        if failure_reason is None:
+            raise
+        raw = {
+            "turn_id": "",
+            "trace_correlation_error": str(exc),
+            "helper_telemetry_available": False,
+        }
     trace = _normalize_proxy_trace_turn(
         raw,
         session_id=session_id,
@@ -375,14 +421,23 @@ def _retry_proxy_call(
     )
     for audit_line in format_cache_drift_attempts(turn, trace):
         print(audit_line)
-    enforce_cache_drift_guard(
-        turn=turn,
-        scenario=scenario.name,
-        arm=arm,
-        trace=trace,
-        output_dir=output_dir,
-        previous_prompt_tokens=previous_prompt_tokens,
-    )
+    if not trace.get("trace_correlation_error"):
+        enforce_append_admission_guard(
+            turn=turn,
+            scenario=scenario.name,
+            arm=arm,
+            trace=trace,
+            output_dir=output_dir,
+            expected_exact_repeats=expected_exact_repeats,
+        )
+        enforce_cache_drift_guard(
+            turn=turn,
+            scenario=scenario.name,
+            arm=arm,
+            trace=trace,
+            output_dir=output_dir,
+            previous_prompt_tokens=previous_prompt_tokens,
+        )
     return text, latency, usage, input_tokens, output_tokens, has_tool_calls, trace
 
 
@@ -408,6 +463,7 @@ def _build_run_summary(
     total_savings: int,
     pricing: PricingModel | None,
     background_passes: list[dict] | None = None,
+    background_settled: bool = False,
 ) -> dict:
     """Aggregate run-level token, collapse, and optional cost fields."""
     total_direct_input = sum(
@@ -481,22 +537,42 @@ def _build_run_summary(
         1 for r in results if r["trace"].get("prefix_frozen") is True
     )
     if pricing is not None and results:
-        summary.update(_compute_cost_summary(results, pricing, background_passes))
+        summary.update(_compute_cost_summary(
+            results,
+            pricing,
+            background_passes,
+            background_settled=background_settled,
+        ))
     return summary
 
 
-def _paired_proxy_probes(runs: list[dict]) -> tuple[list[dict], int]:
-    """Return evaluable paired probes from treatment arms and skipped count."""
+def _run_is_complete(run: dict) -> bool:
+    """Return whether a run is eligible for a pooled acceptance verdict."""
+    if run.get("aborted") is True:
+        return False
+    turns_run = run.get("turns_run")
+    turns_total = run.get("turns_total")
+    if isinstance(turns_run, int) and isinstance(turns_total, int):
+        return turns_run == turns_total
+    # Historical artifacts predate explicit completion fields. Preserve their
+    # prior grading unless they affirmatively identify themselves as aborted.
+    return True
+
+
+def _paired_proxy_probes(runs: list[dict]) -> tuple[list[dict], int, int]:
+    """Return evaluable probes, skipped probes, and incomplete treatment runs."""
+    treatment_runs = [run for run in runs if run.get("arm") in PROXY_FAMILY_ARMS]
+    incomplete_runs = sum(1 for run in treatment_runs if not _run_is_complete(run))
     candidate_probes = [
-        p for run in runs
-        if run.get("arm") in PROXY_FAMILY_ARMS
+        p for run in treatment_runs
+        if _run_is_complete(run)
         for p in run.get("fact_probes", [])
     ]
     probes = [
         p for p in candidate_probes
         if "direct_recall" in p and "arm_recall" in p
     ]
-    return probes, len(candidate_probes) - len(probes)
+    return probes, len(candidate_probes) - len(probes), incomplete_runs
 
 
 def evaluate_recall_gate(runs: list[dict], noninferiority_margin: float = 0.05) -> dict:
@@ -513,7 +589,7 @@ def evaluate_recall_gate(runs: list[dict], noninferiority_margin: float = 0.05) 
     if not 0 <= noninferiority_margin <= 1:
         raise ValueError("noninferiority_margin must be between 0 and 1")
 
-    probes, skipped_probes = _paired_proxy_probes(runs)
+    probes, skipped_probes, incomplete_runs = _paired_proxy_probes(runs)
     if not probes:
         return {
             "evaluated": False,
@@ -527,6 +603,7 @@ def evaluate_recall_gate(runs: list[dict], noninferiority_margin: float = 0.05) 
             "noninferiority_margin": noninferiority_margin,
             "total_probes": 0,
             "skipped_probes": skipped_probes,
+            "excluded_incomplete_runs": incomplete_runs,
         }
 
     avg_direct = sum(p["direct_recall"] for p in probes) / len(probes)
@@ -548,6 +625,7 @@ def evaluate_recall_gate(runs: list[dict], noninferiority_margin: float = 0.05) 
         "recall_preservation": round(preservation, 4) if preservation is not None else None,
         "total_probes": len(probes),
         "skipped_probes": skipped_probes,
+        "excluded_incomplete_runs": incomplete_runs,
     }
 
 
@@ -564,7 +642,7 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
     toward FAIL. Probes missing either recall side are skipped so both
     averages come from the same probe set.
     """
-    probes, skipped_probes = _paired_proxy_probes(runs)
+    probes, skipped_probes, incomplete_runs = _paired_proxy_probes(runs)
     if not probes:
         return {
             "evaluated": False,
@@ -578,6 +656,7 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
             "kill_criterion": kill_criterion,
             "total_probes": 0,
             "skipped_probes": skipped_probes,
+            "excluded_incomplete_runs": incomplete_runs,
         }
     avg_direct = sum(p["direct_recall"] for p in probes) / len(probes)
     avg_arm = sum(p["arm_recall"] for p in probes) / len(probes)
@@ -593,6 +672,7 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
             "avg_arm_recall": round(avg_arm, 4),
             "total_probes": len(probes),
             "skipped_probes": skipped_probes,
+            "excluded_incomplete_runs": incomplete_runs,
         }
     preservation = avg_arm / avg_direct
     passed = preservation >= 1.0 + kill_criterion
@@ -608,6 +688,7 @@ def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
         "required_preservation": round(1.0 + kill_criterion, 4),
         "total_probes": len(probes),
         "skipped_probes": skipped_probes,
+        "excluded_incomplete_runs": incomplete_runs,
     }
 
 
@@ -681,6 +762,39 @@ def run_benchmark(
         direct_history.append(direct_system)
         arm_history.append(arm_system)
 
+    # Checkpoints persist accepted results and histories, but the tracker and
+    # collapse streak are process-local. Rebuild both so a resumed run has the
+    # same outcome and metrics as one uninterrupted process.
+    if results:
+        for saved in results:
+            tracker.observe_turn(
+                int(saved.get("turn", 0)),
+                str(saved.get("arm", {}).get("response", "")),
+            )
+        for saved_probe in probe_results:
+            if "direct_recall" in saved_probe and "arm_recall" in saved_probe:
+                tracker.record_probe_result(
+                    direct_recall=float(saved_probe["direct_recall"]),
+                    arm_recall=float(saved_probe["arm_recall"]),
+                )
+        for saved in reversed(results):
+            saved_arm = saved.get("arm", {})
+            saved_turn = int(saved.get("turn", 0))
+            scenario_turn = (
+                scenario.turns[saved_turn - 1]
+                if 0 < saved_turn <= len(scenario.turns)
+                else ""
+            )
+            if is_tool_turn(scenario_turn) or saved_arm.get("has_tool_calls"):
+                continue
+            if saved_arm.get(
+                "collapsed",
+                int(saved_arm.get("output_tokens", 0) or 0) < COLLAPSE_TOKEN_THRESHOLD,
+            ) is True:
+                consecutive_collapses += 1
+                continue
+            break
+
     previous_arm_prompt_tokens = (
         int(results[-1].get("arm", {}).get("input_tokens") or 0)
         if results else None
@@ -713,14 +827,26 @@ def run_benchmark(
         # run never pays for the wrong treatment.
         verify_arm_treatment(client, proxy_url, arm, arm_def, effective_config=config_snapshot)
 
+        if resume and results and not is_direct_arm and arm != "filter_only":
+            resumed_trace = get_proxy_trace(
+                client, proxy_url, session_id=proxy_session_id,
+            )
+            if resumed_trace.get("error"):
+                raise ArmPreflightError(
+                    "Cannot safely resume: the checkpoint's proxy session is no longer "
+                    "available. Start this scenario fresh; no paid calls were made."
+                )
+
         for i, turn in enumerate(turns, 1):
             if i <= start_turn:
                 continue
             user_display = turn["user"] if isinstance(turn, dict) else turn
             turn_messages = build_turn_messages(turn)
-            quality_candidate = any(
-                check.after_turn == i for check in scenario.task_success_checks
-            )
+            # Every proxy answer is provisional until generic response validity
+            # and any scenario-specific quality check have passed. This keeps a
+            # transport error or malformed answer on an otherwise unchecked turn
+            # out of both replay history and durable extracted context.
+            quality_candidate = not is_direct_arm and arm != "filter_only"
             print(f"\n{'='*60}")
             print(f"  TURN {i}/{len(turns)}: {scenario.name} [{arm}]")
             print(f"  User: {user_display[:80]}...")
@@ -844,14 +970,24 @@ def run_benchmark(
                 arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
                 print(f"  [arm={arm}] {arm_input} in / {arm_output} out in {arm_latency:.0f}ms")
 
-                raw_trace_turn = _wait_for_new_trace_turn(
-                    client,
-                    proxy_url,
-                    proxy_session_id or "",
-                    known_turn_ids,
-                    arm_request_started_at,
-                    poll_interval_s=poll_interval_s,
-                )
+                initial_arm_failure = response_failure_reason(arm_text, arm_usage)
+                try:
+                    raw_trace_turn = _wait_for_new_trace_turn(
+                        client,
+                        proxy_url,
+                        proxy_session_id or "",
+                        known_turn_ids,
+                        arm_request_started_at,
+                        poll_interval_s=poll_interval_s,
+                    )
+                except RuntimeError as exc:
+                    if initial_arm_failure is None:
+                        raise
+                    raw_trace_turn = {
+                        "turn_id": "",
+                        "trace_correlation_error": str(exc),
+                        "helper_telemetry_available": False,
+                    }
 
                 trace_turn = _normalize_proxy_trace_turn(
                     raw_trace_turn,
@@ -868,22 +1004,23 @@ def run_benchmark(
                     and "expected_exact_tool_repeats" in turn
                     else None
                 )
-                enforce_append_admission_guard(
-                    turn=i,
-                    scenario=scenario.name,
-                    arm=arm,
-                    trace=trace_turn,
-                    output_dir=output_dir,
-                    expected_exact_repeats=expected_exact_repeats,
-                )
-                enforce_cache_drift_guard(
-                    turn=i,
-                    scenario=scenario.name,
-                    arm=arm,
-                    trace=trace_turn,
-                    output_dir=output_dir,
-                    previous_prompt_tokens=previous_arm_prompt_tokens,
-                )
+                if not trace_turn.get("trace_correlation_error"):
+                    enforce_append_admission_guard(
+                        turn=i,
+                        scenario=scenario.name,
+                        arm=arm,
+                        trace=trace_turn,
+                        output_dir=output_dir,
+                        expected_exact_repeats=expected_exact_repeats,
+                    )
+                    enforce_cache_drift_guard(
+                        turn=i,
+                        scenario=scenario.name,
+                        arm=arm,
+                        trace=trace_turn,
+                        output_dir=output_dir,
+                        previous_prompt_tokens=previous_arm_prompt_tokens,
+                    )
                 if defer_direct:
                     print(f"  [direct] Sending {len(direct_history)} messages (~{direct_est} tokens)...")
                     direct_text, direct_latency, direct_usage = send_chat(
@@ -913,11 +1050,22 @@ def run_benchmark(
             task_success_results.extend(turn_task_results)
             rejected_arm_attempts: list[dict] = []
             rejected_direct_attempts: list[dict] = []
-            arm_needs_retry = any(r.get("arm_pass") is False for r in turn_task_results)
-            direct_needs_retry = any(r.get("direct_pass") is False for r in turn_task_results)
+            arm_failure = response_failure_reason(arm_text, arm_usage)
+            direct_failure = response_failure_reason(direct_text, direct_usage)
+            arm_needs_retry = bool(arm_failure) or any(
+                r.get("arm_pass") is False for r in turn_task_results
+            )
+            direct_needs_retry = bool(direct_failure) or any(
+                r.get("direct_pass") is False for r in turn_task_results
+            )
+
+            if arm_failure:
+                print(f"  [quality] Arm response rejected: {arm_failure}")
+            if direct_failure:
+                print(f"  [quality] Direct response rejected: {direct_failure}")
 
             if quality_retry and (arm_needs_retry or direct_needs_retry):
-                print("  [quality] First attempt failed a declared check; discarding it and retrying once")
+                print("  [quality] First attempt failed validation; discarding it and retrying once")
                 first_arm_input = arm_input
 
                 if direct_needs_retry:
@@ -929,6 +1077,7 @@ def run_benchmark(
                         "response": render_response(direct_text, direct_usage),
                         "cache_hit_tokens": direct_hit,
                         "cache_miss_tokens": direct_miss,
+                        "failure_reason": direct_failure,
                     })
                     print(f"  [direct] Quality retry with unchanged {len(direct_history)}-message prompt...")
                     direct_text, direct_latency, direct_usage = send_chat(
@@ -949,6 +1098,7 @@ def run_benchmark(
                         "latency_ms": round(arm_latency, 1),
                         "response": render_response(arm_text, arm_usage),
                         "trace": trace_turn,
+                        "failure_reason": arm_failure,
                     })
                     print(f"  [arm={arm}] Quality retry with unchanged prompt...")
                     if is_direct_arm:
@@ -1010,6 +1160,7 @@ def run_benchmark(
                             output_dir=output_dir,
                             previous_prompt_tokens=first_arm_input,
                             poll_interval_s=poll_interval_s,
+                            expected_exact_repeats=expected_exact_repeats,
                         )
 
                 retry_results = run_task_success_checks(
@@ -1019,12 +1170,23 @@ def run_benchmark(
                     attempt=2,
                 )
                 task_success_results.extend(retry_results)
-                if any(
+                arm_failure = response_failure_reason(arm_text, arm_usage)
+                direct_failure = response_failure_reason(direct_text, direct_usage)
+                if arm_failure or direct_failure:
+                    quality_abort_reason = f"invalid_response_after_retry_turn_{i}"
+                    print(
+                        "  [ABORT] Retry also returned an invalid response; "
+                        "it will not enter history"
+                    )
+                elif any(
                     r.get("arm_pass") is False or r.get("direct_pass") is False
                     for r in retry_results
                 ):
                     quality_abort_reason = f"quality_check_failed_after_retry_turn_{i}"
                     print("  [ABORT] Quality retry also failed; rejected response will not enter history")
+            elif arm_failure or direct_failure:
+                quality_abort_reason = f"invalid_response_turn_{i}"
+                print("  [ABORT] Invalid response will not enter history")
 
             if (
                 quality_candidate
@@ -1235,7 +1397,7 @@ def run_benchmark(
         final_continuity = tracker.compute()
 
     bootstrap_result = None
-    if run_restart and not is_direct_arm:
+    if run_restart and not is_direct_arm and not aborted:
         try:
             with httpx.Client() as restart_client:
                 bootstrap_result = run_restart_bootstrap(
@@ -1250,19 +1412,26 @@ def run_benchmark(
             bootstrap_result = {"error": str(e)}
 
     background_passes: list[dict] | None = None
+    background_settled = False
     if proxy_session_id and not is_direct_arm and not is_filter_only:
         with httpx.Client() as trace_client:
-            final_proxy_trace = get_proxy_trace(
-                trace_client, proxy_url, session_id=proxy_session_id,
+            final_proxy_trace, background_settled = _wait_for_background_settle(
+                trace_client,
+                proxy_url,
+                proxy_session_id,
+                poll_interval_s=poll_interval_s,
             )
         if not final_proxy_trace.get("error"):
             background_passes = final_proxy_trace.get("background_passes", [])
+        if not background_settled:
+            print("  [WARN] Background helper work did not prove settled; cost is partial")
 
     summary = _build_run_summary(
         results,
         total_savings=total_savings,
         pricing=pricing,
         background_passes=background_passes,
+        background_settled=background_settled,
     )
 
     data = {
@@ -1327,6 +1496,7 @@ def run_experiment(
     "metadata": experiment.json contents incl. the versioned recall-gate verdict} so
     callers can publish complete evidence artifacts.
     """
+    experiment_started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     experiment_dir = output_dir / "experiments" / experiment_name
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1362,7 +1532,7 @@ def run_experiment(
 
     metadata = {
         "experiment": experiment_name,
-        "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "started_at": experiment_started_at,
         "model": model,
         "arms": arms,
         "budgets": [b for b in budgets],
@@ -1373,6 +1543,9 @@ def run_experiment(
                 "arm": d.get("arm", "unknown"),
                 "budget": d["budget"],
                 "turns": d["turns_run"],
+                "turns_total": d.get("turns_total", d["turns_run"]),
+                "aborted": d.get("aborted", False),
+                "abort_reason": d.get("abort_reason", ""),
                 "savings_ratio": d["summary"]["overall_savings_ratio"],
                 "direct_tokens": d["summary"]["total_direct_input_tokens"],
                 "arm_tokens": d["summary"]["total_proxy_input_tokens"],
@@ -1420,6 +1593,8 @@ def run_experiment(
             print(f"    probes deferred:       {gate_verdict['skipped_probes']}")
     else:
         print(f"    INCONCLUSIVE: {gate_verdict['reason']}")
+    if gate_verdict.get("excluded_incomplete_runs"):
+        print(f"    incomplete runs excluded: {gate_verdict['excluded_incomplete_runs']}")
     with open(experiment_dir / "experiment.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)
 

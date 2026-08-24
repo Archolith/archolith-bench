@@ -9,6 +9,7 @@ import httpx
 from ..core.api import (
     API_KEY,
     render_response,
+    response_failure_reason,
     response_finish_reason,
     response_has_tool_calls,
     response_tool_calls,
@@ -28,7 +29,7 @@ def _stem_token(token: str) -> str:
     without pulling in a heavy NLP dependency for the benchmark CLI.
     """
     token = token.lower()
-    for suffix in ("ing", "ed", "es", "s"):
+    for suffix in ("ally", "ing", "ed", "es", "s"):
         min_len = len(suffix) + 2
         if len(token) > min_len and token.endswith(suffix):
             stem = token[: -len(suffix)]
@@ -246,6 +247,8 @@ def run_fact_probes(
         )
         direct_has_tools = response_has_tool_calls(direct_text, direct_usage)
         arm_has_tools = response_has_tool_calls(arm_text, arm_usage)
+        direct_failure = response_failure_reason(direct_text, direct_usage)
+        arm_failure = response_failure_reason(arm_text, arm_usage)
         direct_keyword_hits = {
             kw: _keyword_hit(kw, direct_text) for kw in probe.expected_keywords
         }
@@ -276,15 +279,21 @@ def run_fact_probes(
             "arm_tool_calls": response_tool_calls(arm_usage),
             "direct_finish_reason": response_finish_reason(direct_usage),
             "arm_finish_reason": response_finish_reason(arm_usage),
-            "evaluable": not direct_has_tools and not arm_has_tools,
+            "direct_failure_reason": direct_failure,
+            "arm_failure_reason": arm_failure,
+            "evaluable": direct_failure is None and arm_failure is None,
         }
         if result["evaluable"]:
             result["direct_recall"] = round(direct_hits / total_kw, 3) if total_kw else 0
             result["arm_recall"] = round(arm_hits / total_kw, 3) if total_kw else 0
         else:
-            result["unevaluable_reason"] = "tool_call_response"
+            failures = [
+                f"direct:{direct_failure}" if direct_failure else "",
+                f"arm:{arm_failure}" if arm_failure else "",
+            ]
+            result["unevaluable_reason"] = ";".join(item for item in failures if item)
         results.append(result)
-        status = "DEFERRED (tool call)" if not result["evaluable"] else ("PASS" if arm_hits >= direct_hits else "DEGRADED")
+        status = "UNEVALUABLE" if not result["evaluable"] else ("PASS" if arm_hits >= direct_hits else "DEGRADED")
         print(f"  [probe]  After turn {current_turn}: {status} -- "
               f"arm {arm_hits}/{total_kw} vs direct {direct_hits}/{total_kw} keywords recalled")
     return results

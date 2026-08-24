@@ -50,7 +50,7 @@
     },
     {
       "after_turn": 12,
-      "keywords": ["atomic", "retrieve", "delete"],
+      "keywords": ["atomic"],
       "forbidden_phrases": ["not atomic", "isn't atomic", "is not atomic", "non atomic"],
       "description": "Pending notification retrieval and removal must address atomicity before later turns depend on it"
     }

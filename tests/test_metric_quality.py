@@ -16,6 +16,7 @@ def test_keyword_hit_matches_simple_morphology() -> None:
     assert not probes._keyword_hit("EXEC", "Execute the transaction now.")
     assert not probes._keyword_hit("atomic", "This is not atomic.", reject_negated=True)
     assert probes._keyword_hit("atomic", "Use an atomic Lua operation.", reject_negated=True)
+    assert probes._keyword_hit("atomic", "Atomically pop the Redis list.", reject_negated=True)
     assert probes._keyword_hit(
         "atomic", "The old code was not atomic; the Lua replacement is atomic.",
         reject_negated=True,
@@ -58,6 +59,38 @@ def test_run_fact_probes_uses_morphology_aware_hits(monkeypatch) -> None:
 
     assert result[0]["direct_hits"] == 2
     assert result[0]["arm_hits"] == 2
+
+
+def test_probe_transport_failure_is_unevaluable_not_zero_recall(monkeypatch) -> None:
+    scenario = Scenario(
+        name="probe",
+        description="probe",
+        system_prompt="system",
+        turns=[],
+        fact_probes=[FactProbe(after_turn=1, question="What happened?", expected_keywords=["alpha"])],
+    )
+    responses = iter([
+        ("[ERROR 503]: unavailable", 1.0, {"_response_error": "http_status_503"}),
+        ("alpha", 1.0, {}),
+    ])
+    monkeypatch.setattr(probes, "send_chat", lambda *args, **kwargs: next(responses))
+
+    with httpx.Client() as client:
+        result = probes.run_fact_probes(
+            client,
+            scenario,
+            direct_history=[],
+            arm_history=[],
+            proxy_url="http://proxy.test/v1",
+            direct_url="http://direct.test/v1",
+            model="unit-model",
+            current_turn=1,
+            api_key="test-key",
+        )
+
+    assert result[0]["evaluable"] is False
+    assert result[0]["unevaluable_reason"] == "direct:http_status_503"
+    assert "direct_recall" not in result[0]
 
 
 def test_extract_file_paths_handles_windows_relative_dotfiles_and_no_ext() -> None:

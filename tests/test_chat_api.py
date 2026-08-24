@@ -11,6 +11,7 @@ from archolith_bench.core.api import (
     benchmark_max_output_tokens,
     render_response,
     response_finish_reason,
+    response_failure_reason,
     response_has_tool_calls,
     response_provider_metadata,
     response_tool_calls,
@@ -112,3 +113,24 @@ def test_send_chat_preserves_structured_tool_calls() -> None:
 def test_textual_tool_call_marker_is_detected() -> None:
     text = "Let me inspect it.\n<｜｜DSML｜｜tool_calls>"
     assert response_has_tool_calls(text, {}) is True
+
+
+def test_malformed_success_payload_is_reported_as_invalid_response() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"choices": []})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        text, _, usage = send_chat(
+            client, "http://provider.test/v1", "key", [], "unit-model",
+        )
+
+    assert response_failure_reason(text, usage) == "missing_response_choice"
+
+
+def test_no_tools_benchmark_rejects_truncation_and_tool_calls() -> None:
+    assert response_failure_reason("partial answer", {"_response_finish_reason": "length"}) == (
+        "truncated_response"
+    )
+    assert response_failure_reason("<｜｜DSML｜｜tool_calls>", {}) == (
+        "unexpected_tool_call_with_empty_tool_set"
+    )
