@@ -6,7 +6,7 @@ points menhir recall at the dummy — a full clone of the live graph — and sco
 gold answer set MINED from that same graph (`mine_r1_gold.py`). Memory ids ARE node uuids,
 so recalled uuids map straight to gold; no seed-episode grounding step.
 
-It runs the standard R1 ladder via the shared `archolith_bench.r1.runner` scorer:
+It runs the standard R1 ladder via the shared `archolith_bench.retrieval.r1.runner` scorer:
   A_current        today's fused recall (RetrievalTuningConfig() — the baseline to beat)
 and applies the existing win gate.
 
@@ -111,8 +111,8 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
     from menhir.services.scoring_service import ScoringService
 
     from archolith_bench.progress import ProgressReporter
-    from archolith_bench.r1.graph_fingerprint import assert_no_writes, graph_write_fingerprint
-    from archolith_bench.r1.runner import ConditionResult, aggregate_metrics, evaluate_win_gate
+    from archolith_bench.retrieval.r1.graph_fingerprint import assert_no_writes, graph_write_fingerprint
+    from archolith_bench.retrieval.r1.runner import ConditionResult, aggregate_metrics, evaluate_win_gate
 
     settings = MemorySettings.from_env()
     gc = GraphitiClient.from_settings(settings)
@@ -224,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     _bootstrap_env()
     _check_dummy()
 
-    from archolith_bench.r1.models import R1Fixture
+    from archolith_bench.retrieval.r1.models import R1Fixture
 
     fixture = R1Fixture.from_file(fixture_path)
     if not fixture.queries:

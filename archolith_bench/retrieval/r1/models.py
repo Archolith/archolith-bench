@@ -12,6 +12,8 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "r1_demo.json"
+
 # The seven R1 fixture families (deferred-verification.md, R1 ladder).
 R1_FAMILIES: tuple[str, ...] = (
     "exact_error_string",

@@ -8,11 +8,11 @@ without regressing stale-hit / wrong-scope?).
 Usage:
     python scripts/run_r1_bench.py [fixture_path] [--out results/r1_run.json] [--k 5]
 
-Defaults to the bundled DEMO fixture (`fixtures/r1_demo.json`) and the deterministic
+Defaults to the bundled DEMO fixture (`archolith_bench/retrieval/r1/fixtures/r1_demo.json`) and the deterministic
 StubRetriever ladder, which runs anywhere/CI. The stub is a harness sanity device,
 NOT a source of headline numbers — the real numbers come from the live run
 (MenhirLiveRetriever against a throwaway Neo4j + an embedder; see
-archolith_bench/r1/retriever.py and scripts/probe_rrf_scale.py for the seed
+archolith_bench/retrieval/r1/retriever.py and scripts/probe_rrf_scale.py for the seed
 pattern). Grounding fixture support ids to extracted graph uuids is the owed
 pairing step before the live numbers count.
 """
@@ -28,10 +28,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from archolith_bench.r1.models import R1Fixture  # noqa: E402
-from archolith_bench.r1.runner import R1BenchmarkRunner, build_stub_conditions  # noqa: E402
+from archolith_bench.retrieval.r1.models import DEFAULT_FIXTURE, R1Fixture  # noqa: E402
+from archolith_bench.retrieval.r1.runner import R1BenchmarkRunner, build_stub_conditions  # noqa: E402
 
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "r1_demo.json"
 _METRIC_KEYS = (
     "recall_at_5",
     "exact_string_recall",

@@ -15,7 +15,7 @@ corpus LOCALLY ONLY.
   (per-query support_ids / target_symbol / target_exact_string / stale) are NOT
   in raw memories — author them by hand on top, in the same gitignored file.
 - The live R1 run re-ingests this corpus into the THROWAWAY Neo4j (bolt 7688),
-  never prod. See archolith_bench/r1/retriever.py.
+  never prod. See archolith_bench/retrieval/r1/retriever.py.
 =============================================================================
 
 Usage:

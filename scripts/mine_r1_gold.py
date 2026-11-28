@@ -5,7 +5,7 @@ Target: $R1_DUMMY_BOLT (default bolt://localhost:7690). Must be the SAME graph
 uuid. The clone cannot live on 7687: the guard cannot distinguish it there from
 a real graph, so that port is reserved.
 
-Why: the only R1 fixture (`fixtures/r1_demo.json`) saturates at recall=1.0, so the
+Why: the only R1 fixture (`archolith_bench/retrieval/r1/fixtures/r1_demo.json`) saturates at recall=1.0, so the
 ladder can never graduate and `hybrid_alpha` stays unset. The dummy is a full clone of
 the live menhir graph (23k+ real Entity nodes with `structure_project`/`symbol_kind`/
 `symbol_signature`), so we can derive GOLD LABELS mechanically for the three families

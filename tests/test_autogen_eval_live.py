@@ -1,5 +1,5 @@
-from archolith_bench.r1.autogen_eval import CorpusNode
-from archolith_bench.r1.autogen_eval_live import Neo4jCorpusReader, normalized_tokens
+from archolith_bench.retrieval.r1.autogen_eval import CorpusNode
+from archolith_bench.retrieval.r1.autogen_eval_live import Neo4jCorpusReader, normalized_tokens
 
 
 def test_normalized_tokens_are_lane_neutral() -> None:
