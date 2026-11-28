@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.r5.runner import R5BenchRunner, R5Fixture, evaluate_win_gate
+from archolith_bench.belief_time.r5.runner import R5BenchRunner, R5Fixture, evaluate_win_gate
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEMO = REPO_ROOT / "fixtures" / "r5_seed_blast_radius.json"
+DEMO = REPO_ROOT / "archolith_bench" / "belief_time" / "r5" / "fixtures" / "r5_seed_blast_radius.json"
 
 
 def _run() -> dict:

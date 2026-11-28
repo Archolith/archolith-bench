@@ -31,6 +31,8 @@ from menhir.domain.structure_temporal import (
     StructureTemporalQuery,
 )
 
+DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "r5_seed_blast_radius.json"
+
 CONDITIONS: tuple[str, ...] = ("A_structure_only", "B_structure_temporal")
 BASELINE_CONDITION = "A_structure_only"
 DEFAULT_K = 3

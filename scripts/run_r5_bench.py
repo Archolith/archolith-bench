@@ -21,9 +21,8 @@ for p in (str(REPO_ROOT), str(MENHIR_FRONTIER_SRC)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from archolith_bench.r5.runner import R5BenchRunner, R5Fixture  # noqa: E402
+from archolith_bench.belief_time.r5.runner import DEFAULT_FIXTURE, R5BenchRunner, R5Fixture  # noqa: E402
 
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "r5_seed_blast_radius.json"
 _KEYS = ("culprit_at_1", "culprit_recall_at_k", "noise_at_1")
 
 

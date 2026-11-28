@@ -119,9 +119,9 @@ def run_l4_artifacts(fixture_path: Path | None = None) -> dict:
 
 def run_r5_structure_temporal(fixture_path: Path | None = None, *, k: int = 3) -> dict:
     ensure_menhir_frontier_path()
-    from ..r5.runner import R5BenchRunner, R5Fixture
+    from ..belief_time.r5.runner import DEFAULT_FIXTURE, R5BenchRunner, R5Fixture
 
-    fixture = R5Fixture.from_file(fixture_path or FIXTURES / "r5_seed_blast_radius.json")
+    fixture = R5Fixture.from_file(fixture_path or DEFAULT_FIXTURE)
     return R5BenchRunner(fixture, k=k).run()
 
 
