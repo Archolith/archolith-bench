@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from archolith_bench.bootstrap_hygiene import BootstrapFixture, BootstrapHygieneRunner
+from archolith_bench.artifacts.bootstrap_hygiene import BootstrapFixture, BootstrapHygieneRunner
 from archolith_bench.cli import main
 
 
-FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "menhir_bootstrap_hygiene.json"
+FIXTURE = Path(__file__).resolve().parents[1] / "archolith_bench" / "artifacts" / "bootstrap_hygiene" / "fixtures" / "menhir_bootstrap_hygiene.json"
 
 
 def test_offline_bootstrap_hygiene_gate_passes() -> None:

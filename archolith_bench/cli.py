@@ -459,7 +459,8 @@ def main(argv: list[str] | None = None) -> None:
         "bootstrap-hygiene", help="Gate recent/bootstrap scope hygiene"
     )
     hygiene_p.add_argument(
-        "--fixture", type=Path, default=Path("fixtures/menhir_bootstrap_hygiene.json")
+        "--fixture", type=Path, default=None,
+        help="Default: the benchmark's bundled fixture (artifacts/bootstrap_hygiene/fixtures/)",
     )
     hygiene_p.add_argument("--offline", action="store_true", help="Run deterministic fixture policy only")
     hygiene_p.add_argument("--menhir-url", default=None, help="Throwaway Menhir URL for live black-box mode")

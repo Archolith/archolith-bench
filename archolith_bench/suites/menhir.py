@@ -40,11 +40,9 @@ def run_bootstrap_hygiene(
     api_key: str = "",
 ) -> dict:
     """Run the deterministic policy gate or a live black-box throwaway probe."""
-    from ..bootstrap_hygiene import BootstrapFixture, BootstrapHygieneRunner
+    from ..artifacts.bootstrap_hygiene import DEFAULT_FIXTURE, BootstrapFixture, BootstrapHygieneRunner
 
-    fixture = BootstrapFixture.from_file(
-        fixture_path or FIXTURES / "menhir_bootstrap_hygiene.json"
-    )
+    fixture = BootstrapFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     if menhir_url is None:
         return BootstrapHygieneRunner(fixture).run()
 

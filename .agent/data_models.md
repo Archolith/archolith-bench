@@ -126,7 +126,7 @@ for the session's episodes and TurnEvidence; Menhir's later server receive time 
 `recorded_at` processing timestamp.
 
 
-## Bootstrap Hygiene Models (`bootstrap_hygiene/`)
+## Bootstrap Hygiene Models (`artifacts/bootstrap_hygiene/`)
 
 `BootstrapFixture` contains explicit workspace keys, memory records, and an off-topic query. Each `BootstrapRecord` may be recent semantic memory, structural noise, a retention pin with `general`/`workspace:<key>` scope, or a stale-advisory sentinel. `BootstrapHygieneRunner` emits hard gate booleans plus report-only negative-query and input-token metrics in both deterministic offline and guarded live black-box modes.
 
