@@ -9,7 +9,7 @@ talks to ``http://127.0.0.1:<port>/v1/...`` and never sees the real
    everything else with 403.
 3. Counts every call and every token spent.
 4. Enforces three hard caps: max calls, max USD, max wall-clock seconds.
-5. On any cap exceeded, returns 429 and signals the parent to kill the
+5. On any cap exceeded, returns 402 (``budget_cap_exceeded``) and signals the parent to kill the
    subprocess.
 6. Logs every call to a trace file for audit.
 
@@ -19,7 +19,6 @@ Uses only stdlib + httpx (already a dependency). No FastAPI/uvicorn needed.
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 from collections.abc import Callable
@@ -28,18 +27,9 @@ from pathlib import Path
 
 import httpx
 
-from archolith_bench.core.pricing import RATES_PER_1M
+from archolith_bench.core.pricing import UnknownModelError, cost_usd, rates_for
 
 ALLOWED_PATHS = frozenset({"/v1/chat/completions", "/v1/embeddings"})
-
-# Per-1M-token pricing for cost cap. Defaults to gpt-4o-mini; override via env.
-# These are conservative — actual pricing may vary by deployment.
-DEFAULT_PRICE_INPUT_PER_1M = float(
-    os.getenv("BENCH_PRICE_INPUT_PER_1M", str(RATES_PER_1M["gpt-4o-mini"].input))
-)
-DEFAULT_PRICE_OUTPUT_PER_1M = float(
-    os.getenv("BENCH_PRICE_OUTPUT_PER_1M", str(RATES_PER_1M["gpt-4o-mini"].output))
-)
 
 
 class BudgetState:
@@ -55,8 +45,6 @@ class BudgetState:
         max_calls: int,
         max_usd: float,
         max_seconds: float,
-        price_input_per_1m: float = DEFAULT_PRICE_INPUT_PER_1M,
-        price_output_per_1m: float = DEFAULT_PRICE_OUTPUT_PER_1M,
         on_killed: Callable[[], None] | None = None,
     ) -> None:
         self.api_key = api_key
@@ -66,8 +54,6 @@ class BudgetState:
         self.max_calls = max_calls
         self.max_usd = max_usd
         self.max_seconds = max_seconds
-        self.price_input_per_1m = price_input_per_1m
-        self.price_output_per_1m = price_output_per_1m
         self.calls = 0
         self.usd = 0.0
         self.started_at = time.time()
@@ -109,12 +95,28 @@ class BudgetState:
             self.calls += 1
             return None
 
-    def record_usage(self, input_tokens: int, output_tokens: int) -> None:
-        with self._lock:
-            cost = (
-                input_tokens / 1_000_000 * self.price_input_per_1m
-                + output_tokens / 1_000_000 * self.price_output_per_1m
+    def record_usage(
+        self,
+        model: str,
+        input_tokens: int,
+        cached_tokens: int,
+        output_tokens: int,
+        service_tier: str | None,
+    ) -> None:
+        tier = "flex" if service_tier == "flex" else "standard"
+        try:
+            cost = cost_usd(
+                model, input=input_tokens, cached_input=cached_tokens, output=output_tokens, tier=tier
             )
+        except UnknownModelError:
+            if tier != "flex":
+                raise
+            # No flex rate for this model: price at standard. That overstates the cost,
+            # which is the safe direction for a spend cap.
+            cost = cost_usd(
+                model, input=input_tokens, cached_input=cached_tokens, output=output_tokens
+            )
+        with self._lock:
             self.usd += cost
 
     def write_trace(self, entry: dict) -> None:
@@ -191,21 +193,47 @@ class _ProxyHandler(BaseHTTPRequestHandler):
             return
 
         if self.state.is_killed():
-            self._send_json(429, {"error": f"budget cap exceeded: {self.state.kill_reason}"})
-            return
-
-        cap_reason = self.state.try_begin_call()
-        if cap_reason:
-            self.state.mark_killed(cap_reason)
-            self._send_json(429, {"error": f"budget cap exceeded: {cap_reason}"})
+            self._send_cap_exceeded(str(self.state.kill_reason))
             return
 
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length) if length > 0 else b""
 
-        self._forward("POST", body, path=path)
+        model: str | None = None
+        try:
+            parsed = json.loads(body)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict) and isinstance(parsed.get("model"), str) and parsed["model"]:
+            model = parsed["model"]
+            try:
+                rates_for(model)
+            except UnknownModelError:
+                self.state.write_trace({"blocked": path, "method": "POST", "model": model,
+                                        "reason": "unpriced model"})
+                self._send_json(400, {"error": {
+                    "code": "unpriced_model",
+                    "message": f"no rate recorded for model {model!r}; refusing so the cap can be kept",
+                }})
+                return
 
-    def _forward(self, method: str, body: bytes, *, path: str | None = None) -> None:
+        cap_reason = self.state.try_begin_call()
+        if cap_reason:
+            self.state.mark_killed(cap_reason)
+            self._send_cap_exceeded(cap_reason)
+            return
+
+        self._forward("POST", body, path=path, model=model)
+
+    def _send_cap_exceeded(self, reason: str) -> None:
+        self._send_json(402, {"error": {
+            "code": "budget_cap_exceeded",
+            "message": f"budget cap exceeded: {reason}",
+        }})
+
+    def _forward(
+        self, method: str, body: bytes, *, path: str | None = None, model: str | None = None
+    ) -> None:
         upstream_path = path or self.path.split("?")[0]
         url = f"{self.state.upstream}{upstream_path}"
         headers = {
@@ -220,13 +248,25 @@ class _ProxyHandler(BaseHTTPRequestHandler):
             return
 
         # Try to extract usage for cost accounting
+        in_tok = cached_tok = out_tok = 0
+        service_tier: str | None = None
         try:
             resp_json = json.loads(resp.content)
-            usage = resp_json.get("usage", {})
+            usage = resp_json.get("usage") or {}
             in_tok = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
+            cached_tok = int(
+                (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+                or (usage.get("input_tokens_details") or {}).get("cached_tokens")
+                or 0
+            )
             out_tok = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
-            self.state.record_usage(in_tok, out_tok)
-        except (json.JSONDecodeError, ValueError, TypeError):
+            service_tier = resp_json.get("service_tier")
+            in_tok = max(in_tok, 0)
+            out_tok = max(out_tok, 0)
+            cached_tok = min(max(cached_tok, 0), in_tok)
+            if model is not None:
+                self.state.record_usage(model, in_tok, cached_tok, out_tok, service_tier)
+        except (ValueError, TypeError, AttributeError, UnknownModelError):
             # The call was already reserved before forwarding it. Unknown usage
             # remains a zero-cost observation, but still consumes a call slot.
             pass
@@ -235,6 +275,9 @@ class _ProxyHandler(BaseHTTPRequestHandler):
             "path": upstream_path,
             "method": method,
             "status": resp.status_code,
+            "model": model,
+            "cached_tokens": cached_tok,
+            "service_tier": service_tier,
             "calls": self.state.calls,
             "usd": round(self.state.usd, 6),
         })
@@ -287,13 +330,13 @@ class BudgetProxy:
         self._client = httpx.Client(timeout=120.0)
 
     def start(self) -> None:
-        def handler_factory(*args, **kwargs):  # noqa: ANN002, ANN003
-            handler = _ProxyHandler(*args, **kwargs)
-            handler.state = self.state
-            handler.client = self._client
-            return handler
+        # BaseHTTPRequestHandler handles the request inside __init__, so state and client
+        # must already be class attributes when the handler is constructed.
+        handler_cls = type(
+            "_BoundProxyHandler", (_ProxyHandler,), {"state": self.state, "client": self._client}
+        )
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", self.port), handler_factory)
+        self._server = ThreadingHTTPServer(("127.0.0.1", self.port), handler_cls)
         self._thread = threading.Thread(
             target=self._server.serve_forever,
             name=f"budget-proxy-{self.port}",

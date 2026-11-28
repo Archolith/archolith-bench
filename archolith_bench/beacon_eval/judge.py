@@ -27,7 +27,7 @@ from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from archolith_bench.core.pricing import RATES_PER_1M
+from archolith_bench.core.pricing import RATES_PER_1M, cost_usd
 
 DEFAULT_JUDGE_MODEL = "gpt-6-luna"  # owner decision 2026-09-24
 #: Dollars per million (input, output) tokens (OpenCode's models.dev catalog, 2026-09-24);
@@ -160,8 +160,13 @@ def _one_passage_per_point(verdicts: list[PointVerdict]) -> None:
 
 
 def call_cost(model: str, usage: dict[str, int]) -> float:
-    price_in, price_out = PRICES_PER_M[model]
-    return (usage.get("prompt_tokens", 0) * price_in + usage.get("completion_tokens", 0) * price_out) / 1e6
+    prompt = usage.get("prompt_tokens", 0)
+    return cost_usd(
+        model,
+        input=prompt,
+        cached_input=min(usage.get("cached_tokens", 0), prompt),
+        output=usage.get("completion_tokens", 0),
+    )
 
 
 def openai_call(api_key: str, model: str, timeout_s: float = 60.0) -> Call:
@@ -187,10 +192,16 @@ def openai_call(api_key: str, model: str, timeout_s: float = 60.0) -> Call:
                 raise JudgeRateLimited(f"judge rate limited (HTTP 429): {exc.reason}") from None
             raise RuntimeError(f"judge call failed: HTTP {exc.code} {exc.reason}") from None
         usage = data.get("usage") or {}
-        return str(data["choices"][0]["message"]["content"]), {
+        counts = {
             "prompt_tokens": int(usage.get("prompt_tokens", 0)),
             "completion_tokens": int(usage.get("completion_tokens", 0)),
         }
+        # Present only when nonzero: existing consumers compare the exact usage dict;
+        # call_cost reads a missing key as 0.
+        cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
+        if cached:
+            counts["cached_tokens"] = cached
+        return str(data["choices"][0]["message"]["content"]), counts
 
     return call
 
