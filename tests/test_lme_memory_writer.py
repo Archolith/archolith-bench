@@ -7,27 +7,16 @@ wrong (or a user) turn so it grounds on evidence it does not come from.
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
+from archolith_bench.memory_qa.longmemeval.lib import memory_writer as mw
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _load_script(name: str, relative_path: str):
-    path = ROOT / relative_path
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-mw = _load_script("lme_memory_writer_test", "scripts/longmemeval/lib/memory_writer.py")
 from archolith_bench.core.openai_flex import FlexResult  # noqa: E402
 
 T = mw.SessionTurn

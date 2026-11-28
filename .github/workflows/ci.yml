@@ -133,10 +133,10 @@ jobs:
           MENHIR_ROOT: ${{ github.workspace }}/.menhir-src
         run: |
           echo "::group::benchmark surface fingerprint"
-          python scripts/longmemeval/lib/bench_surface.py fingerprint
+          python archolith_bench/memory_qa/longmemeval/lib/bench_surface.py fingerprint
           echo "::endgroup::"
           echo "::group::ledger validate"
-          python scripts/longmemeval/lib/ledger.py validate
+          python archolith_bench/memory_qa/longmemeval/lib/ledger.py validate
           echo "::endgroup::"
 
   # Drift canary: the same suite, but against menhir's CURRENT main instead of the

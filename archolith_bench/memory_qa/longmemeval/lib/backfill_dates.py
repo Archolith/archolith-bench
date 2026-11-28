@@ -16,13 +16,16 @@ Writes a revert snapshot (uuid -> old valid_at) before mutating. DRY_RUN=1 to pr
 
 Env: LME_BOLT (bolt uri), LME_NEO4J_PW, LME_NS_PREFIX, LME_REVERT_SNAPSHOT, DRY_RUN.
 """
-import glob, json, os, sys
+import glob
+import json
+import os
+import sys
+from pathlib import Path
 from datetime import datetime, timezone
 from neo4j import GraphDatabase
 
-_BENCH_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-if _BENCH_ROOT not in sys.path:
-    sys.path.insert(0, _BENCH_ROOT)
+if __package__ in (None, ""):  # run by path (pipeline, Menhir's venv); put the repo root on sys.path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from archolith_bench.core import neo4j as core_neo4j  # noqa: E402
 from archolith_bench.core.targets import assert_not_prod  # noqa: E402
 

@@ -20,7 +20,7 @@ from typing import Any
 import httpx
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-LIB = REPO_ROOT / "scripts" / "longmemeval" / "lib"
+LIB = REPO_ROOT / "archolith_bench" / "memory_qa" / "longmemeval" / "lib"
 CANONICAL_CONTAINER = "menhir-lme-neo4j"
 
 Call = Callable[..., Any]
@@ -54,9 +54,7 @@ def started_namespaces(state_log: Path) -> list[str]:
     """Namespaces the ingest state log has a plan for (read-only)."""
     if not state_log.is_file():
         return []
-    if str(LIB) not in sys.path:
-        sys.path.insert(0, str(LIB))
-    from ingest_state import IngestStateLog
+    from archolith_bench.memory_qa.longmemeval.lib.ingest_state import IngestStateLog
 
     return IngestStateLog(state_log).namespaces()
 

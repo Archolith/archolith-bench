@@ -290,7 +290,7 @@ generator refuses rather than guessing where the table is, because guessing woul
 analysis.
 
 ```bash
-LIB=scripts/longmemeval/lib
+LIB=archolith_bench/memory_qa/longmemeval/lib
 
 python $LIB/ledger.py render     # CSV -> the table in LEDGER.md
 python $LIB/ledger.py validate   # rows vs. the closed vocabulary and the filesystem
@@ -325,7 +325,7 @@ instead — `harness_recall/.checkpoint_*.jsonl`, one line per (arm, task) carry
 wrapper now calls it after the harness; run it by hand on any older directory:
 
 ```bash
-python scripts/longmemeval/lib/score_extract.py results/lme-ku-buildout/<run>
+python archolith_bench/memory_qa/longmemeval/lib/score_extract.py results/lme-ku-buildout/<run>
 ```
 
 It reproduces the hand-typed history exactly: 0.467, 0.346, 0.333 and 0.872 for the four
@@ -409,7 +409,7 @@ buildout wrapper keeps the ingest-only summary rather than discarding it: losing
 half because the scoring half failed is the failure this closes.
 
 ```bash
-python scripts/longmemeval/lib/summarize_llm_usage.py <run>/mcp_telemetry.db   --run-id <id> --output <run>/run_llm_usage.json          # ingest only
+python archolith_bench/memory_qa/longmemeval/lib/summarize_llm_usage.py <run>/mcp_telemetry.db   --run-id <id> --output <run>/run_llm_usage.json          # ingest only
 #   ... --harness-checkpoint <run>/harness_recall/.checkpoint_*.jsonl   # + recall
 ```
 
@@ -452,10 +452,10 @@ file-level evidence instead of a commit-range guess.
 
 ```bash
 # What is the surface right now?
-python scripts/longmemeval/lib/bench_surface.py fingerprint
+python archolith_bench/memory_qa/longmemeval/lib/bench_surface.py fingerprint
 
 # Why do these two runs differ?
-python scripts/longmemeval/lib/bench_surface.py blame \
+python archolith_bench/memory_qa/longmemeval/lib/bench_surface.py blame \
   results/lme-ku-buildout/<run-a>/run_provenance.json \
   results/lme-ku-buildout/<run-b>/run_provenance.json
 ```
@@ -754,4 +754,4 @@ add new features to the standalone dashboard; extend the Menhir explorer instead
 
 - `.agent/README.md` — main project index
 - `menhir-frontier/.agent/plans/anecdotal-recall-oracle-ladder.md` — oracle routing roadmap
-- `archolith-bench/scripts/longmemeval/lib/` — Python support (ingest, promote, retry_failed, expected turns)
+- `archolith-bench/archolith_bench/memory_qa/longmemeval/lib/` — Python support (ingest, promote, retry_failed, expected turns)

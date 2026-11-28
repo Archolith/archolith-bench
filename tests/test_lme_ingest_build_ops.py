@@ -2,26 +2,14 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 
 import pytest
 
+from archolith_bench.memory_qa.longmemeval.lib import ingest
+
 ROOT = Path(__file__).resolve().parents[1]
 
-
-def _load_script(name: str, relative_path: str):
-    path = ROOT / relative_path
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-ingest = _load_script("lme_ingest_build_ops_test", "scripts/longmemeval/lib/ingest.py")
 
 STATE_KEYS = ("pending", "ready", "enriching", "failed", "llm_tasks", "processing_attempts", "total")
 SCALAR_KEYS = (

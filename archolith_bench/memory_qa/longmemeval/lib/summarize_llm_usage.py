@@ -11,9 +11,8 @@ import sqlite3
 from typing import Any
 import sys
 
-_BENCH_ROOT = str(Path(__file__).resolve().parents[3])
-if _BENCH_ROOT not in sys.path:
-    sys.path.insert(0, _BENCH_ROOT)
+if __package__ in (None, ""):  # run by path (pipeline, Menhir's venv); put the repo root on sys.path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from archolith_bench.core.pricing import FLEX_RATES_PER_1M, RATES_PER_1M, ModelRates  # noqa: E402
 
 

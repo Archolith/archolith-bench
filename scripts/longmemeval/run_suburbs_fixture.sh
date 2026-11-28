@@ -34,7 +34,7 @@ command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
 [ -f "${BENCH_PY}" ] || die "archolith-bench venv python missing: ${BENCH_PY}"
 [ -d "${MENHIR_MAIN}/.git" ] || die "Menhir checkout missing: ${MENHIR_MAIN}"
 
-"${BENCH_PY}" "${SCRIPT_DIR}/lib/verify_suburbs_fixture.py" \
+"${BENCH_PY}" "${SCRIPT_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/verify_suburbs_fixture.py" \
   --fixture "${LME_FIXTURE_PATH}" \
   --menhir-root "${MENHIR_MAIN}" \
   --preflight-only >/dev/null
@@ -55,7 +55,7 @@ log "building one-item fixture in fresh graph ${LME_NEO4J_NAME}"
 "${SCRIPT_DIR}/build_graph.sh" 1
 
 log "verifying extracted current value and stale-value retirement"
-"${BENCH_PY}" "${SCRIPT_DIR}/lib/verify_suburbs_fixture.py" \
+"${BENCH_PY}" "${SCRIPT_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/verify_suburbs_fixture.py" \
   --fixture "${LME_FIXTURE_PATH}" \
   --menhir-root "${MENHIR_MAIN}" \
   --container "${LME_NEO4J_NAME}" \

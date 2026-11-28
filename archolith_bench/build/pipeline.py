@@ -35,7 +35,7 @@ from archolith_bench.core.serve import Launch, ServeError, http_ok  # noqa: E402
 from archolith_bench.core.targets import ProdBoltRefused, TargetRefused  # noqa: E402
 
 LME_DIR = Path(__file__).resolve().parents[2] / "scripts" / "longmemeval"
-LIB = LME_DIR / "lib"
+LIB = Path(__file__).resolve().parents[1] / "memory_qa" / "longmemeval" / "lib"
 
 
 class Die(SystemExit):

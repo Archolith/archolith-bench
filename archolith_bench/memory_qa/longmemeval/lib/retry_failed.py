@@ -20,7 +20,9 @@ from typing import Any
 
 import httpx
 
-from promote import manifest_namespaces
+if __package__ in (None, ""):  # run by path (pipeline, Menhir's venv); put the repo root on sys.path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+from archolith_bench.memory_qa.longmemeval.lib.promote import manifest_namespaces  # noqa: E402
 
 Call = Callable[..., Any]
 

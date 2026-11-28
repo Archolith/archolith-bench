@@ -29,7 +29,7 @@ case "$COMMAND" in
     [ "${2:-}" = "--dry-run" ] && export DRY_RUN=1
     LME_BOLT="${LME_BOLT}" LME_NEO4J_PW="${LME_NEO4J_PW}" LME_NS_PREFIX="${LME_NS_PREFIX}" \
       LME_REVERT_SNAPSHOT="${LME_REVERT_SNAPSHOT:-${LME_REVERT_SNAPSHOT_PATH}}" \
-      "${MENHIR_FRONTIER_PY}" "${_LONGMEMEVAL_DIR}/lib/backfill_dates.py"
+      "${MENHIR_FRONTIER_PY}" "${_LONGMEMEVAL_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/backfill_dates.py"
     ;;
   -h|--help)
     usage 0

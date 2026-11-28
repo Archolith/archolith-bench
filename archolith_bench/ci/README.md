@@ -23,7 +23,7 @@ the LLM budget. This tool:
 ## Usage
 
 ```powershell
-# First time: start Neo4j and ingest the LongMemEval graph (see scripts/longmemeval/lib/ingest.py)
+# First time: start Neo4j and ingest the LongMemEval graph (see archolith_bench/memory_qa/longmemeval/lib/ingest.py)
 docker run -d --name neo4j-bench -p 7687:7687 -e NEO4J_AUTH=neo4j/password neo4j:5
 
 # Per-PR: review the diff on github.com first, then:

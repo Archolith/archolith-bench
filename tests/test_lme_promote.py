@@ -2,28 +2,13 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import httpx
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load():
-    path = ROOT / "scripts" / "longmemeval" / "lib" / "promote.py"
-    spec = importlib.util.spec_from_file_location("lme_promote_test", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["lme_promote_test"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-promote = _load()
+from archolith_bench.memory_qa.longmemeval.lib import promote
 
 
 def _manifest(tmp_path: Path, rows: list[dict]) -> Path:

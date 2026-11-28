@@ -1,6 +1,6 @@
 # LongMemEval ingestion regression fixtures
 
-These fixtures exercise the persistent graph ingester in `scripts/longmemeval/lib/ingest.py`.
+These fixtures exercise the persistent graph ingester in `archolith_bench/memory_qa/longmemeval/lib/ingest.py`.
 They are regression tests, not benchmark samples and not sources for headline accuracy numbers.
 
 ## Rachel suburbs extraction fixture

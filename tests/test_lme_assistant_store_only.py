@@ -7,29 +7,17 @@ freeze) keeps it store-only. Off (the default), the adaptive segmenter routes it
 
 from __future__ import annotations
 
-import importlib.util
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
 from archolith_bench.build import pipeline
+from archolith_bench.memory_qa.longmemeval.lib import ingest
 
 ROOT = Path(__file__).resolve().parents[1]
 LME = ROOT / "scripts" / "longmemeval"
 
-
-def _load_script(name: str, relative_path: str):
-    spec = importlib.util.spec_from_file_location(name, ROOT / relative_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-ingest = _load_script("lme_ingest_assistant_store_only_test", "scripts/longmemeval/lib/ingest.py")
 
 # Short and fact-free: the segmenter routes it CONTEXT_ONLY (evidence only).
 PLAIN = "Sure, happy to help with that."

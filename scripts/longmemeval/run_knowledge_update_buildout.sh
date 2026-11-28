@@ -220,7 +220,7 @@ mkdir -p "${LME_RESULTS_DIR}"
 PROVENANCE_PATH="${LME_RESULTS_DIR}/run_provenance.json"
 ATTEMPT_RECORD="${LME_RESULTS_DIR}/.attempt-record.json"
 
-PROVENANCE_TOOL="${SCRIPT_DIR}/lib/run_provenance.py"
+PROVENANCE_TOOL="${SCRIPT_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/run_provenance.py"
 [ -f "${PROVENANCE_TOOL}" ] || die "provenance helper missing: ${PROVENANCE_TOOL}"
 
 # The effective settings of a phase at the moment it starts -- not the values captured during
@@ -292,7 +292,7 @@ record_phase_end(){
 # digest as immutable identity for a canonical run and refuse a resume that would mix two code
 # states. Empty on failure, which `run_provenance.py` reads as "absent" rather than as a digest
 # of "" -- fingerprinting stays non-fatal, consistent with the attach call further down.
-SURFACE_DIGEST="$("${BENCH_PY}" "${SCRIPT_DIR}/lib/bench_surface.py" fingerprint --digest-only 2>/dev/null || true)"
+SURFACE_DIGEST="$("${BENCH_PY}" "${SCRIPT_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/bench_surface.py" fingerprint --digest-only 2>/dev/null || true)"
 cat > "${ATTEMPT_RECORD}" <<EOF
 {
   "run_id": "${RUN_ID}",
@@ -360,7 +360,7 @@ log "provenance recorded: ${PROVENANCE_PATH}"
 # Non-fatal: a fingerprint is evidence about a run, not a precondition for it. Refusing to
 # launch here would trade a recorded gap for no run at all. The gap is recorded instead,
 # and `blame` reports a run with no fingerprint as not-comparable rather than guessing.
-SURFACE_TOOL="${SCRIPT_DIR}/lib/bench_surface.py"
+SURFACE_TOOL="${SCRIPT_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/bench_surface.py"
 if [ -f "${SURFACE_TOOL}" ]; then
   if "${BENCH_PY}" "${SURFACE_TOOL}" attach "${PROVENANCE_PATH}"; then
     :
@@ -433,7 +433,7 @@ PY
   record_phase_end build-graph-checkpoint-continuation completed
 fi
 log "build complete"
-"${BENCH_PY}" "${SCRIPT_DIR}/lib/summarize_llm_usage.py" \
+"${BENCH_PY}" "${SCRIPT_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/summarize_llm_usage.py" \
   "${LME_RESULTS_DIR}/mcp_telemetry.db" \
   --run-id "${RUN_ID}" \
   --output "${LME_RESULTS_DIR}/ingest_llm_usage.json" >/dev/null
@@ -511,7 +511,7 @@ fi
 # Non-fatal and deliberately after the provenance/`complete` bookkeeping: this is a
 # derivation from artifacts already on disk, so it can be re-run later with
 # `score_extract.py <run-dir>` and must never be able to fail a run that already scored.
-SCORE_TOOL="${SCRIPT_DIR}/lib/score_extract.py"
+SCORE_TOOL="${SCRIPT_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/score_extract.py"
 if [ -f "${SCORE_TOOL}" ]; then
   if "${BENCH_PY}" "${SCORE_TOOL}" "${LME_RESULTS_DIR}" >&2; then
     log "per-arm scores: ${LME_RESULTS_DIR}/score.json"
@@ -533,7 +533,7 @@ if [ -n "${HARNESS_CHECKPOINT}" ]; then
   if [ "${LME_SCORER}" = "llm-judge" ]; then
     JUDGE_USAGE_ARG=(--require-judge-usage)
   fi
-  "${BENCH_PY}" "${SCRIPT_DIR}/lib/summarize_llm_usage.py" \
+  "${BENCH_PY}" "${SCRIPT_DIR}/../../archolith_bench/memory_qa/longmemeval/lib/summarize_llm_usage.py" \
     "${LME_RESULTS_DIR}/mcp_telemetry.db" \
     --run-id "${RUN_ID}" \
     --harness-checkpoint "${HARNESS_CHECKPOINT}" \

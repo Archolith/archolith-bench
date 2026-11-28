@@ -3,28 +3,17 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from archolith_bench.memory_qa.longmemeval.lib import ingest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _load_script(name: str, relative_path: str):
-    path = ROOT / relative_path
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-ingest = _load_script("lme_ingest_writer_mode_test", "scripts/longmemeval/lib/ingest.py")
 memory_writer = ingest.memory_writer
 
 NS = "lme-w"

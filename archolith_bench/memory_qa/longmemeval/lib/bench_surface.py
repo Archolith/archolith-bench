@@ -42,8 +42,8 @@ from typing import Any
 import yaml
 
 SCRIPT_DIR = Path(__file__).resolve().parent            # lib/
-LME_DIR = SCRIPT_DIR.parent                             # scripts/longmemeval/
-BENCH_ROOT = LME_DIR.parents[1]                         # archolith-bench/
+BENCH_ROOT = Path(__file__).resolve().parents[4]        # archolith-bench/
+LME_DIR = BENCH_ROOT / "scripts" / "longmemeval"
 DEFAULT_MANIFEST = LME_DIR / "bench-surface.yaml"
 
 # Stage order is pipeline order. Blame output follows it so a reader can apply the obvious

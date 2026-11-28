@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from scripts.longmemeval.lib.summarize_llm_usage import (
+from archolith_bench.memory_qa.longmemeval.lib.summarize_llm_usage import (
     summarize_harness_usage,
     summarize_llm_usage,
 )
