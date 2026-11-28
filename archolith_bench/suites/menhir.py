@@ -110,10 +110,10 @@ def run_intent(fixture_path: Path | None = None) -> dict:
 
 
 def run_l4_artifacts(fixture_path: Path | None = None) -> dict:
-    from ..l4.models import ArtifactFixture
-    from ..l4.runner import run_l4_benchmark
+    from ..artifacts.l4.models import ArtifactFixture
+    from ..artifacts.l4.runner import DEFAULT_FIXTURE, run_l4_benchmark
 
-    fixture = ArtifactFixture.from_file(fixture_path or FIXTURES / "l4_failure_demo.json")
+    fixture = ArtifactFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     return run_l4_benchmark(fixture)
 
 

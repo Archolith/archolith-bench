@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.l4.models import ArtifactFixture
-from archolith_bench.l4.runner import L4Task, run_l4_benchmark, run_task
+from archolith_bench.artifacts.l4.models import ArtifactFixture
+from archolith_bench.artifacts.l4.runner import L4Task, run_l4_benchmark, run_task
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "l4_failure_demo.json"
+FIXTURE = Path(__file__).resolve().parent.parent / "archolith_bench" / "artifacts" / "l4" / "fixtures" / "l4_failure_demo.json"
 
 
 def _result() -> dict:
