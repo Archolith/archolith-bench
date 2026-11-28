@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import archolith_bench.scalar_identity_isolated_comparison as comparison
-from archolith_bench.compositional_scalar_panel import PanelError
+from archolith_bench.menhir_checkout import PanelError
 from archolith_bench.scalar_identity_isolated_comparison import (
     analyze_comparison,
     load_panel_menhir_api,

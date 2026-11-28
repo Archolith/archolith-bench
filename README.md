@@ -51,59 +51,6 @@ export LME_DASHBOARD_TELEMETRY_DB=/path/to/mcp_telemetry.db
 archolith-bench dashboard --results-dir results/run --serve --scalar-task lme-01493427
 ```
 
-### Offline deterministic scalar shadow measurement
-
-Use the durable Bench-side instrument to compare Menhir's pure deterministic extractor with
-committed decisions replayed from `scripts/freeze_scalar_samples.py` captures. It imports Menhir's
-real proposal dataclass, gate, extractor, and canonical comparator, reruns Menhir's pure
-deterministic extractor on the frozen episode text, and replays the captured LLM proposals through
-Menhir's real gate/comparator. It makes no new LLM, network, Neo4j, Docker, or service calls.
-
-```bash
-python scripts/measure_deterministic_scalar_shadow.py frozen.json \
-  --menhir-root C:\path\to\projects\archolith\menhir \
-  --json-out report.json --markdown-out report.md
-```
-
-The first held-out smoke input is the versioned non-LME fixture
-`fixtures/deterministic_scalar_heldout_v1.json`. Menhir's freezer accepts it with
-`--episodes-json` before any graph connection is made; it contains separate fully-covered and
-fallback/adversarial namespaces, exact stable UUID/content rows, and only a one-off payment as a
-negative control for categorical event-history scope. Freeze it with `-k 3` for exactly six calls
-(`2 namespaces × 3 samples`), then run this offline instrument. Those six calls are smoke evidence
-only, not a promotion or population gate; do not substitute an LME fixture or tune rules to LME
-task text.
-
-The default gate policy is exactly 2/3 with `align_spans` enabled; reconciliation and
-`canonical_self` are explicit opt-in switches. A versioned, generic label sidecar is optional.
-Every sidecar must carry a non-empty, unique, canonical lowercase `capture_sha256` list matching
-the measured captures exactly. Each `false_positive` or `false_current` row is a human-labeled
-known-negative target, so its report is a `known_negative_target_hit_rate` with
-`hit_count` / `labeled_negative_targets` / `hit_rate`—not an overall or population false-positive
-or false-current rate and not the plan's population precision/confidence-interval gate. Categories
-with no labeled targets remain not measured with null values. Token/dollar savings remain unclaimed
-unless measured fields exist in the capture.
-
-### Offline compositional scalar semantic panel
-
-Use the independent non-LME panel to evaluate the deterministic extractor plus structural composer
-against source-authored semantic labels. It does not consume an LLM capture and never treats LLM
-agreement as truth.
-
-```bash
-python scripts/measure_compositional_scalar_panel.py \
-  fixtures/compositional_scalar_generic_v1.json \
-  --menhir-root C:\path\to\projects\archolith\menhir \
-  --json-out panel-report.json --markdown-out panel-report.md
-```
-
-The v1 panel contains 12 positive and 12 negative holdout cases across four relation groups. Every
-label is bound to an exact unique source span and source hash; group/split leakage, duplicate
-locators, unknown reason codes, and noncanonical expected identities fail closed. Reports separate
-exact join coverage, correct/wrong/unresolved composition, strict composer abstention, extractor
-omission, system non-admission, and false-current risk. The bounded panel always remains
-`promotion_status=not_evaluable`; it is regression evidence, not a population acceptance gate.
-
 ### Offline historical scalar spend attribution
 
 Use the durable Bench-owned instrument to measure a completed LongMemEval-style run from its

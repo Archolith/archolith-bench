@@ -17,16 +17,6 @@ and reconciles Luna Flex telemetry offline. Run instructions are in the experime
 
 ## Scalar-identity / dependency-bridge research instruments
 
-The durable offline typed-scalar instrument is
-`scripts/measure_deterministic_scalar_shadow.py`. It consumes only JSON captures from Menhir's
-`scripts/freeze_scalar_samples.py`, loads the real Menhir proposal/gate/extractor/comparator from an
-explicit checkout, reruns the pure deterministic extractor over frozen episode text, and replays
-captured LLM proposals through the real gate/comparator. It makes no new LLM, network, Neo4j, Docker,
-or service calls. The first held-out input is the versioned non-LME
-`fixtures/deterministic_scalar_heldout_v1.json`; its six `2 namespaces × k=3` calls are smoke
-evidence only, not a promotion or population gate. The paired Menhir workflow owns the exact
-capture/report commands. Run command: see `.agent/README.md` § "How to Run".
-
 The research scalar-identity acceptance panel is deliberately smaller and has no runtime lane. It
 feeds source-bound raw candidates through Menhir's pure research adapter and structural composer:
 
