@@ -12,9 +12,20 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from archolith_filter import count_tokens, filter_output
+try:  # optional sibling package (pyproject `filter` extra)
+    from archolith_filter import count_tokens, filter_output
+except ImportError:  # pragma: no cover - exercised by test_suite_optional_imports
+    count_tokens = filter_output = None
 
 from ..core.corpus import CATEGORY_FILTER_DEFAULTS, CorpusSample, list_corpora, load_sample
+
+
+def _require_filter() -> None:
+    if filter_output is None:
+        raise ImportError(
+            "the filter suite needs the optional archolith-filter package; "
+            "install it with `pip install -e \".[filter]\"` (or the sibling checkout)"
+        )
 
 
 @dataclass
@@ -31,6 +42,7 @@ class FilterResult:
 
 def run_filter_sample(sample: CorpusSample, command: str = "", tool: str = "") -> FilterResult:
     """Run filter_output on a single corpus sample and record metrics."""
+    _require_filter()
     raw_text = load_sample(sample)
 
     # Use category-specific defaults so samples route to their specialised
@@ -75,6 +87,7 @@ def run_filter_suite(
 
     Returns a list of per-sample result dicts plus an aggregate summary.
     """
+    _require_filter()
     samples = list_corpora(corpora_dir)
     if not samples:
         print("No corpus samples found.")
@@ -153,6 +166,7 @@ def apply_filter_to_history(messages: list[dict]) -> list[dict]:
     the model context, simulating what archolith-filter does as a pre-processing
     step without the proxy.
     """
+    _require_filter()
     filtered = []
     for msg in messages:
         content = msg.get("content", "")

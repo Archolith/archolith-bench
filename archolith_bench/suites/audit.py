@@ -12,7 +12,10 @@ import json
 import time
 from pathlib import Path
 
-from archolith_mcp_audit.comparator import compare_reports, format_delta_report
+try:  # optional sibling package (pyproject `audit` extra)
+    from archolith_mcp_audit.comparator import compare_reports, format_delta_report
+except ImportError:  # pragma: no cover - exercised by test_suite_optional_imports
+    compare_reports = format_delta_report = None
 
 
 def run_audit_comparison(
@@ -30,6 +33,11 @@ def run_audit_comparison(
     Returns:
         Dict with per-server deltas, aggregate stats, and the raw deltas.
     """
+    if compare_reports is None:
+        raise ImportError(
+            "the audit suite needs the optional archolith-audit package "
+            "(import name archolith_mcp_audit); install it with `pip install -e \".[audit]\"`"
+        )
     with open(before_path, encoding="utf-8") as f:
         before = json.load(f)
     with open(after_path, encoding="utf-8") as f:
