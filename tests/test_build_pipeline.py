@@ -164,6 +164,10 @@ def run_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, supported: boo
     monkeypatch.setattr(pipeline.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(pipeline, "http_ok", fake_http)
     monkeypatch.setattr(core_serve, "http_ok", fake_http)
+    monkeypatch.setenv("ARCHOLITH_BENCH_ALLOW_PORTS", f"{BOLT},{PORT}")
+    monkeypatch.setattr(core_serve, "wait_healthy", lambda proc, port, timeout_s: True)
+    monkeypatch.setattr(core_serve, "_bolt_open", lambda port, host="127.0.0.1": True)
+    monkeypatch.setattr(core_serve, "stop_tree", lambda proc: proc.terminate())
     monkeypatch.setattr(pipeline.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(pipeline, "openai_key", lambda s, env: "sk-test")
     try:
@@ -201,7 +205,7 @@ def test_run_order_from_docker_to_phase_end(tmp_path, monkeypatch) -> None:
     assert f"127.0.0.1:{HTTP}:7474" in run_cmd.cmd
     serve = b.serves[0]
     assert serve.cmd == ["frontier-menhir", "serve", "--port", PORT]
-    assert serve.cwd == s["MENHIR_FRONTIER"]
+    assert Path(serve.cwd) == Path(s["MENHIR_FRONTIER"])
     # Stopped at the end, after the last step.
     assert serve.terminated and not serve.killed
 

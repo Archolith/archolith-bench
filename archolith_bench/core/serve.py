@@ -81,6 +81,39 @@ class Launch:
         return cls((str(python), "-m", "menhir", "serve"), Path(source_dir))
 
 
+def bench_env(
+    *,
+    port: int,
+    bolt_uri: str,
+    neo4j_password: str,
+    log_dir: str | Path,
+    telemetry_db: str | Path,
+    benchmark_mode: bool = True,
+) -> dict[str, str]:
+    """The settings every served bench Menhir needs: own log dir and telemetry, loopback API,
+    tracing off, every API key blank, and the Neo4j it reads."""
+    return {
+        "MENHIR_LOG_DIR": str(log_dir),
+        "MENHIR_BENCHMARK_MODE": "1" if benchmark_mode else "0",
+        "MENHIR_API_HOST": "127.0.0.1",
+        "MENHIR_API_PORT": str(port),
+        "MENHIR_MCP_TELEMETRY_DB": str(telemetry_db),
+        "OTEL_SDK_DISABLED": "true",
+        "LANGFUSE_TRACING_ENABLED": "false",
+        "LANGFUSE_PUBLIC_KEY": "",
+        "LANGFUSE_SECRET_KEY": "",
+        "LANGFUSE_HOST": "",
+        "MENHIR_OPERATOR_KEY": "",
+        "MENHIR_AGENT_KEY": "",
+        "MENHIR_READONLY_KEY": "",
+        "MENHIR_API_KEY": "",
+        "NEO4J_URI": bolt_uri,
+        "NEO4J_USER": "neo4j",
+        "NEO4J_PASSWORD": neo4j_password,
+        "NEO4J_DATABASE": "neo4j",
+    }
+
+
 @dataclass
 class Served:
     url: str

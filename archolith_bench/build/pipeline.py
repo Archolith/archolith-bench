@@ -22,14 +22,17 @@ import sys
 import tempfile
 import time  # noqa: F401 - tests patch pipeline.time.sleep
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
 # build/__main__ spawns pipeline.py by path; only then is the repo root missing from sys.path.
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from archolith_bench.core.serve import http_ok, wait_http  # noqa: E402
+from archolith_bench.core import neo4j as core_neo4j  # noqa: E402
+from archolith_bench.core import serve as core_serve  # noqa: E402
+from archolith_bench.core.serve import Launch, ServeError, http_ok  # noqa: E402
+from archolith_bench.core.targets import ProdBoltRefused, TargetRefused  # noqa: E402
 
 LME_DIR = Path(__file__).resolve().parents[2] / "scripts" / "longmemeval"
 LIB = LME_DIR / "lib"
@@ -91,19 +94,16 @@ def read_settings(stream, environ: dict[str, str]) -> dict[str, str]:
 
 # ---- tables (shell expressions from build_graph.sh) ---------------------------------------------
 
-# Everything the ingest Menhir and the later steps inherit, in export order. Values that need code
-# (the API key, ENV_FILE, the run id) are put into the settings under their shell names first.
+# Everything the ingest Menhir and the later steps inherit, in export order, after the rows every
+# served bench Menhir shares (core.serve.bench_env: log dir, telemetry, loopback API, tracing off,
+# blank keys, NEO4J_*). Values that need code (the API key, ENV_FILE, the run id) are put into the
+# settings under their shell names first.
 MENHIR_ENV: tuple[tuple[str, str], ...] = (
     ("ENV_FILE", "${EMPTY_ENV}"),
     # LongMemEval variant: default 'oracle' (evidence-only haystacks, ~22 turns/item vs ~494 for 's').
     ("LONGMEMEVAL_VARIANT", "${LONGMEMEVAL_VARIANT:-oracle}"),
     ("LME_NEO4J_CONTAINER", "${LME_NEO4J_NAME}"),
     ("LME_NEO4J_PW", "${LME_NEO4J_PW}"),
-    # Own log dir, so the ingest Menhir never shares server.log with another Menhir process.
-    ("MENHIR_LOG_DIR", "${LME_RESULTS_DIR}/menhir-logs"),
-    ("MENHIR_BENCHMARK_MODE", "1"),
-    ("MENHIR_API_HOST", "127.0.0.1"),
-    ("MENHIR_API_PORT", "${MENHIR_PORT}"),
     ("MENHIR_PERSONAL_MEMORY_SCALAR_STATE_ENABLED", "${LME_SCALAR_STATE_ENABLED}"),
     ("MENHIR_PERSONAL_MEMORY_SCALAR_HISTORY_ENABLED", "${LME_SCALAR_HISTORY_ENABLED}"),
     # Typed-scalar vote threshold (see config.sh for the grid and the 0.67-vs-2/3 trap).
@@ -123,23 +123,8 @@ MENHIR_ENV: tuple[tuple[str, str], ...] = (
     ("MENHIR_PERSONAL_MEMORY_CONSOLIDATION_AUDIT_ENABLED", "${LME_CONSOLIDATION_AUDIT_ENABLED}"),
     ("MENHIR_PERSONAL_MEMORY_RECALL_AUDIT_ENABLED", "${LME_RECALL_AUDIT_ENABLED}"),
     ("MENHIR_LOG_LEVEL", "${MENHIR_LOG_LEVEL:-${LME_MENHIR_LOG_LEVEL}}"),
-    # Per-run telemetry sidecar (vote receipts, lifecycle events, scalar audits, LLM usage).
-    ("MENHIR_MCP_TELEMETRY_DB", "${LME_RESULTS_DIR}/mcp_telemetry.db"),
     ("MENHIR_BENCH_RESULTS_ROOT", "${BENCH_DIR}/results"),
     ("MENHIR_BENCH_ACTIVE_RUN_ID", "${RESULTS_DIR_NAME}"),
-    ("OTEL_SDK_DISABLED", "true"),
-    ("LANGFUSE_TRACING_ENABLED", "false"),
-    ("LANGFUSE_PUBLIC_KEY", ""),
-    ("LANGFUSE_SECRET_KEY", ""),
-    ("LANGFUSE_HOST", ""),
-    ("MENHIR_OPERATOR_KEY", ""),
-    ("MENHIR_AGENT_KEY", ""),
-    ("MENHIR_READONLY_KEY", ""),
-    ("MENHIR_API_KEY", ""),
-    ("NEO4J_URI", "bolt://localhost:${LME_BOLT}"),
-    ("NEO4J_USER", "neo4j"),
-    ("NEO4J_PASSWORD", "${LME_NEO4J_PW}"),
-    ("NEO4J_DATABASE", "neo4j"),
     ("LME_NEO4J_HTTP_URL", "http://localhost:${LME_HTTP}"),
 )
 
@@ -363,19 +348,6 @@ def check_graph_gates(s: dict[str, str], *, container_exists: bool, volume_exist
             )
 
 
-def neo4j_run_args(s: dict[str, str]) -> list[str]:
-    # Loopback only: the docker host may be remote (reach it through an ssh -L tunnel).
-    return [
-        "docker", "run", "-d", "--name", s["LME_NEO4J_NAME"],
-        "-p", expand("127.0.0.1:${LME_BOLT}:7687", s),
-        "-p", expand("127.0.0.1:${LME_HTTP}:7474", s),
-        "-e", expand("NEO4J_AUTH=neo4j/${LME_NEO4J_PW}", s),
-        "-e", expand("NEO4J_server_memory_heap_max__size=${LME_NEO4J_HEAP}", s),
-        "-v", expand("${LME_NEO4J_VOL}:/data", s),
-        s["LME_NEO4J_IMAGE"],
-    ]
-
-
 def _record_value(key: str, expr: str, kind: str, s: dict[str, str]) -> object:
     value = expand(expr, s)
     if kind == "int":
@@ -418,6 +390,13 @@ def menhir_env(s: dict[str, str], base: dict[str, str]) -> dict[str, str]:
     if provider == "local" and not s.get("LME_EXTRACT_BASE_URL"):
         raise Die("LME_EXTRACT_BASE_URL is required for local extraction")
     env = dict(base)
+    # No later expression references one of these names, so applying them first changes nothing.
+    shared = core_serve.bench_env(
+        port=int(expand("${MENHIR_PORT}", s)), bolt_uri=expand("bolt://localhost:${LME_BOLT}", s),
+        neo4j_password=expand("${LME_NEO4J_PW}", s), log_dir=expand("${LME_RESULTS_DIR}/menhir-logs", s),
+        telemetry_db=expand("${LME_RESULTS_DIR}/mcp_telemetry.db", s))
+    env.update(shared)
+    s.update(shared)
     for name, expr in (*MENHIR_ENV, *_PROVIDER_ENV[provider], *_EMBED_ENV):
         env[name] = s[name] = expand(expr, s)
     return env
@@ -516,13 +495,15 @@ def _out(cmd: list[str], *, env: dict[str, str]) -> tuple[int, str]:
     return r.returncode, r.stdout.strip()
 
 
-def _docker_ok(args: list[str], env: dict[str, str]) -> bool:
-    return subprocess.run(["docker", *args], env=env, capture_output=True).returncode == 0
+def neo4j_spec(s: dict[str, str]) -> core_neo4j.Neo4jSpec:
+    return core_neo4j.Neo4jSpec(name=s["LME_NEO4J_NAME"], image=s["LME_NEO4J_IMAGE"], bolt=int(s["LME_BOLT"]),
+                                http=int(s["LME_HTTP"]), volume=s["LME_NEO4J_VOL"], heap=s["LME_NEO4J_HEAP"])
 
 
-def container_running(name: str, env: dict[str, str]) -> bool:
-    _, out = _out(["docker", "container", "inspect", "--format", "{{.State.Running}}", name], env=env)
-    return out == "true"
+def neo4j_env(s: dict[str, str], base: dict[str, str]) -> dict[str, str]:
+    """The environment for every docker call on the build's Neo4j: the build's password, as NEO4J_AUTH."""
+    spec = neo4j_spec(s)
+    return core_neo4j.docker_env(spec, {**base, core_neo4j.PASSWORD_ENV: s["LME_NEO4J_PW"]})
 
 
 def git_facts(repo: str, env: dict[str, str], pathspecs: list[str]) -> tuple[str, bool, int, list[str]]:
@@ -556,22 +537,21 @@ def run(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
     # "graph_fresh" must mean the DATA is new: `docker run -v` silently reattaches an existing
     # named volume, so the volume is checked before docker run would create it.
     name = s["LME_NEO4J_NAME"]
-    volume_existed = _docker_ok(["volume", "inspect", s["LME_NEO4J_VOL"]], base)
-    container_existed = _docker_ok(["container", "inspect", name], base)
-    check_graph_gates(s, container_exists=container_existed, volume_exists=volume_existed)
-    s["VOLUME_PRE_EXISTED"] = "true" if volume_existed else "false"
+    spec, denv = neo4j_spec(s), neo4j_env(s, base)
+    state = core_neo4j.probe(spec, denv)
+    check_graph_gates(s, container_exists=state.container_exists, volume_exists=state.volume_exists)
+    s["VOLUME_PRE_EXISTED"] = "true" if state.volume_exists else "false"
     s["GRAPH_FRESH"] = "false"
-    if not container_running(name, base):
-        if container_existed:
-            log(f"starting existing {name}...")
-            _run(["docker", "start", name], env=base)
-        else:
-            log(f"creating persistent Neo4j {name} (bolt {s['LME_BOLT']})...")
-            _run(neo4j_run_args(s), env=base)
-            if not volume_existed:
-                s["GRAPH_FRESH"] = "true"
-    log(f"waiting for Neo4j HTTP ({s['LME_HTTP']})...")
-    if not wait_http(expand("http://localhost:${LME_HTTP}", s), 60):
+    if not state.running:
+        log(f"starting existing {name}..." if state.container_exists
+            else f"creating persistent Neo4j {name} (bolt {s['LME_BOLT']})...")
+    try:
+        fresh = core_neo4j.ensure_running(spec, denv)
+    except (core_neo4j.Neo4jError, ProdBoltRefused) as e:
+        raise Die(str(e)) from e
+    s["GRAPH_FRESH"] = "true" if fresh else "false"
+    log(f"waiting for Neo4j ({s['LME_BOLT']})...")
+    if not core_neo4j.wait_ready(spec, denv):
         raise Die("Neo4j not ready")
 
     # ---- provenance: append an attempt, then open the ingest-graph phase ----
@@ -633,9 +613,10 @@ def retry_failed(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
     s["MENHIR_URL"] = expand("http://localhost:${MENHIR_PORT}", s)
     name = s["LME_NEO4J_NAME"]
     # A retry works on an existing graph: it never creates, starts or resets one.
-    if not container_running(name, base):
+    spec, denv = neo4j_spec(s), neo4j_env(s, base)
+    if not core_neo4j.probe(spec, denv).running:
         raise Die(f"{name} is not running; a retry never creates or starts the graph (docker start {name})")
-    if not wait_http(expand("http://localhost:${LME_HTTP}", s), 60):
+    if not core_neo4j.wait_ready(spec, denv):
         raise Die("Neo4j not ready")
     results = Path(s["LME_RESULTS_DIR"])
     provenance = (results / f"graph-provenance-{name}.json").as_posix()
@@ -718,7 +699,6 @@ def ingest_menhir(s: dict[str, str], base: dict[str, str], results: Path) -> Ite
     with tempfile.NamedTemporaryFile(prefix="lme-empty-env-", delete=False) as handle:
         s["EMPTY_ENV"] = handle.name
     s["RESULTS_DIR_NAME"] = results.name
-    serve: subprocess.Popen | None = None
     try:
         env = menhir_env(s, base)
         Path(env["MENHIR_LOG_DIR"]).mkdir(parents=True, exist_ok=True)
@@ -735,17 +715,18 @@ def ingest_menhir(s: dict[str, str], base: dict[str, str], results: Path) -> Ite
                           env=env).returncode != 0:
             raise Die(f"the environment sets flags {s['MENHIR_FRONTIER']} has retired; see above")
         log(f"starting ingest menhir on {s['MENHIR_URL']}...")
-        serve = subprocess.Popen([s["MENHIR_FRONTIER_BIN"], "serve", "--port", s["MENHIR_PORT"]],
-                                 cwd=s["MENHIR_FRONTIER"], env=env)
-        if not wait_http(f"{s['MENHIR_URL']}/api/health", 90, alive=lambda: serve.poll() is None):
-            raise Die("menhir not healthy")
-        if serve.poll() is not None:
-            raise Die(f"our menhir exited, yet {s['MENHIR_URL']} answers; refusing")
-        yield env
+        launch = Launch.binary(s["MENHIR_FRONTIER_BIN"], cwd=Path(s["MENHIR_FRONTIER"]),
+                               args=("serve", "--port", s["MENHIR_PORT"]))
+        with ExitStack() as stack:
+            try:
+                stack.enter_context(core_serve.served_menhir(
+                    launch, port=int(s["MENHIR_PORT"]), env=env, health_s=180,
+                    bolt_uri=f"bolt://localhost:{s['LME_BOLT']}"))
+            except (ServeError, TargetRefused, ProdBoltRefused) as e:
+                raise Die(str(e)) from e
+            stack.callback(log, f"stopping ingest menhir (Neo4j {s['LME_NEO4J_NAME']} stays up)...")
+            yield env
     finally:
-        if serve is not None:
-            log(f"stopping ingest menhir (Neo4j {s['LME_NEO4J_NAME']} stays up)...")
-            stop(serve)
         Path(s["EMPTY_ENV"]).unlink(missing_ok=True)
 
 
@@ -801,17 +782,6 @@ def post_ingest(s: dict[str, str], env: dict[str, str], provenance: str) -> None
                              "--output", out.as_posix()], env=env, stdout=subprocess.DEVNULL).returncode
         log(f"ingest LLM usage: {out.as_posix()}" if rc == 0
             else "WARNING: ingest LLM usage summary failed; cost for this build is unrecorded")
-
-
-def stop(proc: subprocess.Popen) -> None:
-    if proc.poll() is not None:
-        return
-    proc.terminate()
-    try:
-        proc.wait(timeout=30)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait(timeout=30)
 
 
 def main(argv: list[str] | None = None) -> int:

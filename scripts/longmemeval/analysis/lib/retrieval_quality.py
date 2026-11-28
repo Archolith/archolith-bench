@@ -53,14 +53,16 @@ BOLT = os.getenv("LME_BOLT", "bolt://localhost:7689")
 # unnormalized to a bare "7699" URI, which the neo4j driver rejects/mishandles.
 if not BOLT.startswith("bolt://"):
     BOLT = f"bolt://localhost:{BOLT}"
-PW = os.getenv("LME_NEO4J_PW", "lmedata123")
 
 _BENCH_ROOT = Path(__file__).resolve().parents[4]
 if str(_BENCH_ROOT) not in sys.path:
     sys.path.insert(0, str(_BENCH_ROOT))
+from archolith_bench.core import neo4j as core_neo4j  # noqa: E402
 from archolith_bench.core.targets import assert_not_prod  # noqa: E402
 from archolith_bench.core.targets import assert_not_production  # noqa: E402
 from archolith_bench.harness.menhir_client import HttpMenhirClient  # noqa: E402
+
+PW = core_neo4j.password()
 
 N = int(os.getenv("LME_N", "30"))
 CAP = int(os.getenv("LME_TOPK", "20"))

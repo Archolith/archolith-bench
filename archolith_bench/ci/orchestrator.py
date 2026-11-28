@@ -25,9 +25,10 @@ import subprocess
 import sys
 import threading
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..core import neo4j as core_neo4j
 from ..core.serve import Launch, ServeError, served_menhir, stop_tree
 from ..core.targets import ProdBoltRefused, TargetRefused
 from .budget_proxy import BudgetProxy
@@ -46,7 +47,7 @@ class OrchestratorConfig:
     proxy_port: int = 8765
     neo4j_uri: str = "bolt://localhost:7689"
     neo4j_user: str = "neo4j"
-    neo4j_password: str = "lmedata123"
+    neo4j_password: str = field(default_factory=core_neo4j.password)
     upstream: str = "https://api.openai.com"
     max_calls: int = 200
     max_usd: float = 5.0

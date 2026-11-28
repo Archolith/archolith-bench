@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from ..core import neo4j as core_neo4j
 from .orchestrator import OrchestratorConfig, run_bench_for_pr
 
 
@@ -19,7 +20,8 @@ def main() -> int:
     p.add_argument("--proxy-port", type=int, default=8765)
     p.add_argument("--neo4j-uri", default="bolt://localhost:7689")
     p.add_argument("--neo4j-user", default="neo4j")
-    p.add_argument("--neo4j-password", default="lmedata123")
+    p.add_argument("--neo4j-password", default=None,
+                   help="prefer the LME_NEO4J_PW env var; a flag shows in process listings")
     p.add_argument("--upstream", default="https://api.openai.com")
     p.add_argument("--max-calls", type=int, default=200)
     p.add_argument("--max-usd", type=float, default=5.0)
@@ -45,7 +47,7 @@ def main() -> int:
         proxy_port=args.proxy_port,
         neo4j_uri=args.neo4j_uri,
         neo4j_user=args.neo4j_user,
-        neo4j_password=args.neo4j_password,
+        neo4j_password=args.neo4j_password or core_neo4j.password(),
         upstream=args.upstream,
         max_calls=args.max_calls,
         max_usd=args.max_usd,
