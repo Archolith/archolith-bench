@@ -36,8 +36,8 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-LME_DIR = SCRIPT_DIR.parent
-BENCH_ROOT = LME_DIR.parents[1]
+BENCH_ROOT = Path(__file__).resolve().parents[4]
+LME_DIR = BENCH_ROOT / "scripts" / "longmemeval"
 
 DEFAULT_RESULTS = BENCH_ROOT / "results" / "lme-ku-buildout"
 DEFAULT_CSV = DEFAULT_RESULTS / "ledger.csv"

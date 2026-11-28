@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import httpx
@@ -69,8 +68,7 @@ def test_snapshot_with_menhir_reads_done_and_in_flight_namespaces():
 
 
 def test_started_namespaces_reads_the_state_log(tmp_path: Path):
-    sys.path.insert(0, str(check.LIB))
-    from ingest_state import IngestStateLog
+    from archolith_bench.memory_qa.longmemeval.lib.ingest_state import IngestStateLog
 
     log_path = tmp_path / "ingest-state-manifest.jsonl"
     log = IngestStateLog(log_path)

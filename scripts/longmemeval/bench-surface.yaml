@@ -49,13 +49,13 @@ stages:
       episode. Changes here move episode counts and what is recallable at all.
     paths:
       - repo: bench
-        glob: "scripts/longmemeval/lib/claim_segmenter.py"
+        glob: "archolith_bench/memory_qa/longmemeval/lib/claim_segmenter.py"
       - repo: bench
-        glob: "scripts/longmemeval/lib/ingest.py"
+        glob: "archolith_bench/memory_qa/longmemeval/lib/ingest.py"
       - repo: bench
-        glob: "scripts/longmemeval/lib/backfill_dates.py"
+        glob: "archolith_bench/memory_qa/longmemeval/lib/backfill_dates.py"
       - repo: bench
-        glob: "scripts/longmemeval/lib/memory_writer.py"
+        glob: "archolith_bench/memory_qa/longmemeval/lib/memory_writer.py"
       - repo: bench
         glob: "archolith_bench/core/openai_flex.py"
       - repo: menhir
@@ -132,7 +132,7 @@ stages:
       number with no change to memory behavior at all - the most misleading kind of delta.
     paths:
       - repo: bench
-        glob: "scripts/longmemeval/lib/validate_run.py"
+        glob: "archolith_bench/memory_qa/longmemeval/lib/validate_run.py"
       - repo: bench
         glob: "scripts/longmemeval/analysis/answer_ab.py"
       - repo: bench
@@ -162,6 +162,6 @@ stages:
       - repo: bench
         glob: "scripts/longmemeval/*.sh"
       - repo: bench
-        glob: "scripts/longmemeval/lib/run_provenance.py"
+        glob: "archolith_bench/memory_qa/longmemeval/lib/run_provenance.py"
       - repo: menhir
         glob: "src/menhir/config/settings*.py"

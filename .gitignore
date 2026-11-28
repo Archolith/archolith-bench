@@ -37,7 +37,7 @@ build/
 logs/
 
 # Generated smoke fixtures (verbatim LongMemEval slices, ~360KB).
-# Regenerate: python scripts/longmemeval/lib/make_smoke_fixture.py {date|multi}
+# Regenerate: python archolith_bench/memory_qa/longmemeval/lib/make_smoke_fixture.py {date|multi}
 scripts/longmemeval/fixtures/date-smoke-*.json
 scripts/longmemeval/fixtures/multi-smoke-*.json
 

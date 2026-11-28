@@ -7,29 +7,14 @@ records fused, or a phase whose recorded settings are not the ones it ran under.
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
+from archolith_bench.memory_qa.longmemeval.lib import run_provenance as provenance
+
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load_script(name: str, relative_path: str):
-    path = ROOT / relative_path
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-provenance = _load_script(
-    "lme_run_provenance_test", "scripts/longmemeval/lib/run_provenance.py"
-)
 
 
 def _attempt(**overrides) -> dict:

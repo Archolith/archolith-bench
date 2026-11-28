@@ -13,8 +13,8 @@ of dataset text that is already on disk in the HuggingFace cache.
            (N=1 writes multi-smoke-6.json, the fixture builds/per-type-1-acceptance.yaml pins).
 
 Usage:
-  python scripts/longmemeval/lib/make_smoke_fixture.py date
-  python scripts/longmemeval/lib/make_smoke_fixture.py multi [--per-type N]
+  python archolith_bench/memory_qa/longmemeval/lib/make_smoke_fixture.py date
+  python archolith_bench/memory_qa/longmemeval/lib/make_smoke_fixture.py multi [--per-type N]
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ DATE_ITEM = "cc5ded98"
 #: Items per question type for the multi-type smoke.
 PER_TYPE = 2
 
-FIXTURE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fixtures")
+FIXTURE_DIR = os.path.join(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..")), "scripts", "longmemeval", "fixtures")
 
 
 def load_oracle() -> list[dict]:

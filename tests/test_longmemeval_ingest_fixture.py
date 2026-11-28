@@ -2,33 +2,17 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from archolith_bench.memory_qa.longmemeval.lib import ingest
+from archolith_bench.memory_qa.longmemeval.lib import verify_suburbs_fixture as verify
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "fixtures" / "longmemeval" / "menhir_suburbs_extraction_regression.json"
-
-
-def _load_script(name: str, relative_path: str):
-    path = ROOT / relative_path
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-ingest = _load_script("lme_ingest_fixture_test", "scripts/longmemeval/lib/ingest.py")
-verify = _load_script(
-    "lme_verify_suburbs_fixture_test",
-    "scripts/longmemeval/lib/verify_suburbs_fixture.py",
-)
 
 
 def test_ingest_defaults_resolve_from_repository_root() -> None:

@@ -6,7 +6,6 @@ while the run's settings say it was off.
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import subprocess
 import sys
@@ -14,9 +13,11 @@ from pathlib import Path
 
 import pytest
 
+from archolith_bench.memory_qa.longmemeval.lib import retired_flags
+
 ROOT = Path(__file__).resolve().parents[1]
 LME = ROOT / "scripts" / "longmemeval"
-TOOL = LME / "lib" / "retired_flags.py"
+TOOL = ROOT / "archolith_bench" / "memory_qa" / "longmemeval" / "lib" / "retired_flags.py"
 
 REGISTRY = '''
 from dataclasses import dataclass
@@ -99,8 +100,4 @@ def test_build_checks_with_the_full_menhir_env_and_before_serving(
 
 
 def test_module_loads() -> None:
-    spec = importlib.util.spec_from_file_location("lme_retired_flags_test", TOOL)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.main(["bogus"]) == 2
+    assert retired_flags.main(["bogus"]) == 2

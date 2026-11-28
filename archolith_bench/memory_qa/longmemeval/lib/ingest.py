@@ -45,16 +45,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-# Derive real Windows paths from <repo>/scripts/longmemeval/lib/ingest.py.
-# parents[3] is the repository root; the old parents[1] value silently placed the
+# Derive real Windows paths from <repo>/archolith_bench/memory_qa/longmemeval/lib/ingest.py.
+# parents[4] is the repository root; the old parents[1] value silently placed the
 # standalone default manifest under scripts/longmemeval instead of results/lme-ingest.
 # Environment-provided manifest and fixture paths remain explicit overrides.
-BENCH_ROOT = Path(__file__).resolve().parents[3]
-if str(BENCH_ROOT) not in sys.path:
-    sys.path.insert(0, str(BENCH_ROOT))
-LIB_ROOT = Path(__file__).resolve().parent
-if str(LIB_ROOT) not in sys.path:
-    sys.path.insert(0, str(LIB_ROOT))
+BENCH_ROOT = Path(__file__).resolve().parents[4]
+if __package__ in (None, ""):  # run by path (pipeline, Menhir's venv); put the repo root on sys.path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
 DEFAULT_MANIFEST = os.getenv(
     "LME_MANIFEST_PATH",
@@ -63,13 +60,12 @@ DEFAULT_MANIFEST = os.getenv(
 
 
 import httpx  # noqa: E402
-from ingest_state import IngestStateLog  # noqa: E402
-from validate_run import consolidation_errors  # noqa: E402
 from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.lib import memory_writer  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.lib.ingest_state import IngestStateLog  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.lib.validate_run import consolidation_errors  # noqa: E402
 from archolith_bench.staged.menhir_system import MenhirSystem, load_backend_client  # noqa: E402
-
-import memory_writer  # noqa: E402
-from claim_segmenter import (  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.lib.claim_segmenter import (  # noqa: E402
     ClaimSegment,
     SegmentationMode,
     _heuristic_extract_claims,

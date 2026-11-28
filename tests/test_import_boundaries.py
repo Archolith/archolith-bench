@@ -48,6 +48,7 @@ DIR_UNITS = {
     "staged": "longmemeval",
     "build": "longmemeval",
     "ci": "longmemeval",
+    "memory_qa": "longmemeval",  # step 3: lib moved; step 4 moves the rest of LME here
     "beacon_eval": "beacon_eval",
     "engineering_evidence": "engineering_evidence",
     "r1": "r1",

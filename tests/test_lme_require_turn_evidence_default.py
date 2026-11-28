@@ -2,36 +2,37 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-INGEST_PATH = ROOT / "scripts" / "longmemeval" / "lib" / "ingest.py"
+import pytest
+
+from archolith_bench.memory_qa.longmemeval.lib import ingest as _ingest
+
+MODULE = "archolith_bench.memory_qa.longmemeval.lib.ingest"
 
 
-def _load_module(name: str):
-    spec = importlib.util.spec_from_file_location(name, INGEST_PATH)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
+def _load_module(monkeypatch: pytest.MonkeyPatch):
+    """Re-execute ingest.py under the test's env (the flag is read at import); undone at teardown."""
+    pkg = importlib.import_module("archolith_bench.memory_qa.longmemeval.lib")
+    monkeypatch.delitem(sys.modules, MODULE)
+    monkeypatch.setattr(pkg, "ingest", _ingest)
+    return importlib.import_module(MODULE)
 
 
 def test_require_turn_evidence_defaults_on_when_unset(monkeypatch) -> None:
     monkeypatch.delenv("LME_REQUIRE_TURN_EVIDENCE", raising=False)
-    module = _load_module("lme_ingest_require_evidence_unset_test")
+    module = _load_module(monkeypatch)
     assert module.REQUIRE_TURN_EVIDENCE is True
 
 
 def test_require_turn_evidence_off_when_env_zero(monkeypatch) -> None:
     monkeypatch.setenv("LME_REQUIRE_TURN_EVIDENCE", "0")
-    module = _load_module("lme_ingest_require_evidence_zero_test")
+    module = _load_module(monkeypatch)
     assert module.REQUIRE_TURN_EVIDENCE is False
 
 
 def test_require_turn_evidence_on_when_env_one(monkeypatch) -> None:
     monkeypatch.setenv("LME_REQUIRE_TURN_EVIDENCE", "1")
-    module = _load_module("lme_ingest_require_evidence_one_test")
+    module = _load_module(monkeypatch)
     assert module.REQUIRE_TURN_EVIDENCE is True

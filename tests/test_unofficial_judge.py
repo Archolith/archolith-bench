@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 from archolith_bench.harness import MemoryCheckpoint, run_memory_ab
@@ -26,24 +24,10 @@ from archolith_bench.harness.scoring import (
     _generic_user_message,
     _judge_messages,
 )
+from archolith_bench.memory_qa.longmemeval.lib import score_extract
 
 ROOT = Path(__file__).resolve().parents[1]
 DATE = "2024/05/01 (Wed) 10:00"
-
-
-def _load_script(name: str, relative_path: str):
-    path = ROOT / relative_path
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-score_extract = _load_script(
-    "unofficial_score_extract_test", "scripts/longmemeval/lib/score_extract.py"
-)
 
 
 # ---------------------------------------------------------------- (a) scorer
@@ -328,7 +312,7 @@ def test_score_extract_unofficial_last_wins(tmp_path) -> None:
 # ---------------------------------------------------------------- (g) usage summary
 
 def test_usage_judge_unofficial_is_separate_operation(tmp_path) -> None:
-    from scripts.longmemeval.lib.summarize_llm_usage import summarize_harness_usage
+    from archolith_bench.memory_qa.longmemeval.lib.summarize_llm_usage import summarize_harness_usage
 
     u = lambda n: {"prompt_tokens": n, "completion_tokens": 1, "total_tokens": n + 1}  # noqa: E731
     rows = [

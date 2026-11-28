@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 
 import pytest
@@ -12,14 +10,9 @@ from archolith_bench.build import __main__ as build_cli
 from archolith_bench.build import pipeline
 from archolith_bench.core import neo4j as core_neo4j
 from archolith_bench.core import serve as core_serve
+from archolith_bench.memory_qa.longmemeval.lib import retry_failed as rf
 
 from .test_build_pipeline import BOLT, PORT, Build, Call, FakeServe, make_frontier, make_settings
-
-LIB = Path(__file__).resolve().parents[1] / "scripts" / "longmemeval" / "lib"
-sys.path.insert(0, str(LIB))
-_spec = importlib.util.spec_from_file_location("lme_retry_failed_test", LIB / "retry_failed.py")
-rf = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(rf)
 
 
 # ---------------------------------------------------------------------------

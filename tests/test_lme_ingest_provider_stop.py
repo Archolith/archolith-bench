@@ -2,26 +2,11 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load_ingest():
-    path = ROOT / "scripts" / "longmemeval" / "lib" / "ingest.py"
-    spec = importlib.util.spec_from_file_location("lme_ingest_provider_stop_test", path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["lme_ingest_provider_stop_test"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-ingest = _load_ingest()
+from archolith_bench.memory_qa.longmemeval.lib import ingest
 
 
 class _Response:
