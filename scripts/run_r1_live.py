@@ -2,9 +2,8 @@
 
 This is the real R1 run the deferred-verification ladder calls for. It seeds the
 fixture corpus into the throwaway Neo4j via menhir's own ingestion (nano
-extraction), then runs today's fused recall (A_current) and the attributed hybrid
-path swept over hybrid_alpha (E), scoring each with the shared R1 metrics + win
-gate. Each recall carries the R0 trace.
+extraction), then runs today's fused recall (A_current), scoring it with the shared
+R1 metrics + win gate. Each recall carries the R0 trace.
 
 =========================== SAFETY (read this) ===============================
 - Hard-pinned to the THROWAWAY Neo4j (bolt 7688). It refuses to run if NEO4J_URI
@@ -94,7 +93,7 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
     from menhir.services.recall_service import RecallService
     from menhir.services.scoring_service import ScoringService
 
-    from archolith_bench.r1.runner import ALPHA_SWEEP, ConditionResult, aggregate_metrics, evaluate_win_gate
+    from archolith_bench.r1.runner import ConditionResult, aggregate_metrics, evaluate_win_gate
 
     settings = MemorySettings.from_env()
     gc = GraphitiClient.from_settings(settings)
@@ -127,8 +126,6 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
     print(f"grounding: {len(uuid_to_id)} entity uuids -> {grounded}/{len(fixture.memories)} memories produced entities")
 
     conditions: dict[str, object] = {"A_current": RetrievalTuningConfig()}
-    for alpha in ALPHA_SWEEP:
-        conditions[f"E_hybrid_a{alpha:g}"] = RetrievalTuningConfig(enable_bm25=True, hybrid_alpha=alpha)
 
     results: dict[str, ConditionResult] = {}
     for name, tuning in conditions.items():

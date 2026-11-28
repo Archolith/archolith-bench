@@ -18,8 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from archolith_bench.compositional_scalar_panel import PanelError, load_panel_menhir_api
-from archolith_bench.deterministic_scalar_shadow import resolve_menhir_root
+from archolith_bench.menhir_checkout import PanelError, load_panel_menhir_api, resolve_menhir_root
 
 
 PANEL_SCHEMA_VERSION = 1

@@ -24,7 +24,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
 
-from archolith_bench.deterministic_scalar_shadow import (
+from archolith_bench.menhir_checkout import (
     CaptureError,
     _validate_menhir_import_identity,
     resolve_menhir_root,

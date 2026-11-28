@@ -53,32 +53,6 @@ archolith-bench industry --launch-only                # generate launch benchmar
 archolith-bench menhir bootstrap-hygiene --offline   # deterministic startup hygiene gate
 ```
 
-Offline deterministic scalar shadow measurement:
-```bash
-python scripts/measure_deterministic_scalar_shadow.py frozen.json \
-  --menhir-root C:\path\to\projects\archolith\menhir \
-  --json-out report.json --markdown-out report.md
-```
-The command defaults to exactly the candidate 2/3 threshold with span alignment enabled. Reconciliation
-and canonical-self switches are opt-in and are recorded as effective report settings. A namespace
-with any fallback episode retains its entire k-call batch in the conservative savings calculation.
-The optional v1 sidecar is capture-bound by a required exact set of unique canonical SHA-256 hashes.
-Its `false_positive` and `false_current` rows are human-labeled known-negative targets; the report
-uses target-hit fields, never an overall/population false-positive or false-current rate, and does
-not claim the plan's population precision/confidence-interval gate.
-
-Offline compositional scalar semantic panel:
-```bash
-python scripts/measure_compositional_scalar_panel.py \
-  fixtures/compositional_scalar_generic_v1.json \
-  --menhir-root C:\path\to\projects\archolith\menhir \
-  --json-out panel-report.json --markdown-out panel-report.md
-```
-This is the capture-independent, source-labeled lane. Its v1 generic holdout has 12 positive and 12
-negative cases, four relation groups, and at least three perturbations per group. It reports exact
-join and semantic quality separately and is permanently descriptive until a separately
-preregistered population gate exists.
-
 ## LLM-call helpers
 
 **Flex is the default for non-live answering/judging.** Batch-style benchmark

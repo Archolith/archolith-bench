@@ -8,10 +8,7 @@ so recalled uuids map straight to gold; no seed-episode grounding step.
 
 It runs the standard R1 ladder via the shared `archolith_bench.r1.runner` scorer:
   A_current        today's fused recall (RetrievalTuningConfig() — the baseline to beat)
-  E_hybrid_a{α}    attributed hybrid (enable_bm25=True), swept over hybrid_alpha
-and applies the existing win gate (E must beat A on exact_string_recall AND symbol_recall
-without regressing stale/scope). The graduating alpha that maximizes exact+symbol recall is
-the recommended `hybrid_alpha` to set in `retrieval_tuning.py`.
+and applies the existing win gate.
 
 =========================== SAFETY (read this) ===============================
 - READ MODE: every recall is a read. No add_episode, no seeding, no writes.
@@ -115,7 +112,7 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
 
     from archolith_bench.progress import ProgressReporter
     from archolith_bench.r1.graph_fingerprint import assert_no_writes, graph_write_fingerprint
-    from archolith_bench.r1.runner import ALPHA_SWEEP, ConditionResult, aggregate_metrics, evaluate_win_gate
+    from archolith_bench.r1.runner import ConditionResult, aggregate_metrics, evaluate_win_gate
 
     settings = MemorySettings.from_env()
     gc = GraphitiClient.from_settings(settings)
@@ -126,8 +123,6 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
     gold_ids = {m.id for m in fixture.memories}
 
     conditions: dict[str, object] = {"A_current": RetrievalTuningConfig()}
-    for alpha in ALPHA_SWEEP:
-        conditions[f"E_hybrid_a{alpha:g}"] = RetrievalTuningConfig(enable_bm25=True, hybrid_alpha=alpha)
 
     results: dict[str, ConditionResult] = {}
 

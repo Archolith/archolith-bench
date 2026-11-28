@@ -17,7 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
 
-from archolith_bench.compositional_scalar_panel import PanelError, load_panel_menhir_api
+from archolith_bench.menhir_checkout import PanelError, load_panel_menhir_api
 from archolith_bench.scalar_identity_acceptance_panel import _load_adapter
 from archolith_bench.scalar_identity_noisy_panel import _actual, load_panel
 

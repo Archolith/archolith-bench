@@ -41,7 +41,7 @@ from archolith_bench.event_history_acceptance import (  # noqa: E402
     analyze_case,
     load_menhir_event_history_api,
 )
-from archolith_bench.deterministic_scalar_shadow import (  # noqa: E402
+from archolith_bench.menhir_checkout import (  # noqa: E402
     _git_metadata,
     resolve_menhir_root,
 )
