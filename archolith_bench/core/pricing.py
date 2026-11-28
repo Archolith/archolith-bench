@@ -9,6 +9,7 @@ Where providers publish no separate cache rate, ``cached_input`` equals ``input`
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 
@@ -85,3 +86,53 @@ RATES_PER_1M: dict[str, ModelRates] = {
 FLEX_RATES_PER_1M: dict[str, ModelRates] = {
     "gpt-6-luna": ModelRates(0.05, 0.005, 0.25, 0.0625),
 }
+
+
+class UnknownModelError(KeyError):
+    """No rate is recorded for a model (at the requested tier); cost is never guessed."""
+
+
+_SNAPSHOT_SUFFIX = re.compile(r"-\d{4}-\d{2}-\d{2}$")
+
+
+def rates_for(model: str, *, tier: str = "standard") -> ModelRates:
+    """Rates for ``model`` at ``tier`` ("standard" or "flex").
+
+    Exact key first; otherwise one trailing dated-snapshot suffix (``-YYYY-MM-DD``) is
+    stripped and the exact key retried. Raises ``UnknownModelError``; never returns zero.
+    """
+    if tier == "standard":
+        table = RATES_PER_1M
+    elif tier == "flex":
+        table = FLEX_RATES_PER_1M
+    else:
+        raise ValueError(f"unknown pricing tier {tier!r}; expected 'standard' or 'flex'")
+    if model in table:
+        return table[model]
+    base = _SNAPSHOT_SUFFIX.sub("", model, count=1)
+    if base != model and base in table:
+        return table[base]
+    raise UnknownModelError(f"no {tier} rate for model {model!r}")
+
+
+def cost_usd(
+    model: str,
+    *,
+    input: int,  # noqa: A002 - mirrors provider usage field naming
+    cached_input: int = 0,
+    output: int,
+    tier: str = "standard",
+) -> float:
+    """USD cost of one call.
+
+    ``input`` is the TOTAL prompt/input tokens as providers report them (cached tokens
+    included); ``cached_input`` is the cached portion of that total, billed at the cached
+    rate. ``output`` is completion tokens. Raises ValueError on a negative count or when
+    ``cached_input > input``; UnknownModelError for an unpriced model/tier.
+    """
+    if input < 0 or cached_input < 0 or output < 0:
+        raise ValueError("token counts must be non-negative")
+    if cached_input > input:
+        raise ValueError(f"cached_input ({cached_input}) exceeds input ({input})")
+    r = rates_for(model, tier=tier)
+    return ((input - cached_input) * r.input + cached_input * r.cached_input + output * r.output) / 1e6

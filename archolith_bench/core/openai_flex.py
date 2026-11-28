@@ -18,6 +18,7 @@ from typing import Callable
 
 import httpx
 
+from archolith_bench.core.pricing import cost_usd, rates_for
 from archolith_bench.core.ratelimit import Kind, classify
 
 _RETRYABLE_STATUS = {408, 500, 502, 503, 504}
@@ -39,6 +40,7 @@ class FlexResult:
     service_tier: str | None = None  # as reported by the response; None if absent
     response_model: str | None = None
     fell_back: bool = False
+    cached_prompt_tokens: int = 0
 
 
 class FlexError(RuntimeError):
@@ -60,6 +62,7 @@ def _row_from_result(result: FlexResult) -> dict:
         "service_tier": result.service_tier,
         "response_model": result.response_model,
         "fell_back": result.fell_back,
+        "cached_prompt_tokens": result.cached_prompt_tokens,
     }
 
 
@@ -74,6 +77,7 @@ def _result_from_row(row: dict) -> FlexResult:
         service_tier=row.get("service_tier"),
         response_model=row.get("response_model"),
         fell_back=bool(row.get("fell_back", False)),
+        cached_prompt_tokens=int(row.get("cached_prompt_tokens") or 0),
     )
 
 
@@ -106,7 +110,7 @@ def run_flex(
     checkpoint: Path,
     api_key: str,
     max_usd: float,
-    rates: tuple[float, float],
+    rates: tuple[float, float] | None = None,
     workers: int = 16,
     base_url: str = "https://api.openai.com/v1",
     timeout_s: float = 900.0,
@@ -124,16 +128,30 @@ def run_flex(
     ``requests`` items are ``{"custom_id": str, "body": {...}}`` where ``body``
     is a chat.completions body WITHOUT ``model``. ``model`` and
     ``service_tier="flex"`` are always set by this client; caller body fields
-    are never overridden. Rates are (input $/1M, output $/1M) at flex prices
-    and must be passed in explicitly.
+    are never overridden.
 
-    Opt-in fallback: when ``fallback_tier`` is set (requires ``fallback_rates``),
-    a request whose capacity 429s last ``fallback_after_s`` seconds (or exhaust
-    ``max_capacity_retries``) is resent once on ``fallback_tier`` and costed at
-    ``fallback_rates``.
+    Pricing: by default (``rates=None``) each response is priced from the model via
+    ``core.pricing`` at the flex tier, with cached prompt tokens at the cached rate; an
+    unpriced model raises ``UnknownModelError`` before any request. ``rates`` (input $/1M,
+    output $/1M) is a one-release override kept for archolith-fixtures: when given, cost is
+    exactly ``prompt*rates[0] + completion*rates[1]`` with no cached discount.
+
+    Opt-in fallback: when ``fallback_tier`` is set, a request whose capacity 429s last
+    ``fallback_after_s`` seconds (or exhaust ``max_capacity_retries``) is resent once on
+    ``fallback_tier``. With ``rates`` given, ``fallback_rates`` is required and used to cost
+    it; with ``rates=None`` it is priced at the standard tier unless ``fallback_rates`` is
+    given, which wins.
     """
-    if fallback_tier is not None and fallback_rates is None:
+    if fallback_tier is not None and fallback_rates is None and rates is not None:
         raise ValueError("fallback_rates is required when fallback_tier is set")
+    if rates is None:
+        rates_for(model, tier="flex")
+        if fallback_tier is not None and fallback_rates is None:
+            # Only the standard tier has recorded rates; pricing e.g. "priority" at standard
+            # would understate spend against the cap.
+            if fallback_tier not in ("default", "auto"):
+                raise ValueError(f"fallback_tier {fallback_tier!r} needs fallback_rates (no recorded rate)")
+            rates_for(model, tier="standard")
     ids = [req["custom_id"] for req in requests]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate custom_id in requests")
@@ -190,6 +208,8 @@ def run_flex(
                     usage = data.get("usage") or {}
                     pt = int(usage.get("prompt_tokens") or 0)
                     ct = int(usage.get("completion_tokens") or 0)
+                    cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
+                    cached = min(max(cached, 0), pt)
                     content = None
                     choices = data.get("choices") or []
                     if choices:
@@ -204,9 +224,16 @@ def run_flex(
                     raise FlexError(f"response service_tier {tier!r} != 'flex' for {custom_id}: stopping run")
                 if resp_model is not None and not str(resp_model).startswith(model):
                     raise FlexError(f"response model {resp_model!r} != {model!r} for {custom_id}: stopping run")
-                used_rates = fallback_rates if fell_back else rates
-                return FlexResult(custom_id, content, pt, ct, _cost(pt, ct, used_rates),
-                                  service_tier=tier, response_model=resp_model, fell_back=fell_back)
+                if rates is not None:
+                    cost = _cost(pt, ct, fallback_rates if fell_back else rates)
+                elif fell_back and fallback_rates is not None:
+                    cost = _cost(pt, ct, fallback_rates)
+                else:
+                    cost = cost_usd(model, input=pt, cached_input=cached, output=ct,
+                                    tier="standard" if fell_back else "flex")
+                return FlexResult(custom_id, content, pt, ct, cost,
+                                  service_tier=tier, response_model=resp_model, fell_back=fell_back,
+                                  cached_prompt_tokens=cached)
             body_text = resp.text or ""
             if classify(resp.status_code, body_text) is Kind.CAPACITY:
                 if fallback_tier is not None and not fell_back:
