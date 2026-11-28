@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
-from archolith_bench.facet.models import FacetFixture
-from archolith_bench.facet.runner import (
+from archolith_bench.retrieval.facet.models import (
+    DEFAULT_FIXTURE,
+    R2_DRAFT_FIXTURE,
+    FacetFixture,
+)
+from archolith_bench.retrieval.facet.runner import (
     BASELINE_CONDITIONS,
     CONDITIONS,
     FACET_MODES,
@@ -13,8 +16,8 @@ from archolith_bench.facet.runner import (
     evaluate_promotion_gate,
 )
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "facet_demo.json"
-DRAFT = Path(__file__).resolve().parent.parent / "fixtures" / "facet_r2_draft.json"
+FIXTURE = DEFAULT_FIXTURE
+DRAFT = R2_DRAFT_FIXTURE
 
 
 def _runner() -> FacetBenchmarkRunner:
@@ -114,7 +117,7 @@ def test_gate_helper_handles_synthetic_metrics() -> None:
             "support_sufficiency": support,
         }
 
-    from archolith_bench.facet.runner import ConditionResult
+    from archolith_bench.retrieval.facet.runner import ConditionResult
 
     def cr(name, m):
         return ConditionResult(condition=name, facet_mode="gold", metrics=m)
@@ -139,7 +142,7 @@ def test_gate_helper_handles_synthetic_metrics() -> None:
 def test_hybrid_mode_closes_the_extracted_gap() -> None:
     # Priority 6: reading deterministic facets from structure/Git (hybrid) instead of
     # regexing them from prose (extracted) should recover most of gold's performance.
-    draft = Path(__file__).resolve().parent.parent / "fixtures" / "facet_r2_draft.json"
+    draft = R2_DRAFT_FIXTURE
     artifact = FacetBenchmarkRunner(FacetFixture.from_file(draft)).run(include_traces=False)
     f_extracted = artifact["modes"]["extracted"]["F_facet_meet"]["metrics"]["recall_at_5"]
     f_hybrid = artifact["modes"]["hybrid"]["F_facet_meet"]["metrics"]["recall_at_5"]

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from archolith_bench.facet.baselines import (
+from archolith_bench.retrieval.facet.baselines import (
     BM25,
     LexicalEmbeddingStub,
     file_context_rank,
@@ -10,7 +10,7 @@ from archolith_bench.facet.baselines import (
     rrf_fuse,
     tokenize,
 )
-from archolith_bench.facet.models import Memory, MemoryFacetSet, Query
+from archolith_bench.retrieval.facet.models import Memory, MemoryFacetSet, Query
 
 
 def _mem(mid: str, text: str, **facets) -> Memory:

@@ -1,6 +1,6 @@
 # archolith-bench — Project Context
 
-> **menhir R2 facet work lives here** (`archolith_bench/facet/`). For the cross-repo picture — how this
+> **menhir R2 facet work lives here** (`archolith_bench/retrieval/facet/`). For the cross-repo picture — how this
 > ties into menhir's research ladder, what's owed, what not to re-litigate — read the menhir handoff:
 > `menhir/.agent/archive/plans/chain-handoff.md`. Local R2 results + caveats: `.agent/benchmark-notes/facet-r2-demo-run.md`.
 

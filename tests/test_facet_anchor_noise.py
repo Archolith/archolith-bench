@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from archolith_bench.facet.anchor_noise import (
+from archolith_bench.retrieval.facet.anchor_noise import (
     BOILERPLATE_FILES,
     AnchorHygieneConfig,
     AnchorNoiseConfig,
     apply_anchor_hygiene,
     inject_anchor_noise,
 )
-from archolith_bench.facet.models import Memory, MemoryFacetSet
+from archolith_bench.retrieval.facet.models import Memory, MemoryFacetSet
 
 
 def _mem(mid: str, text: str, files=(), symbols=(), repo="menhir", bucket="current") -> Memory:

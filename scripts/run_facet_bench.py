@@ -7,7 +7,7 @@ and extracted facet modes, and prints the promotion-gate verdict.
 Usage:
     python scripts/run_facet_bench.py [fixture_path] [--out results/facet_run.json] [--no-traces]
 
-Defaults to the bundled DEMO fixture (`fixtures/facet_demo.json`). The demo is a
+Defaults to the bundled DEMO fixture (`archolith_bench/retrieval/facet/fixtures/facet_demo.json`). The demo is a
 smoke/illustration corpus, not the benchmark fixture — see the fixture's own
 description and `.agent/benchmark-notes/facet-r2-demo-run.md`.
 
@@ -28,10 +28,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from archolith_bench.facet.models import FacetFixture  # noqa: E402
-from archolith_bench.facet.runner import BASELINE_CONDITIONS, FacetBenchmarkRunner  # noqa: E402
+from archolith_bench.retrieval.facet.models import DEFAULT_FIXTURE, FacetFixture  # noqa: E402
+from archolith_bench.retrieval.facet.runner import BASELINE_CONDITIONS, FacetBenchmarkRunner  # noqa: E402
 
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "facet_demo.json"
 BENCH_ENV = REPO_ROOT / ".env"
 
 
@@ -59,7 +58,7 @@ def _cosine(a: list[float], b: list[float]) -> float:
 class OpenAIEmbeddingScorer:
     """Real EmbeddingScorer: OpenAI text-embedding-3-small + cosine, cached by text.
 
-    Implements the ``archolith_bench.facet.baselines.EmbeddingScorer`` protocol so it
+    Implements the ``archolith_bench.retrieval.facet.baselines.EmbeddingScorer`` protocol so it
     drops into conditions B/C/E in place of the offline LexicalEmbeddingStub. Only
     constructed when ``--embedder openai`` is passed, so the package stays offline /
     CI-pure. Every distinct text is embedded once and reused across queries/modes.

@@ -29,8 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from archolith_bench.facet.models import ALL_FACETS, FacetFixture  # noqa: E402
-from archolith_bench.facet.runner import FacetBenchmarkRunner  # noqa: E402
+from archolith_bench.retrieval.facet.models import ALL_FACETS, R2_DRAFT_FIXTURE, FacetFixture  # noqa: E402
+from archolith_bench.retrieval.facet.runner import FacetBenchmarkRunner  # noqa: E402
 
 K = 5
 SCOPE_ONLY = {"repo", "project", "namespace", "belief_bucket", "valid_time", "learned_time"}
@@ -66,7 +66,7 @@ def _f_traces(fixture: FacetFixture, embedder) -> dict[str, dict[str, dict]]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("fixture", nargs="?", default=str(REPO_ROOT / "fixtures" / "facet_r2_draft.json"))
+    parser.add_argument("fixture", nargs="?", default=str(R2_DRAFT_FIXTURE))
     parser.add_argument("--embedder", choices=["stub", "openai"], default="stub")
     args = parser.parse_args(argv)
 

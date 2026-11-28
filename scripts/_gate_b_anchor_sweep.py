@@ -23,14 +23,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from archolith_bench.facet.anchor_noise import (  # noqa: E402
+from archolith_bench.retrieval.facet.anchor_noise import (  # noqa: E402
     AnchorHygieneConfig,
     AnchorNoiseConfig,
     apply_anchor_hygiene,
     inject_anchor_noise,
 )
-from archolith_bench.facet.models import FacetFixture  # noqa: E402
-from archolith_bench.facet.runner import FacetBenchmarkRunner  # noqa: E402
+from archolith_bench.retrieval.facet.models import R2_DRAFT_FIXTURE, FacetFixture  # noqa: E402
+from archolith_bench.retrieval.facet.runner import FacetBenchmarkRunner  # noqa: E402
 
 MODE = "hybrid"
 _METRICS = ("recall_at_5", "wrong_scope_injection_rate", "support_sufficiency", "stale_hit_rate")
@@ -50,7 +50,7 @@ def _run(fixture, embedder, transform) -> tuple[dict, dict, dict]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("fixture", nargs="?", default=str(REPO_ROOT / "fixtures" / "facet_r2_draft.json"))
+    parser.add_argument("fixture", nargs="?", default=str(R2_DRAFT_FIXTURE))
     parser.add_argument("--embedder", choices=["stub", "openai"], default="stub")
     parser.add_argument("--target-anchors", type=int, default=9)
     args = parser.parse_args(argv)

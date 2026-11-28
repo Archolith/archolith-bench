@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from archolith_bench.facet.extractor import ExtractorConfig, FacetExtractor
-from archolith_bench.facet.models import Memory, MemoryFacetSet
+from archolith_bench.retrieval.facet.extractor import ExtractorConfig, FacetExtractor
+from archolith_bench.retrieval.facet.models import Memory, MemoryFacetSet
 
 
 def test_extract_files_symbols_tests() -> None:

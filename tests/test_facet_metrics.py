@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from archolith_bench.facet import metrics as M
-from archolith_bench.facet.models import Memory, MemoryFacetSet, Query
+from archolith_bench.retrieval.facet import metrics as M
+from archolith_bench.retrieval.facet.models import Memory, MemoryFacetSet, Query
 
 
 def _mem(mid: str, **facets) -> Memory:
