@@ -52,7 +52,6 @@ DIR_UNITS = {
     "beacon_eval": "beacon_eval",
     "engineering_evidence": "engineering_evidence",
     "r1": "r1",
-    "facet": "facet",
     "r3": "r3",
     "suites": "context_proxy",
 }

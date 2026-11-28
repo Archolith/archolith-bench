@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
-from archolith_bench.facet.models import FacetFixture, Memory, MemoryFacetSet, Query
+from archolith_bench.retrieval.facet.models import (
+    DEFAULT_FIXTURE,
+    FacetFixture,
+    Memory,
+    MemoryFacetSet,
+    Query,
+)
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "facet_demo.json"
+FIXTURE = DEFAULT_FIXTURE
 
 
 def test_facetset_from_dict_coerces_sets_and_scalars() -> None:

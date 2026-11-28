@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
-from archolith_bench.facet.models import FacetFixture, Memory, MemoryFacetSet, Query
-from archolith_bench.facet.validate import validate_fixture
+from archolith_bench.retrieval.facet.models import (
+    DEFAULT_FIXTURE,
+    R2_DRAFT_FIXTURE,
+    FacetFixture,
+    Memory,
+    MemoryFacetSet,
+    Query,
+)
+from archolith_bench.retrieval.facet.validate import validate_fixture
 
-DRAFT = Path(__file__).resolve().parent.parent / "fixtures" / "facet_r2_draft.json"
-DEMO = Path(__file__).resolve().parent.parent / "fixtures" / "facet_demo.json"
+DRAFT = R2_DRAFT_FIXTURE
+DEMO = DEFAULT_FIXTURE
 
 
 def _mem(mid: str, text: str = "t", **facets) -> Memory:

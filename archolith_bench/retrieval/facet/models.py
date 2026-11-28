@@ -17,6 +17,9 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "facet_demo.json"
+R2_DRAFT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "facet_r2_draft.json"
+
 SET_FACETS: tuple[str, ...] = (
     "actor",
     "object",

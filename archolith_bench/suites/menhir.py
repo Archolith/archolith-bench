@@ -65,10 +65,10 @@ def run_r2_facet(
     no_traces: bool = False,
     facet_scope: str = "all",
 ) -> dict:
-    from ..facet.models import FacetFixture
-    from ..facet.runner import FacetBenchmarkRunner
+    from ..retrieval.facet.models import DEFAULT_FIXTURE, FacetFixture
+    from ..retrieval.facet.runner import FacetBenchmarkRunner
 
-    fixture = FacetFixture.from_file(fixture_path or FIXTURES / "facet_demo.json")
+    fixture = FacetFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     if facet_scope == "regular":
         fixture = _strip_structural_facets(fixture)
     return FacetBenchmarkRunner(fixture).run(include_traces=not no_traces)
