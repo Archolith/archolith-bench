@@ -9,22 +9,16 @@ from __future__ import annotations
 
 import json
 import os
-import socket
-import subprocess
-import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 from ..build.config import apply_env_overrides, resolve_yaml, resolved_record
-from ..build.pipeline import http_ok, stop, wait_http
+from ..core import serve as core_serve
+from ..core.serve import Launch, ServeError, http_ok, serve_bin  # noqa: F401 - re-exported for callers
 
 # config.sh's default for LME_NEO4J_PW (a local throwaway graph password, not a credential).
 _DEFAULT_NEO4J_PW = "lmedata123"
-
-
-class ServeError(RuntimeError):
-    pass
 
 
 def graph_settings(build_yaml: str | Path, environ: dict[str, str]) -> dict[str, str]:
@@ -66,19 +60,6 @@ def graph_record(build_yaml: str | Path, environ: dict[str, str], results_dir: s
     for key in GRAPH_BUILD_KEYS:
         record[f"build_{key}"] = ident.get(key) or None
     return record
-
-
-def serve_bin(tree: Path, fallback: str | None) -> str:
-    """The tree's own venv ``menhir`` when it has one (a branch may guard interpreter identity),
-    else ``fallback``."""
-    for name in ("menhir.exe", "menhir"):
-        for sub in ("Scripts", "bin"):
-            candidate = tree / ".venv" / sub / name
-            if candidate.is_file():
-                return str(candidate)
-    if not fallback:
-        raise ServeError(f"{tree} has no .venv menhir; pass --menhir-bin (or set MENHIR_MAIN_BIN)")
-    return fallback
 
 
 def serve_env(
@@ -125,14 +106,6 @@ def serve_env(
     return env
 
 
-def _bolt_open(port: str) -> bool:
-    try:
-        with socket.create_connection(("127.0.0.1", int(port)), timeout=5):
-            return True
-    except OSError:
-        return False
-
-
 @contextmanager
 def served_menhir(
     tree: Path,
@@ -156,31 +129,14 @@ def served_menhir(
         raise ServeError(f"no src/menhir under {tree}")
     if not openai_key:
         raise ServeError("serving needs OPENAI_API_KEY (recall embeds the query)")
-    url = f"http://127.0.0.1:{port}"
-    # Something already answering would pass our health check while our serve fails to bind.
-    if http_ok(f"{url}/api/health"):
-        raise ServeError(f"something already serves {url}; stop it or pick another --serve-port")
-    if not _bolt_open(graph["bolt"]):
-        raise ServeError(f"no Neo4j on bolt 127.0.0.1:{graph['bolt']} ({graph['neo4j_name']}); "
-                         "start the built graph (and its tunnel) first")
-    binary = serve_bin(tree, menhir_bin)
     log_dir = out_dir / "menhir-logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(prefix="staged-empty-env-", delete=False) as handle:
-        env_file = Path(handle.name)
+    # core.serve overrides ENV_FILE with its own fresh empty file; this value is never used.
     env = serve_env(tree, port=port, graph=graph, openai_key=openai_key, log_dir=log_dir,
-                    telemetry_db=out_dir / "mcp_telemetry.db", env_file=env_file,
+                    telemetry_db=out_dir / "mcp_telemetry.db", env_file=Path(os.devnull),
                     base=dict(os.environ if base is None else base))
     env.update(env_overrides or {})
-    proc: subprocess.Popen | None = None
-    try:
-        proc = subprocess.Popen([binary, "serve", "--port", str(port)], cwd=str(tree), env=env)
-        if not wait_http(f"{url}/api/health", health_tries, alive=lambda: proc.poll() is None):
-            raise ServeError(f"menhir from {tree} did not become healthy on {url}")
-        if proc.poll() is not None:
-            raise ServeError(f"our menhir exited, yet {url} answers; refusing")
-        yield url
-    finally:
-        if proc is not None:
-            stop(proc)
-        env_file.unlink(missing_ok=True)
+    launch = Launch.tree(tree, port=port, fallback_bin=menhir_bin)
+    with core_serve.served_menhir(launch, port=port, env=env, health_s=health_tries * 2,
+                                  bolt_uri=f"bolt://localhost:{graph['bolt']}") as served:
+        yield served.url

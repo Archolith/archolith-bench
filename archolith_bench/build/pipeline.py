@@ -20,12 +20,16 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
-import urllib.request
+import time  # noqa: F401 - tests patch pipeline.time.sleep
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+
+# build/__main__ spawns pipeline.py by path; only then is the repo root missing from sys.path.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from archolith_bench.core.serve import http_ok, wait_http  # noqa: E402
 
 LME_DIR = Path(__file__).resolve().parents[2] / "scripts" / "longmemeval"
 LIB = LME_DIR / "lib"
@@ -519,24 +523,6 @@ def _docker_ok(args: list[str], env: dict[str, str]) -> bool:
 def container_running(name: str, env: dict[str, str]) -> bool:
     _, out = _out(["docker", "container", "inspect", "--format", "{{.State.Running}}", name], env=env)
     return out == "true"
-
-
-def http_ok(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(url, timeout=5) as resp:  # noqa: S310 - loopback health URL
-            return 200 <= resp.status < 300
-    except (OSError, ValueError):
-        return False
-
-
-def wait_http(url: str, tries: int, *, alive=lambda: True) -> bool:
-    for _ in range(tries):
-        if http_ok(url):
-            return True
-        if not alive():
-            return False
-        time.sleep(2)
-    return http_ok(url)
 
 
 def git_facts(repo: str, env: dict[str, str], pathspecs: list[str]) -> tuple[str, bool, int, list[str]]:

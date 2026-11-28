@@ -20,15 +20,16 @@ from __future__ import annotations
 
 import json
 import os
-import signal
 import socket
 import subprocess
 import sys
 import threading
-import time
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..core.serve import Launch, ServeError, served_menhir, stop_tree
+from ..core.targets import ProdBoltRefused, TargetRefused
 from .budget_proxy import BudgetProxy
 from .compare import compare_results, load_baseline
 from .card import render_pr_card
@@ -41,7 +42,7 @@ class OrchestratorConfig:
     head_sha: str
     pr_author: str = "unknown"
     repo_root: str = "."
-    menhir_port: int = 8090
+    menhir_port: int = 18090
     proxy_port: int = 8765
     neo4j_uri: str = "bolt://localhost:7689"
     neo4j_user: str = "neo4j"
@@ -105,7 +106,7 @@ def run_bench_for_pr(config: OrchestratorConfig) -> OrchestratorResult:
 
     def kill_menhir_for_budget() -> None:
         if menhir_proc is not None:
-            _kill_process_tree(menhir_proc)
+            stop_tree(menhir_proc)
 
     proxy = BudgetProxy(
         api_key=api_key,
@@ -125,15 +126,35 @@ def run_bench_for_pr(config: OrchestratorConfig) -> OrchestratorResult:
 
     watchdog_stop = threading.Event()
     watchdog: threading.Thread | None = None
+    stack = ExitStack()
     try:
         # ─── 3. Start menhir (if not externally provided) ──────────
         if not config.skip_menhir_start:
+            if not config.menhir_dir:
+                print("[bench] no Menhir worktree supplied", file=sys.stderr, flush=True)
+                return _fail(runs_dir, "failed to start menhir subprocess")
+            if not config.menhir_python:
+                print("[bench] no Menhir Python supplied", file=sys.stderr, flush=True)
+                return _fail(runs_dir, "failed to start menhir subprocess")
+            if not Path(config.menhir_python).is_file():
+                print(f"[bench] Menhir Python not found: {config.menhir_python}", file=sys.stderr, flush=True)
+                return _fail(runs_dir, "failed to start menhir subprocess")
             if not _is_port_available(config.menhir_port):
                 return _fail(runs_dir, f"menhir port {config.menhir_port} is already in use")
             menhir_env = _build_menhir_env(config, proxy.base_url)
-            menhir_proc = _start_menhir(config, menhir_env, runs_dir)
-            if menhir_proc is None:
-                return _fail(runs_dir, "failed to start menhir subprocess")
+            launch = Launch.python_module(config.menhir_python, source_dir=Path(config.menhir_dir))
+            try:
+                served = stack.enter_context(served_menhir(
+                    launch,
+                    port=config.menhir_port,
+                    env=menhir_env,
+                    health_s=config.menhir_startup_seconds,
+                    bolt_uri=config.neo4j_uri,
+                    log_dir=runs_dir,
+                ))
+            except (TargetRefused, ProdBoltRefused, ServeError) as e:
+                return _fail(runs_dir, str(e))
+            menhir_proc = served.proc
 
             watchdog = threading.Thread(
                 target=_watch_budget,
@@ -142,14 +163,6 @@ def run_bench_for_pr(config: OrchestratorConfig) -> OrchestratorResult:
                 daemon=True,
             )
             watchdog.start()
-
-            # Reject an early-exiting child instead of accepting an unrelated
-            # service that happens to be listening on the configured port.
-            ok = _wait_for_health(menhir_proc, config.menhir_port, config.menhir_startup_seconds)
-            if not ok:
-                if menhir_proc.poll() is not None:
-                    return _fail(runs_dir, f"menhir subprocess exited early ({menhir_proc.returncode})")
-                return _fail(runs_dir, f"menhir did not become healthy within {config.menhir_startup_seconds}s")
             print(f"[bench] menhir healthy on :{config.menhir_port}", flush=True)
 
         # ─── 4. Run stratified slice ──────────────────────────────
@@ -239,8 +252,7 @@ def run_bench_for_pr(config: OrchestratorConfig) -> OrchestratorResult:
         watchdog_stop.set()
         if watchdog is not None:
             watchdog.join(timeout=2.0)
-        if menhir_proc is not None:
-            _kill_process_tree(menhir_proc)
+        stack.close()
         proxy.stop()
 
 
@@ -271,53 +283,6 @@ def _build_menhir_env(config: OrchestratorConfig, proxy_base_url: str) -> dict[s
     env["HOME"] = str(fake_home)
     env["USERPROFILE"] = str(fake_home)
     return env
-
-
-def _start_menhir(config: OrchestratorConfig, env: dict[str, str], runs_dir: Path) -> subprocess.Popen | None:
-    """Start the PR's menhir from the worktree."""
-    if not config.menhir_dir:
-        print("[bench] no Menhir worktree supplied", file=sys.stderr, flush=True)
-        return None
-    menhir_dir = config.menhir_dir
-    if not config.menhir_python:
-        print("[bench] no Menhir Python supplied", file=sys.stderr, flush=True)
-        return None
-    menhir_python = Path(config.menhir_python)
-    if not menhir_python.is_file():
-        print(f"[bench] Menhir Python not found: {menhir_python}", file=sys.stderr, flush=True)
-        return None
-    stdout_path = runs_dir / "menhir-stdout.log"
-    stderr_path = runs_dir / "menhir-stderr.log"
-    stdout_fp = stdout_path.open("w", encoding="utf-8")
-    stderr_fp = stderr_path.open("w", encoding="utf-8")
-    try:
-        return subprocess.Popen(
-            [str(menhir_python), "-m", "menhir", "serve"],
-            cwd=menhir_dir,
-            env=env,
-            stdout=stdout_fp,
-            stderr=stderr_fp,
-        )
-    except (OSError, FileNotFoundError) as e:
-        print(f"[bench] failed to start menhir: {e}", file=sys.stderr, flush=True)
-        return None
-
-
-def _wait_for_health(proc: subprocess.Popen, port: int, timeout_s: float) -> bool:
-    import httpx
-    deadline = time.time() + timeout_s
-    url = f"http://127.0.0.1:{port}/api/health"
-    while time.time() < deadline:
-        if proc.poll() is not None:
-            return False
-        try:
-            r = httpx.get(url, timeout=2.0)
-            if r.status_code == 200 and proc.poll() is None:
-                return True
-        except httpx.HTTPError:
-            pass
-        time.sleep(1.0)
-    return False
 
 
 def _is_port_available(port: int) -> bool:
@@ -398,22 +363,6 @@ def _run_dry_run(
         card_md=card,
         results_path=str(results_path),
     )
-
-
-def _kill_process_tree(proc: subprocess.Popen) -> None:
-    try:
-        if proc.poll() is None:
-            if os.name == "nt":
-                # Windows: taskkill the whole tree
-                subprocess.run(
-                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                    capture_output=True, timeout=10,
-                )
-            else:
-                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-            proc.wait(timeout=10)
-    except (subprocess.TimeoutExpired, ProcessLookupError, OSError):
-        pass
 
 
 def _fail(runs_dir: Path, reason: str) -> OrchestratorResult:

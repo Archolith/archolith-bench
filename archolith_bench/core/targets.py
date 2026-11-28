@@ -56,6 +56,20 @@ DEFAULT_ALLOWED_PORTS: frozenset[int] = frozenset({
     8120,  # throwaway menhir HTTP used by the answer A/B
     8150,  # throwaway menhir HTTP used by the packet-shape panel
     8122,  # throwaway menhir HTTP used by run_date_smoke.sh (LME_PORT_BUILD)
+    18090,  # CI PR bench menhir (ci/orchestrator)
+    8101,  # throwaway menhir HTTP used by the overnight A/B (_overnight_ab.py, _run_lme_variant.sh)
+    8112,  # throwaway menhir HTTP used by analysis/answer_matrix.sh (LME_PORT_MATRIX)
+    8113,  # throwaway menhir HTTP used by analysis/msc_sweep.sh (LME_PORT_MSC)
+    8119,  # throwaway menhir HTTP used by analysis/entropy.sh (LME_PORT_ENTROPY)
+    8121,  # throwaway menhir HTTP used by analysis/answer_ab_confirm.sh (AB_PORT)
+    8123,  # throwaway menhir HTTP used by run_suburbs_fixture.sh (LME_PORT_BUILD)
+    8124,  # throwaway menhir HTTP used by run_knowledge_update_buildout.sh (LME_PORT_BUILD)
+    8125,  # throwaway menhir HTTP used by run_knowledge_update_buildout.sh (LME_KU_RECALL_PORT)
+    18096,  # throwaway menhir HTTP used by the longitudinal sprint serve (run_longitudinal_sprint_bench.py)
+    18195,  # throwaway Neo4j bolt for the sprint-v2 graph (#79)
+    7693,  # throwaway Neo4j bolt used by run_suburbs_fixture.sh (LME_BOLT)
+    7694,  # throwaway Neo4j bolt used by run_knowledge_update_buildout.sh (LME_BOLT)
+    7703,  # throwaway Neo4j bolt used by run_date_smoke.sh (LME_BOLT)
 })
 
 # Real services. Refused on every host, and no opt-in can lift them -- the

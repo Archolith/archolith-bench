@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.build import pipeline
+from archolith_bench.core import serve as core_serve
 
 # ---------------------------------------------------------------------------
 # A recorded run
@@ -162,6 +163,7 @@ def run_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, supported: boo
     monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
     monkeypatch.setattr(pipeline.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(pipeline, "http_ok", fake_http)
+    monkeypatch.setattr(core_serve, "http_ok", fake_http)
     monkeypatch.setattr(pipeline.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(pipeline, "openai_key", lambda s, env: "sk-test")
     try:
