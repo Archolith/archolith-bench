@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+echo "answer_matrix.sh: retired - its arms vary MENHIR_FRONTIER_FACT_EDGES and _FACT_EDGE_MODE (removed 2026-10-27) and MENHIR_FRONTIER_ORACLE_RANKING (always on since 2026-10-20), so every arm now runs the same Menhir. Kept for reference until the reorg archives it (#55)." >&2
+exit 2
 # Stratified answer-accuracy matrix: separate retrieval from generation across configs & types.
 # Configs (menhir serve env):
 #   node_plain : fact_edges off, frontier oracle OFF   -> boring node-only baseline
