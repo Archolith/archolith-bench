@@ -1,0 +1,5 @@
+# Fixtures and run evidence stay local (owner, 2026-11-28).
+fixtures/
+evidence/
+reader-comparison/live-fixtures.json
+reader-comparison/review/
