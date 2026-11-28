@@ -7,7 +7,7 @@ scores it deterministically. The expected headline is `failed_approach_surfaced`
 Usage:
     python scripts/run_l4_bench.py [fixture_path] [--out results/l4_run.json]
 
-Defaults to the bundled demo fixture (`fixtures/l4_failure_demo.json`).
+Defaults to the bundled demo fixture (`archolith_bench/artifacts/l4/fixtures/l4_failure_demo.json`).
 """
 
 from __future__ import annotations
@@ -21,10 +21,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from archolith_bench.l4.models import ArtifactFixture  # noqa: E402
-from archolith_bench.l4.runner import CONDITIONS, METRIC_KEYS, run_l4_benchmark  # noqa: E402
-
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "l4_failure_demo.json"
+from archolith_bench.artifacts.l4.models import ArtifactFixture  # noqa: E402
+from archolith_bench.artifacts.l4.runner import (  # noqa: E402
+    CONDITIONS,
+    DEFAULT_FIXTURE,
+    METRIC_KEYS,
+    run_l4_benchmark,
+)
 
 
 def _print_table(artifact: dict) -> None:

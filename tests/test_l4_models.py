@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from archolith_bench.l4.models import Artifact, ArtifactType, Evidence, Source, Status
+from archolith_bench.artifacts.l4.models import Artifact, ArtifactType, Evidence, Source, Status
 
 
 def test_evidence_roundtrip_and_structural() -> None:

@@ -18,10 +18,13 @@ the agent avoid the known dead end". Pure-Python, deterministic.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .brief import ColdStartBriefV0, build_brief
 from .memory_oracle import MemoryOracle
 from .models import Artifact, ArtifactFixture
+
+DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "l4_failure_demo.json"
 
 CONDITIONS = ("without_l4", "with_l4")
 

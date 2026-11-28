@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from archolith_bench.l4.models import ArtifactType, Evidence, Source, Status
-from archolith_bench.l4.mutator import ArtifactMutator, MutatorError
+from archolith_bench.artifacts.l4.models import ArtifactType, Evidence, Source, Status
+from archolith_bench.artifacts.l4.mutator import ArtifactMutator, MutatorError
 
 _EV = [Evidence(kind="git", ref="e8da67d")]
 

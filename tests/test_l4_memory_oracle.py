@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from archolith_bench.l4.memory_oracle import ArtifactMatch, MemoryOracle
-from archolith_bench.l4.models import Artifact, ArtifactType, Evidence, Source, Status
+from archolith_bench.artifacts.l4.memory_oracle import ArtifactMatch, MemoryOracle
+from archolith_bench.artifacts.l4.models import Artifact, ArtifactType, Evidence, Source, Status
 
 _EV = [Evidence(kind="git", ref="e8da67d")]
 
