@@ -1,6 +1,6 @@
 # Beacon View Contract and Full-500 Gate
 
-**Status:** PLANNED — implementation and paid run not started
+**Status:** DEFERRED (2026-09-15 — see blockquote below; build-time source adapter ships first)
 **Date:** 2026-08-09
 **Owner:** Cross-repository follow-up (`beacon`, `menhir`, `archolith-bench`)
 **Parent roadmap:** Beacon `docs/beacon-functional-product-roadmap.md` (v0.5 dynamic/temporal
