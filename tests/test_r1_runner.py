@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.r1.models import R1Fixture, R1Memory, R1Query
-from archolith_bench.r1.runner import (
+from archolith_bench.retrieval.r1.models import R1Fixture, R1Memory, R1Query
+from archolith_bench.retrieval.r1.runner import (
     ConditionResult,
     R1BenchmarkRunner,
     build_stub_conditions,
@@ -13,7 +13,7 @@ from archolith_bench.r1.runner import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEMO = REPO_ROOT / "fixtures" / "r1_demo.json"
+DEMO = REPO_ROOT / "archolith_bench" / "retrieval" / "r1" / "fixtures" / "r1_demo.json"
 
 
 def _cr(name: str, *, exact: float, symbol: float, stale: float, scope: float) -> ConditionResult:

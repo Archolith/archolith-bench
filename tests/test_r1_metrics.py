@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from archolith_bench.r1 import metrics as M
-from archolith_bench.r1.models import R1Memory, R1Query
+from archolith_bench.retrieval.r1 import metrics as M
+from archolith_bench.retrieval.r1.models import R1Memory, R1Query
 
 
 def _mem(mid: str, **kw) -> R1Memory:

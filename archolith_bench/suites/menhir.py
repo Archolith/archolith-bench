@@ -26,10 +26,10 @@ def ensure_menhir_frontier_path() -> None:
 
 
 def run_r1(fixture_path: Path | None = None, *, k: int = 5) -> dict:
-    from ..r1.models import R1Fixture
-    from ..r1.runner import R1BenchmarkRunner, build_stub_conditions
+    from ..retrieval.r1.models import DEFAULT_FIXTURE, R1Fixture
+    from ..retrieval.r1.runner import R1BenchmarkRunner, build_stub_conditions
 
-    fixture = R1Fixture.from_file(fixture_path or FIXTURES / "r1_demo.json")
+    fixture = R1Fixture.from_file(fixture_path or DEFAULT_FIXTURE)
     return R1BenchmarkRunner(fixture, build_stub_conditions(fixture), k=k).run()
 
 

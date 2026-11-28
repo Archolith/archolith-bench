@@ -93,7 +93,7 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
     from menhir.services.recall_service import RecallService
     from menhir.services.scoring_service import ScoringService
 
-    from archolith_bench.r1.runner import ConditionResult, aggregate_metrics, evaluate_win_gate
+    from archolith_bench.retrieval.r1.runner import ConditionResult, aggregate_metrics, evaluate_win_gate
 
     settings = MemorySettings.from_env()
     gc = GraphitiClient.from_settings(settings)
@@ -186,8 +186,10 @@ def _print_table(artifact: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from archolith_bench.retrieval.r1.models import DEFAULT_FIXTURE
+
     parser = argparse.ArgumentParser(description="Run the LIVE R1 ladder against the throwaway graph.")
-    parser.add_argument("fixture", nargs="?", default=str(REPO_ROOT / "fixtures" / "r1_demo.json"),
+    parser.add_argument("fixture", nargs="?", default=str(DEFAULT_FIXTURE),
                         help="R1 fixture JSON (needs queries + gold labels)")
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument("--candidate-k", type=int, default=50)
@@ -202,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     _bootstrap_env()
     _check_throwaway()
 
-    from archolith_bench.r1.models import R1Fixture
+    from archolith_bench.retrieval.r1.models import R1Fixture
 
     fixture = R1Fixture.from_file(fixture_path)
     if not fixture.queries:

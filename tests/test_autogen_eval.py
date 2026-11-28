@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from archolith_bench.r1.autogen_eval import (
+from archolith_bench.retrieval.r1.autogen_eval import (
     CorpusNode,
     build_eval_set,
     build_paraphrase_prompt,

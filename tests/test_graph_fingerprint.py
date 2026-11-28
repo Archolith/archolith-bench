@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from archolith_bench.r1.graph_fingerprint import (
+from archolith_bench.retrieval.r1.graph_fingerprint import (
     WRITE_SENSITIVE_PROBES,
     GraphWriteFingerprint,
     assert_no_writes,
