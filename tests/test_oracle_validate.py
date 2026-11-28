@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.oracle.models import OracleFixture, OracleMemory, OracleQuery
-from archolith_bench.oracle.validate import has_errors, validate_oracle_fixture
+from archolith_bench.retrieval.oracle.models import OracleFixture, OracleMemory, OracleQuery
+from archolith_bench.retrieval.oracle.validate import has_errors, validate_oracle_fixture
 
-FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+FIXTURES = Path(__file__).resolve().parent.parent / "archolith_bench" / "retrieval" / "oracle" / "fixtures"
 
 
 def _codes(findings) -> set[str]:

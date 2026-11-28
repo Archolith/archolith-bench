@@ -23,6 +23,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Mapping
 
+DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "oracle_demo.json"
+
 # Scope keys define *where* a memory lives. A disagreement on any of these between
 # query and candidate is the wrong-scope signal.
 SCOPE_KEYS: tuple[str, ...] = ("repo", "branch", "project", "namespace")

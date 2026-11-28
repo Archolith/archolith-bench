@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from archolith_bench.oracle.models import (
+from archolith_bench.retrieval.oracle.models import (
     CandidateMemory,
     OracleMemory,
     OraclePolarity,
     OracleTarget,
     QueryContext,
 )
-from archolith_bench.oracle.oracles import (
+from archolith_bench.retrieval.oracle.oracles import (
     EvidenceOracle,
     ScopeOracle,
     SemanticOracle,

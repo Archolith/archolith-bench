@@ -84,11 +84,11 @@ def run_r3_belief(fixture_path: Path | None = None) -> dict:
 
 
 def run_oracle(fixture_path: Path | None = None, *, no_traces: bool = False) -> dict:
-    from ..oracle.models import OracleFixture
-    from ..oracle.runner import OracleBenchmarkRunner
-    from ..oracle.validate import has_errors, validate_oracle_fixture
+    from ..retrieval.oracle.models import DEFAULT_FIXTURE, OracleFixture
+    from ..retrieval.oracle.runner import OracleBenchmarkRunner
+    from ..retrieval.oracle.validate import has_errors, validate_oracle_fixture
 
-    fixture = OracleFixture.from_file(fixture_path or FIXTURES / "oracle_demo.json")
+    fixture = OracleFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     findings = validate_oracle_fixture(fixture)
     if has_errors(findings):
         raise ValueError("oracle fixture has validation errors: " + "; ".join(str(f) for f in findings))
@@ -96,11 +96,11 @@ def run_oracle(fixture_path: Path | None = None, *, no_traces: bool = False) -> 
 
 
 def run_intent(fixture_path: Path | None = None) -> dict:
-    from ..intent.models import IntentFixture
-    from ..intent.runner import IntentBenchmarkRunner
-    from ..intent.validate import has_errors, validate_intent_fixture
+    from ..retrieval.intent.models import DEFAULT_FIXTURE, IntentFixture
+    from ..retrieval.intent.runner import IntentBenchmarkRunner
+    from ..retrieval.intent.validate import has_errors, validate_intent_fixture
 
-    fixture = IntentFixture.from_file(fixture_path or FIXTURES / "intent_floor_corpus.json")
+    fixture = IntentFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     findings = validate_intent_fixture(fixture)
     if has_errors(findings):
         raise ValueError("intent fixture has validation errors: " + "; ".join(str(f) for f in findings))

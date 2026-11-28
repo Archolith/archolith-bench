@@ -53,13 +53,11 @@ DIR_UNITS = {
     "engineering_evidence": "engineering_evidence",
     "r1": "r1",
     "facet": "facet",
-    "oracle": "oracle",
-    "intent": "intent",
     "r3": "r3",
     "suites": "context_proxy",
 }
 # Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
-AREAS = {"artifacts", "belief_time"}
+AREAS = {"artifacts", "belief_time", "retrieval"}
 for _name in _TOP_DIRS - AREAS:
     DIR_UNITS.setdefault(_name, _name)
 

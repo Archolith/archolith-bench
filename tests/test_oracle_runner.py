@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.oracle.models import OracleFixture
-from archolith_bench.oracle.runner import CONDITIONS, OracleBenchmarkRunner, run_ablation
+from archolith_bench.retrieval.oracle.models import OracleFixture
+from archolith_bench.retrieval.oracle.runner import CONDITIONS, OracleBenchmarkRunner, run_ablation
 
-FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+FIXTURES = Path(__file__).resolve().parent.parent / "archolith_bench" / "retrieval" / "oracle" / "fixtures"
 FIXTURE = FIXTURES / "oracle_demo.json"
 HARD_FIXTURE = FIXTURES / "oracle_hard.json"
 CORRELATED_FIXTURE = FIXTURES / "oracle_correlated.json"

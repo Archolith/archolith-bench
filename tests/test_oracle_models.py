@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.oracle.models import (
+from archolith_bench.retrieval.oracle.models import (
     CandidateMemory,
     OracleFixture,
     OracleMemory,
@@ -12,7 +12,7 @@ from archolith_bench.oracle.models import (
     QueryContext,
 )
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "oracle_demo.json"
+FIXTURE = Path(__file__).resolve().parent.parent / "archolith_bench" / "retrieval" / "oracle" / "fixtures" / "oracle_demo.json"
 
 
 def test_memory_from_dict_roundtrip_fields() -> None:
