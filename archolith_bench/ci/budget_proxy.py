@@ -32,6 +32,35 @@ from archolith_bench.core.pricing import UnknownModelError, cost_usd, rates_for
 ALLOWED_PATHS = frozenset({"/v1/chat/completions", "/v1/embeddings"})
 
 
+def _usage_document(content: bytes) -> dict:
+    """The response JSON, or for an SSE stream the last ``data:`` chunk that carries usage.
+
+    A stream sent with ``stream_options.include_usage`` ends with a chunk whose ``usage`` is
+    set (earlier chunks have ``usage: null``). Its ``service_tier`` is taken from the same chunk.
+    """
+    try:
+        doc = json.loads(content)
+    except ValueError:
+        doc = None
+    if isinstance(doc, dict):
+        return doc
+    found: dict = {}
+    for line in content.decode("utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        payload = line[len("data:"):].strip()
+        if payload == "[DONE]":
+            continue
+        try:
+            chunk = json.loads(payload)
+        except ValueError:
+            continue
+        if isinstance(chunk, dict) and chunk.get("usage"):
+            found = chunk
+    return found
+
+
 class BudgetState:
     """Shared mutable state for the budget proxy. Thread-safe via a lock."""
 
@@ -187,6 +216,10 @@ class _ProxyHandler(BaseHTTPRequestHandler):
 
     def _handle(self) -> None:
         path = self.path.split("?")[0]
+        # Read the body before any refusal: answering with it unread lets the OS reset the
+        # connection while the client is still sending (WinError 10053 on Windows).
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length) if length > 0 else b""
         if path not in ALLOWED_PATHS:
             self.state.write_trace({"blocked": path, "method": "POST", "reason": "path not allowed"})
             self._send_json(403, {"error": f"only {sorted(ALLOWED_PATHS)} allowed by bench proxy"})
@@ -195,9 +228,6 @@ class _ProxyHandler(BaseHTTPRequestHandler):
         if self.state.is_killed():
             self._send_cap_exceeded(str(self.state.kill_reason))
             return
-
-        length = int(self.headers.get("Content-Length", "0"))
-        body = self.rfile.read(length) if length > 0 else b""
 
         model: str | None = None
         try:
@@ -216,6 +246,18 @@ class _ProxyHandler(BaseHTTPRequestHandler):
                     "message": f"no rate recorded for model {model!r}; refusing so the cap can be kept",
                 }})
                 return
+        if isinstance(parsed, dict) and parsed.get("stream") is True and not (
+            isinstance(parsed.get("stream_options"), dict) and parsed["stream_options"].get("include_usage") is True
+        ):
+            # Without include_usage a stream carries no usage, so the USD cap could not see it.
+            self.state.write_trace({"blocked": path, "method": "POST", "model": model,
+                                    "reason": "stream without usage"})
+            self._send_json(400, {"error": {
+                "code": "stream_usage_required",
+                "message": 'streamed requests must set stream_options={"include_usage": true} '
+                           "so the budget cap can count them",
+            }})
+            return
 
         cap_reason = self.state.try_begin_call()
         if cap_reason:
@@ -251,7 +293,7 @@ class _ProxyHandler(BaseHTTPRequestHandler):
         in_tok = cached_tok = out_tok = 0
         service_tier: str | None = None
         try:
-            resp_json = json.loads(resp.content)
+            resp_json = _usage_document(resp.content)
             usage = resp_json.get("usage") or {}
             in_tok = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
             cached_tok = int(
