@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from archolith_bench.ci import orchestrator
+from archolith_bench.core import serve as core_serve
 from archolith_bench.ci.budget_proxy import BudgetState
 
 
@@ -38,7 +39,7 @@ def test_dry_run_needs_no_key_or_proxy(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_health_rejects_an_early_exiting_process() -> None:
-    assert not orchestrator._wait_for_health(_ExitedProcess(), 65534, timeout_s=0.01)
+    assert not core_serve.wait_healthy(_ExitedProcess(), 65534, timeout_s=0.01)
 
 
 def test_menhir_environment_strips_parent_credentials(tmp_path: Path, monkeypatch) -> None:

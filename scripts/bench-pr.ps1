@@ -60,7 +60,7 @@ param(
     [double]$MaxUSD = 5.0,
     [int]$MaxSeconds = 900,
     [int]$QuestionsPerType = 20,
-    [int]$MenhirPort = 8090,
+    [int]$MenhirPort = 18090,
     [int]$ProxyPort = 8765,
     [string]$Neo4jUri = "bolt://localhost:7689",
     [string]$Neo4jUser = "neo4j",

@@ -10,6 +10,7 @@ import pytest
 
 from archolith_bench.build import __main__ as build_cli
 from archolith_bench.build import pipeline
+from archolith_bench.core import serve as core_serve
 
 from .test_build_pipeline import Build, Call, FakeServe, make_frontier, make_settings
 
@@ -146,6 +147,7 @@ def run_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, running: bool 
     monkeypatch.setattr(pipeline.subprocess, "run", fake_run)
     monkeypatch.setattr(pipeline.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(pipeline, "http_ok", lambda url: not url.endswith("/api/health") or bool(build.serves))
+    monkeypatch.setattr(core_serve, "http_ok", pipeline.http_ok)
     monkeypatch.setattr(pipeline, "container_running", lambda name, env: running)
     monkeypatch.setattr(pipeline.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(pipeline, "openai_key", lambda s, env: "sk-test")

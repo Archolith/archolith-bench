@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from archolith_bench.core import serve as core_serve
 from archolith_bench.staged import __main__ as cli
 from archolith_bench.staged import serve
 
@@ -84,12 +85,13 @@ def test_serve_env_points_at_tree_and_graph(tmp_path: Path):
     assert env["KEEP"] == "1"
 
 
-def test_served_menhir_serves_then_stops(tmp_path: Path):
+def test_served_menhir_serves_then_stops(tmp_path: Path, monkeypatch):
     tree = _tree(tmp_path)
     port = _free_port()
     with socket.socket() as bolt:
         bolt.bind(("127.0.0.1", 0))
         bolt.listen()
+        monkeypatch.setenv("ARCHOLITH_BENCH_ALLOW_PORTS", f"{port},{bolt.getsockname()[1]}")
         with serve.served_menhir(tree, port=port, graph=_graph(bolt.getsockname()[1]), openai_key="k",
                                  out_dir=tmp_path / "run", menhir_bin=sys.executable) as url:
             assert url == f"http://127.0.0.1:{port}"
@@ -98,26 +100,32 @@ def test_served_menhir_serves_then_stops(tmp_path: Path):
     assert (tmp_path / "run" / "menhir-logs").is_dir()
 
 
-def test_served_menhir_refuses_without_graph(tmp_path: Path):
+def test_served_menhir_refuses_without_graph(tmp_path: Path, monkeypatch):
     tree = _tree(tmp_path)
+    port, bolt = _free_port(), _free_port()
+    monkeypatch.setenv("ARCHOLITH_BENCH_ALLOW_PORTS", f"{port},{bolt}")
     with pytest.raises(serve.ServeError, match="no Neo4j on bolt"):
-        with serve.served_menhir(tree, port=_free_port(), graph=_graph(_free_port()), openai_key="k",
+        with serve.served_menhir(tree, port=port, graph=_graph(bolt), openai_key="k",
                                  out_dir=tmp_path / "run", menhir_bin=sys.executable):
             pass
 
 
 def test_served_menhir_refuses_busy_port(tmp_path: Path, monkeypatch):
     tree = _tree(tmp_path)
-    monkeypatch.setattr(serve, "http_ok", lambda url: True)
+    port = _free_port()
+    monkeypatch.setenv("ARCHOLITH_BENCH_ALLOW_PORTS", f"{port},1")
+    monkeypatch.setattr(core_serve, "http_ok", lambda url: True)
     with pytest.raises(serve.ServeError, match="already serves"):
-        with serve.served_menhir(tree, port=_free_port(), graph=_graph(1), openai_key="k",
+        with serve.served_menhir(tree, port=port, graph=_graph(1), openai_key="k",
                                  out_dir=tmp_path / "run", menhir_bin=sys.executable):
             pass
 
 
-def test_served_menhir_refuses_non_menhir_tree(tmp_path: Path):
+def test_served_menhir_refuses_non_menhir_tree(tmp_path: Path, monkeypatch):
+    port = _free_port()
+    monkeypatch.setenv("ARCHOLITH_BENCH_ALLOW_PORTS", f"{port},1")
     with pytest.raises(serve.ServeError, match="no src/menhir"):
-        with serve.served_menhir(tmp_path, port=_free_port(), graph=_graph(1), openai_key="k",
+        with serve.served_menhir(tmp_path, port=port, graph=_graph(1), openai_key="k",
                                  out_dir=tmp_path / "run", menhir_bin=sys.executable):
             pass
 

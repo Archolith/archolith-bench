@@ -15,7 +15,7 @@ def main() -> int:
     p.add_argument("--head-sha", required=True)
     p.add_argument("--pr-author", default="unknown")
     p.add_argument("--repo-root", default=".")
-    p.add_argument("--menhir-port", type=int, default=8090)
+    p.add_argument("--menhir-port", type=int, default=18090)
     p.add_argument("--proxy-port", type=int, default=8765)
     p.add_argument("--neo4j-uri", default="bolt://localhost:7689")
     p.add_argument("--neo4j-user", default="neo4j")
