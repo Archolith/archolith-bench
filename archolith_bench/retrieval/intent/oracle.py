@@ -13,7 +13,7 @@ lifecycle status stays owned by the temporal producer — no second supersession
 
 from __future__ import annotations
 
-from archolith_bench.oracle.models import (
+from archolith_bench.retrieval.oracle.models import (
     CandidateMemory,
     OraclePolarity,
     OracleResult,

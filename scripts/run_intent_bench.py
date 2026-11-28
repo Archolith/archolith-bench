@@ -11,7 +11,7 @@ intent, not topic:
 Usage:
     python scripts/run_intent_bench.py [fixture_path] [--out results/intent_run.json]
 
-Defaults to fixtures/intent_floor_corpus.json. The semantic oracle is a deterministic
+Defaults to archolith_bench/retrieval/intent/fixtures/intent_floor_corpus.json. The semantic oracle is a deterministic
 lexical stand-in; swap a real embedder before quoting absolute numbers.
 """
 
@@ -26,11 +26,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from archolith_bench.intent.models import IntentFixture  # noqa: E402
-from archolith_bench.intent.runner import IntentBenchmarkRunner  # noqa: E402
-from archolith_bench.intent.validate import has_errors, validate_intent_fixture  # noqa: E402
-
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "intent_floor_corpus.json"
+from archolith_bench.retrieval.intent.models import DEFAULT_FIXTURE, IntentFixture  # noqa: E402
+from archolith_bench.retrieval.intent.runner import IntentBenchmarkRunner  # noqa: E402
+from archolith_bench.retrieval.intent.validate import has_errors, validate_intent_fixture  # noqa: E402
 
 
 def _print_report(art: dict) -> None:
@@ -83,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
 
     scorer = None
     if args.scorer != "lexical":
-        from archolith_bench.intent.embedder import (
+        from archolith_bench.retrieval.intent.embedder import (
             EmbedderUnavailable,
             LMStudioEmbeddingScorer,
             OpenAIEmbeddingScorer,

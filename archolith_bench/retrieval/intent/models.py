@@ -16,7 +16,9 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from archolith_bench.oracle.models import CandidateMemory
+from archolith_bench.retrieval.oracle.models import CandidateMemory
+
+DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "intent_floor_corpus.json"
 
 
 @dataclass

@@ -7,7 +7,7 @@ baseline), and prints the promotion-gate verdict.
 Usage:
     python scripts/run_oracle_bench.py [fixture_path] [--out results/oracle_run.json] [--no-traces]
 
-Defaults to the bundled DEMO fixture (`fixtures/oracle_demo.json`) — a
+Defaults to the bundled DEMO fixture (`archolith_bench/retrieval/oracle/fixtures/oracle_demo.json`) — a
 smoke/illustration corpus, not the benchmark fixture.
 
 NOTE: the semantic oracle is a deterministic lexical stand-in, not a real embedding
@@ -25,15 +25,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from archolith_bench.oracle.models import OracleFixture  # noqa: E402
-from archolith_bench.oracle.runner import (  # noqa: E402
+from archolith_bench.retrieval.oracle.models import DEFAULT_FIXTURE, OracleFixture  # noqa: E402
+from archolith_bench.retrieval.oracle.runner import (  # noqa: E402
     BASELINE_CONDITIONS,
     OracleBenchmarkRunner,
     run_ablation,
 )
-from archolith_bench.oracle.validate import has_errors, validate_oracle_fixture  # noqa: E402
-
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "oracle_demo.json"
+from archolith_bench.retrieval.oracle.validate import has_errors, validate_oracle_fixture  # noqa: E402
 
 ABLATION_KEYS = ("recall_at_5", "stale_hit_rate", "wrong_scope_injection_rate",
                  "current_truth_suppression_accuracy", "historical_context_preservation")

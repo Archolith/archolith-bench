@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from archolith_bench.oracle.executor import OracleExecutor
-from archolith_bench.oracle.models import OracleMemory, QueryContext
-from archolith_bench.oracle.oracles import default_oracles
+from archolith_bench.retrieval.oracle.executor import OracleExecutor
+from archolith_bench.retrieval.oracle.models import OracleMemory, QueryContext
+from archolith_bench.retrieval.oracle.oracles import default_oracles
 
 
 def _cands():

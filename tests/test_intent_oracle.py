@@ -10,25 +10,25 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.intent.classifier import (
+from archolith_bench.retrieval.intent.classifier import (
     IntentConfidence,
     TaskIntent,
     classify_intent,
     primary_intent,
 )
-from archolith_bench.intent.matrix import (
+from archolith_bench.retrieval.intent.matrix import (
     Affinity,
     affinity,
     resolve_affinity,
     task_intents_to_query_intent,
 )
-from archolith_bench.intent.models import IntentFixture
-from archolith_bench.intent.oracle import IntentOracle
-from archolith_bench.intent.roles import ContentRole, derive_content_role
-from archolith_bench.intent.runner import IntentBenchmarkRunner
-from archolith_bench.oracle.models import CandidateMemory, OraclePolarity, QueryContext
+from archolith_bench.retrieval.intent.models import IntentFixture
+from archolith_bench.retrieval.intent.oracle import IntentOracle
+from archolith_bench.retrieval.intent.roles import ContentRole, derive_content_role
+from archolith_bench.retrieval.intent.runner import IntentBenchmarkRunner
+from archolith_bench.retrieval.oracle.models import CandidateMemory, OraclePolarity, QueryContext
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "intent_floor_corpus.json"
+FIXTURE = Path(__file__).resolve().parent.parent / "archolith_bench" / "retrieval" / "intent" / "fixtures" / "intent_floor_corpus.json"
 
 
 # --- classifier -------------------------------------------------------------
@@ -165,14 +165,14 @@ def test_ladder_graduates() -> None:
 # --- validator --------------------------------------------------------------
 
 def test_validator_clean_on_shipped_fixture() -> None:
-    from archolith_bench.intent.validate import has_errors, validate_intent_fixture
+    from archolith_bench.retrieval.intent.validate import has_errors, validate_intent_fixture
     findings = validate_intent_fixture(IntentFixture.from_file(FIXTURE))
     assert not has_errors(findings)
 
 
 def test_validator_flags_single_role_corpus() -> None:
-    from archolith_bench.intent.models import IntentMemory, IntentQuery
-    from archolith_bench.intent.validate import validate_intent_fixture
+    from archolith_bench.retrieval.intent.models import IntentMemory, IntentQuery
+    from archolith_bench.retrieval.intent.validate import validate_intent_fixture
     fx = IntentFixture(
         name="x", description="",
         memories=[IntentMemory(id=f"m{i}", text="floor recall topic", artifact_type="reference") for i in range(3)],
@@ -183,11 +183,11 @@ def test_validator_flags_single_role_corpus() -> None:
     assert "NO-PREFERRED-ROLE" in codes  # debug prefers no reference-only corpus role
 
 
-MULTI_TOPIC = Path(__file__).resolve().parent.parent / "fixtures" / "intent_multi_topic_corpus.json"
+MULTI_TOPIC = Path(__file__).resolve().parent.parent / "archolith_bench" / "retrieval" / "intent" / "fixtures" / "intent_multi_topic_corpus.json"
 
 
 def test_multi_topic_validates_and_graduates() -> None:
-    from archolith_bench.intent.validate import has_errors, validate_intent_fixture
+    from archolith_bench.retrieval.intent.validate import has_errors, validate_intent_fixture
     fx = IntentFixture.from_file(MULTI_TOPIC)
     assert not has_errors(validate_intent_fixture(fx))
     art = IntentBenchmarkRunner(fx).run()
@@ -201,7 +201,7 @@ def test_multi_topic_validates_and_graduates() -> None:
 # --- embedder (hermetic math; network test skips when offline) ---------------
 
 def test_embedder_cosine_and_clamp() -> None:
-    from archolith_bench.intent.embedder import LMStudioEmbeddingScorer
+    from archolith_bench.retrieval.intent.embedder import LMStudioEmbeddingScorer
     s = LMStudioEmbeddingScorer()
     s._cache["search_query: a"] = [1.0, 0.0]
     s._cache["search_document: a"] = [1.0, 0.0]
@@ -211,7 +211,7 @@ def test_embedder_cosine_and_clamp() -> None:
 
 
 def test_embedder_live_or_skip() -> None:
-    from archolith_bench.intent.embedder import EmbedderUnavailable, LMStudioEmbeddingScorer
+    from archolith_bench.retrieval.intent.embedder import EmbedderUnavailable, LMStudioEmbeddingScorer
     s = LMStudioEmbeddingScorer()
     try:
         sim = s.similarity("source aware floor recall", "source aware floor recall")
@@ -221,8 +221,8 @@ def test_embedder_live_or_skip() -> None:
 
 
 def test_validator_flags_dangling_and_mismatch() -> None:
-    from archolith_bench.intent.models import IntentMemory, IntentQuery
-    from archolith_bench.intent.validate import has_errors, validate_intent_fixture
+    from archolith_bench.retrieval.intent.models import IntentMemory, IntentQuery
+    from archolith_bench.retrieval.intent.validate import has_errors, validate_intent_fixture
     fx = IntentFixture(
         name="x", description="",
         memories=[
