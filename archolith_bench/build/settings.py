@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ..core.neo4j import DEFAULT_PASSWORD
 from .pipeline import expand
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -26,7 +27,7 @@ DEFAULTS: tuple[tuple[str, str], ...] = (
     ("LME_NEO4J_NAME", "${LME_NEO4J_NAME:-menhir-lme-neo4j}"),
     ("LME_BOLT", "${LME_BOLT:-7689}"),
     ("LME_HTTP", "${LME_HTTP:-7476}"),
-    ("LME_NEO4J_PW", "${LME_NEO4J_PW:-lmedata123}"),
+    ("LME_NEO4J_PW", "${LME_NEO4J_PW:-" + DEFAULT_PASSWORD + "}"),
     ("LME_NEO4J_VOL", "${LME_NEO4J_VOL:-menhir-lme-data}"),
     ("LME_NEO4J_IMAGE", "${LME_NEO4J_IMAGE:-neo4j:5.26-community}"),
     ("LME_NEO4J_HEAP", "${LME_NEO4J_HEAP:-2G}"),

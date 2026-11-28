@@ -205,7 +205,6 @@ def test_build_exports_the_toggle_and_gates_after_the_ingest(
     from .test_build_pipeline import run_build
 
     assert ("LME_STORE_ONLY_CONTEXT", "${LME_STORE_ONLY_CONTEXT}") in pipeline.MENHIR_ENV
-    assert ("NEO4J_URI", "bolt://localhost:${LME_BOLT}") in pipeline.MENHIR_ENV
     build = run_build(tmp_path, monkeypatch)
     assert build.error is None
     ingest_at = build.index("lib/ingest.py")

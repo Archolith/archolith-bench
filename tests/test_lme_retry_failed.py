@@ -10,9 +10,10 @@ import pytest
 
 from archolith_bench.build import __main__ as build_cli
 from archolith_bench.build import pipeline
+from archolith_bench.core import neo4j as core_neo4j
 from archolith_bench.core import serve as core_serve
 
-from .test_build_pipeline import Build, Call, FakeServe, make_frontier, make_settings
+from .test_build_pipeline import BOLT, PORT, Build, Call, FakeServe, make_frontier, make_settings
 
 LIB = Path(__file__).resolve().parents[1] / "scripts" / "longmemeval" / "lib"
 sys.path.insert(0, str(LIB))
@@ -148,7 +149,11 @@ def run_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, running: bool 
     monkeypatch.setattr(pipeline.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(pipeline, "http_ok", lambda url: not url.endswith("/api/health") or bool(build.serves))
     monkeypatch.setattr(core_serve, "http_ok", pipeline.http_ok)
-    monkeypatch.setattr(pipeline, "container_running", lambda name, env: running)
+    monkeypatch.setattr(core_neo4j, "probe", lambda spec, env: core_neo4j.Neo4jState(True, True, running))
+    monkeypatch.setenv("ARCHOLITH_BENCH_ALLOW_PORTS", f"{BOLT},{PORT}")
+    monkeypatch.setattr(core_serve, "wait_healthy", lambda proc, port, timeout_s: True)
+    monkeypatch.setattr(core_serve, "_bolt_open", lambda port, host="127.0.0.1": True)
+    monkeypatch.setattr(core_serve, "stop_tree", lambda proc: proc.terminate())
     monkeypatch.setattr(pipeline.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(pipeline, "openai_key", lambda s, env: "sk-test")
     Path(build.settings["LME_RESULTS_DIR"]).mkdir(parents=True, exist_ok=True)

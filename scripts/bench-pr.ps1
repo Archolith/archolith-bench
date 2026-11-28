@@ -64,7 +64,7 @@ param(
     [int]$ProxyPort = 8765,
     [string]$Neo4jUri = "bolt://localhost:7689",
     [string]$Neo4jUser = "neo4j",
-    [string]$Neo4jPassword = "lmedata123",
+    [string]$Neo4jPassword = "",  # empty: LME_NEO4J_PW, else the core.neo4j default
     [string]$MenhirRepo = "",
     [switch]$Confirm,
     [switch]$DryRun,
@@ -193,7 +193,6 @@ try {
         "--proxy-port", $ProxyPort,
         "--neo4j-uri", $Neo4jUri,
         "--neo4j-user", $Neo4jUser,
-        "--neo4j-password", $Neo4jPassword,
         "--max-calls", $MaxLLMCalls,
         "--max-usd", $MaxUSD,
         "--max-seconds", $MaxSeconds,
@@ -204,8 +203,15 @@ try {
     if ($Confirm) { $pythonArgs += "--confirm" }
 
     # Run orchestrator
-    & $BenchPython @pythonArgs
-    $exitCode = $LASTEXITCODE
+    # The password goes in the child's environment, not on its command line (process listings).
+    $prevNeo4jPw = $env:LME_NEO4J_PW
+    if ($Neo4jPassword) { $env:LME_NEO4J_PW = $Neo4jPassword }
+    try {
+        & $BenchPython @pythonArgs
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $env:LME_NEO4J_PW = $prevNeo4jPw
+    }
 
     # Show the card
     $cardPath = Join-Path $RepoRoot ".bench/runs/$PR/card.md"

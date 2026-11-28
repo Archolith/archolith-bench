@@ -42,6 +42,7 @@ from pathlib import Path
 _BENCH_ROOT = str(Path(__file__).resolve().parents[4])
 if _BENCH_ROOT not in sys.path:
     sys.path.insert(0, _BENCH_ROOT)
+from archolith_bench.core import neo4j as core_neo4j  # noqa: E402
 from archolith_bench.core.api import call_with_flex_retry, openai_chat_kwargs  # noqa: E402
 
 import httpx
@@ -56,7 +57,7 @@ KEY = os.getenv("OPENAI_API_KEY", "")
 BOLT = os.getenv("LME_BOLT", "bolt://localhost:7689")
 if not BOLT.startswith("bolt://"):
     BOLT = f"bolt://localhost:{BOLT}"
-PW = os.getenv("LME_NEO4J_PW", "lmedata123")
+PW = core_neo4j.password()
 JUDGE_MODEL = os.getenv("LME_JUDGE_MODEL", "gpt-6-luna")
 CAP = int(os.getenv("LME_TOPK", "10"))  # fewer than retrieval_quality.py's 20: judge context is bounded
 

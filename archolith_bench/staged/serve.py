@@ -14,11 +14,9 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ..build.config import apply_env_overrides, resolve_yaml, resolved_record
+from ..core import neo4j as core_neo4j
 from ..core import serve as core_serve
 from ..core.serve import Launch, ServeError, http_ok, serve_bin  # noqa: F401 - re-exported for callers
-
-# config.sh's default for LME_NEO4J_PW (a local throwaway graph password, not a credential).
-_DEFAULT_NEO4J_PW = "lmedata123"
 
 
 def graph_settings(build_yaml: str | Path, environ: dict[str, str]) -> dict[str, str]:
@@ -29,7 +27,7 @@ def graph_settings(build_yaml: str | Path, environ: dict[str, str]) -> dict[str,
         "neo4j_name": str(config["container"]["neo4j_name"]),
         "embed_model": str(config["extraction"]["embed_model"]),
         "service_tier": str(config["extraction"]["service_tier"]),
-        "neo4j_password": environ.get("LME_NEO4J_PW") or _DEFAULT_NEO4J_PW,
+        "neo4j_password": core_neo4j.password(environ),
     }
 
 
@@ -74,29 +72,16 @@ def serve_env(
     base: dict[str, str],
 ) -> dict[str, str]:
     """The recall serve's environment: recall_ab.sh's exports, read path only."""
-    env = dict(base)
+    env = {
+        **base,
+        **core_serve.bench_env(port=port, bolt_uri=f"bolt://localhost:{graph['bolt']}",
+                               neo4j_password=graph["neo4j_password"], log_dir=log_dir,
+                               telemetry_db=telemetry_db),
+    }
     env.update({
         "PYTHONPATH": str(tree / "src"),
         "ENV_FILE": str(env_file),
-        "MENHIR_LOG_DIR": str(log_dir),
-        "MENHIR_BENCHMARK_MODE": "1",
-        "MENHIR_API_HOST": "127.0.0.1",
-        "MENHIR_API_PORT": str(port),
-        "MENHIR_MCP_TELEMETRY_DB": str(telemetry_db),
         "MENHIR_OPENAI_SERVICE_TIER": graph["service_tier"],
-        "OTEL_SDK_DISABLED": "true",
-        "LANGFUSE_TRACING_ENABLED": "false",
-        "LANGFUSE_PUBLIC_KEY": "",
-        "LANGFUSE_SECRET_KEY": "",
-        "LANGFUSE_HOST": "",
-        "MENHIR_OPERATOR_KEY": "",
-        "MENHIR_AGENT_KEY": "",
-        "MENHIR_READONLY_KEY": "",
-        "MENHIR_API_KEY": "",
-        "NEO4J_URI": f"bolt://localhost:{graph['bolt']}",
-        "NEO4J_USER": "neo4j",
-        "NEO4J_PASSWORD": graph["neo4j_password"],
-        "NEO4J_DATABASE": "neo4j",
         # Recall embeds the query, so it needs the embedder the graph was built with.
         "GRAPHITI_EMBED_PROVIDER": "openai",
         "MEMORY_GRAPHITI_EMBED_PROVIDER": "openai",
