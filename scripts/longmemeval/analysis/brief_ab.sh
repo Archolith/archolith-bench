@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+echo "brief_ab.sh: retired - its two arms toggle MENHIR_FRONTIER_BRIEF_BUILDER (replaced by recall_timeline on 2026-10-01), so every arm now runs the same Menhir. Kept for reference until the reorg archives it (#55)." >&2
+exit 2
 # Brief A/B: does the BriefBuilder (appended temporal Timeline) beat the flat relevance brief?
 #
 # Serves menhir-frontier twice over the PRE-BUILT graph — MENHIR_FRONTIER_BRIEF_BUILDER off then

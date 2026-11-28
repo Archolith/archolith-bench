@@ -99,9 +99,10 @@ export MENHIR_API_HOST=127.0.0.1 MENHIR_API_PORT="${SS_PORT}"
 export MENHIR_BENCHMARK_MODE=0
 export MENHIR_PERSONAL_MEMORY_SCALAR_STATE_ENABLED=1
 export MENHIR_PERSONAL_MEMORY_SCALAR_STATE_PERCEIVER_VERSION="${SS_PERCEIVER_VERSION}"
-# Step 7 current-state View authority canary (default OFF; SS_VIEW_AUTHORITY=1 turns the live
-# recall suppression hook ON for the SS_VIEW_AUTHORITY_AB branch).
-export MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED="${SS_VIEW_AUTHORITY:-0}"
+# View authority is always on since Menhir's #168 freeze (2026-10-27); its flag is retired and
+# ignored, so SS_VIEW_AUTHORITY can no longer select an arm (#55).
+[ -n "${SS_VIEW_AUTHORITY:-}" ] && die "SS_VIEW_AUTHORITY is retired: View authority is always on (Menhir #168)"
+VIEW_AUTHORITY_LABEL="always-on"
 export MENHIR_PERSONAL_MEMORY_CONSOLIDATION_INTERVAL_S="${SS_INTERVAL_S}"
 export MENHIR_MAX_LLM_CALLS_PER_JOB=20
 export OTEL_SDK_DISABLED=true LANGFUSE_TRACING_ENABLED=false LANGFUSE_PUBLIC_KEY="" LANGFUSE_SECRET_KEY="" LANGFUSE_HOST=""
@@ -129,22 +130,22 @@ elif [ "${SS_LEADS:-0}" = "1" ]; then
   # LEADS measurement: seed via :TurnEvidence (declarant='user') so a View can trace to a real
   # declarant foundation (G14 bridge), then measure whether it LEADS in recall exactly when founded
   # (wrongful-authority = 0). Complements the Episodic A/B, which only exercises the advisory arm.
-  log "menhir healthy. running the authority LEADS live measurement (flag=${MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED})..."
+  log "menhir healthy. running the authority LEADS live measurement (flag=${VIEW_AUTHORITY_LABEL})..."
   "${BENCH_PY}" "$(dirname "${BASH_SOURCE[0]}")/scalar_leads_authority_live.py" \
     --menhir-url "${MENHIR_URL}" \
     --neo4j-uri "${BOLT_URI}" --neo4j-password "${SS_NEO4J_PW}" \
-    --label "flag-${MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED}" \
-    --max-wait-s "${SS_MAX_WAIT_S}" --out "${SS_OUT%.md}-leads-${MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED}.json" \
+    --label "flag-${VIEW_AUTHORITY_LABEL}" \
+    --max-wait-s "${SS_MAX_WAIT_S}" --out "${SS_OUT%.md}-leads-${VIEW_AUTHORITY_LABEL}.json" \
     "${EXTRA_ARGS[@]}"
   RC=$?
 elif [ "${SS_VIEW_AUTHORITY_AB:-0}" = "1" ]; then
   # Step 7c live A/B: drive PRODUCTION recall (suppression hook) with current->current fixtures.
-  log "menhir healthy. running the live View-authority A/B (flag=${MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED})..."
+  log "menhir healthy. running the live View-authority A/B (flag=${VIEW_AUTHORITY_LABEL})..."
   "${BENCH_PY}" "$(dirname "${BASH_SOURCE[0]}")/scalar_view_authority_live.py" \
     --menhir-url "${MENHIR_URL}" \
     --neo4j-uri "${BOLT_URI}" --neo4j-password "${SS_NEO4J_PW}" \
-    --label "flag-${MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED}" \
-    --max-wait-s "${SS_MAX_WAIT_S}" --out "${SS_OUT%.md}-view-authority-${MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED}.json" \
+    --label "flag-${VIEW_AUTHORITY_LABEL}" \
+    --max-wait-s "${SS_MAX_WAIT_S}" --out "${SS_OUT%.md}-view-authority-${VIEW_AUTHORITY_LABEL}.json" \
     "${EXTRA_ARGS[@]}"
   RC=$?
 elif [ "${SS_PHASE_D:-0}" = "1" ]; then

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+echo "msc_sweep.sh: retired - its arms vary MENHIR_FRONTIER_FACT_EDGES and _FACT_EDGE_MODE (removed 2026-10-27) and MENHIR_FRONTIER_ORACLE_RANKING (always on since 2026-10-20), so every arm now runs the same Menhir. Kept for reference until the reorg archives it (#55)." >&2
+exit 2
 # Minimal-Sufficient-Context sweep: accuracy vs recall top-k on the strongest config.
 # One sweep yields BOTH curves — accuracy vs memory-COUNT (k) and accuracy vs TOKENS
 # (mean input tokens per k). Their divergence = over-fragmentation. Config chosen by arg

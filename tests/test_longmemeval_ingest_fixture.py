@@ -128,10 +128,8 @@ def test_current_scalar_buildout_wrapper_is_fail_closed() -> None:
     assert 'while [ ! -f "${CHECKPOINT_CONTINUE}" ]' in script
     assert '"ingest_concurrency": ${LME_INGEST_CONCURRENCY}' in script
     assert '"checkpoint_items": ${LME_KU_CHECKPOINT_ITEMS}' in script
-    assert (
-        'MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED="${LME_SCALAR_VIEW_AUTHORITY_ENABLED}"'
-        in script
-    )
+    # View authority is always on (Menhir #168); the wrapper no longer exports its retired flag (#55).
+    assert "MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED" not in script
     assert (
         'MENHIR_PERSONAL_MEMORY_SCALAR_HISTORY_ENABLED="${LME_SCALAR_HISTORY_ENABLED}"'
         in script

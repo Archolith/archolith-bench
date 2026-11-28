@@ -275,7 +275,6 @@ def _build_menhir_env(config: OrchestratorConfig, proxy_base_url: str) -> dict[s
     env["MENHIR_API_PORT"] = str(config.menhir_port)
     env["MENHIR_EXPLORER_ENABLED"] = "0"  # skip explorer for bench
     env["MENHIR_BENCHMARK_MODE"] = "1"
-    env["MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED"] = "0"
     if config.menhir_dir:
         env["PYTHONPATH"] = str(Path(config.menhir_dir) / "src")
     # Sandbox HOME so PR code can't read ~/.ssh, ~/.aws, etc.
