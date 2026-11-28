@@ -56,12 +56,13 @@ DIR_UNITS = {
     "oracle": "oracle",
     "intent": "intent",
     "r3": "r3",
-    "r5": "r5",
     "l4": "l4",
     "bootstrap_hygiene": "bootstrap_hygiene",
     "suites": "context_proxy",
 }
-for _name in _TOP_DIRS:
+# Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
+AREAS = {"belief_time"}
+for _name in _TOP_DIRS - AREAS:
     DIR_UNITS.setdefault(_name, _name)
 
 SINGLE_UNITS = {
@@ -82,6 +83,9 @@ def _unit_for_file(rel: str) -> str | None:
         return SINGLE_UNITS.get(first, "structured_state")
     if first == "harness":
         return "clients" if rest == "harness/menhir_client.py" else "longmemeval"
+    if first in AREAS:
+        parts = rest.split("/")
+        return parts[1] if len(parts) > 2 else first
     return DIR_UNITS.get(first, first)
 
 
@@ -96,6 +100,9 @@ def _unit_for_module(modname: str) -> str | None:
         if rest == "harness.menhir_client" or rest.startswith("harness.menhir_client."):
             return "clients"
         return "longmemeval"
+    if first in AREAS:
+        parts = rest.split(".")
+        return parts[1] if len(parts) > 1 else first
     if first in DIR_UNITS:
         return DIR_UNITS[first]
     if first in _TOP_MODS:

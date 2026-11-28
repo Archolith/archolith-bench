@@ -58,7 +58,7 @@ where = ["."]
 include = ["archolith_bench*"]
 
 [tool.setuptools.package-data]
-archolith_bench = ["prompts/**/*.txt"]
+archolith_bench = ["prompts/**/*.txt", "*/*/fixtures/*.json"]
 
 [project.scripts]
 archolith-bench = "archolith_bench.cli:main"
