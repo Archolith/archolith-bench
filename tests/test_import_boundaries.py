@@ -56,7 +56,6 @@ DIR_UNITS = {
     "oracle": "oracle",
     "intent": "intent",
     "r3": "r3",
-    "bootstrap_hygiene": "bootstrap_hygiene",
     "suites": "context_proxy",
 }
 # Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
