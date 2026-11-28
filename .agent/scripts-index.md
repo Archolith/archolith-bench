@@ -7,6 +7,14 @@ is a durable instrument — index it in the same commit that adds it). Keep the 
 this file holds the full per-script methodology; the menhir index holds a short cross-repo pointer
 to each entry here.
 
+## Selective forgetting
+
+`experiments/menhir-selective-forgetting/decisive_p0.py` freezes the S1–S5 fixtures and hand-labelled
+calibration set and gates the live judge. `decisive_run.py` in the same directory captures the matched
+Retain/Erase/Never pilot and controls on disposable remote Neo4j, replays the saved-packet prompt
+comparison, and gates the separately approved full run. `decisive_report.py` renders staged evidence
+and reconciles Luna Flex telemetry offline. Run instructions are in the experiment's `LUNA.md`.
+
 ## Scalar-identity / dependency-bridge research instruments
 
 The durable offline typed-scalar instrument is
