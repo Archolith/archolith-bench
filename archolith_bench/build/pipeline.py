@@ -617,7 +617,7 @@ def run(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
         raise Die("graph provenance refused this attempt (identity, commit, or surface mismatch); see above")
     attempt.unlink(missing_ok=True)
     # A fingerprint is evidence about a run, not a precondition for it: failure only warns.
-    if subprocess.run([py, surface_tool, "attach", provenance], env=base).returncode != 0:
+    if subprocess.run([py, surface_tool, "attach", provenance], env=surface_env(s, base)).returncode != 0:
         log("WARNING: surface fingerprint failed; this graph will not be attributable by file")
     _run([py, tool, "phase-start", provenance, "--phase", "ingest-graph", "--manifest", s["LME_MANIFEST_PATH"],
           *phase_start_settings(s)], env=base)
@@ -685,6 +685,12 @@ def retry_failed(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
     return 0
 
 
+def surface_env(s: dict[str, str], base: dict[str, str]) -> dict[str, str]:
+    """``base`` with MENHIR_ROOT set to the serving tree, so the surface fingerprint hashes the
+    code under test rather than the sibling checkout or a caller's MENHIR_ROOT (#56)."""
+    return {**base, "MENHIR_ROOT": s["MENHIR_FRONTIER"]}
+
+
 def code_facts(s: dict[str, str], base: dict[str, str]) -> tuple[tuple, tuple]:
     """Surface digest and both repos' git facts, recorded into ``s``.
 
@@ -692,7 +698,8 @@ def code_facts(s: dict[str, str], base: dict[str, str]) -> tuple[tuple, tuple]:
     embedding backfill, so its commit is the code that wrote the graph. MENHIR_MAIN only lends
     its interpreter to the optional bench-side date backfill.
     """
-    rc, digest = _out([s["BENCH_PY"], (LIB / "bench_surface.py").as_posix(), "fingerprint", "--digest-only"], env=base)
+    rc, digest = _out([s["BENCH_PY"], (LIB / "bench_surface.py").as_posix(), "fingerprint", "--digest-only"],
+                      env=surface_env(s, base))
     s["GRAPH_SURFACE_DIGEST"] = digest if rc == 0 else ""
     menhir_facts = git_facts(s["MENHIR_FRONTIER"], base, ["src/**/*.py", "scripts/**/*.py", "src/**/*.sh", "scripts/**/*.sh"])
     bench_facts = git_facts(s["BENCH_DIR"], base, ["scripts/**/*.py", "archolith_bench/**/*.py", "scripts/**/*.sh"])
