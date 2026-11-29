@@ -7,7 +7,7 @@
 - `dependency_evidence_spacy`: a bench-only dependency evidence emitter and pinned offline spaCy adapter. It emits the serialized shape of Menhir's immutable transport envelope (syntax-only, fail-closed), never a proposal or semantic identity.
 - `scalar_spend_attribution`: offline historical scalar-spend attribution over a LongMemEval-style run directory (manifest, provenance, SQLite telemetry sidecar, recall checkpoint). It makes no service calls and infers no causal lift.
 
-**Not yet moved.** The `scalar_identity_*` panels (`scalar_identity_acceptance_panel`, `scalar_identity_noisy_panel`, `scalar_identity_isolated_comparison`) and `event_history_acceptance` remain at the package top level until they are archived (archolith-bench #97).
+**Archived.** The `scalar_identity_*` panels and `event_history_acceptance` were archived in reorg step 5 (archolith-bench #97); tag `archive/reorg-step5-2026-11-28` keeps them.
 
 **Entry points.**
 - `python scripts/measure_dependency_scalar_bridge.py --menhir-root ../menhir --json-out ... --markdown-out ...`
