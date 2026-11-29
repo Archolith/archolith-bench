@@ -97,26 +97,35 @@ jobs:
           # To bump: move this ref forward, run the suite against the new commit,
           # and land any expectation changes in the SAME commit as the bump, so the
           # diff shows which menhir change moved which number.
-          # Pinned 2026-09-08 to menhir main @ 2026-09-07; suite green at 1016 passed.
-          ref: f145640f9bafc3063388e64b67b4b208742aaa46
+          # Pinned 2026-11-28 to menhir main @ 2026-11-28 (was f145640f, 2026-09-07, which the
+          # engineering_evidence tests had outgrown); suite green at 2446 passed, 18 skipped.
+          ref: 7050cdd86c7a5a5750e5b2f31a6dc6a6225a84cb
 
-      # The bench loaders import menhir's pure-domain and service modules by path.
-      # Those modules need three of menhir's runtime deps at import time; the other
-      # twelve (graphiti-core, neo4j, fastmcp, ...) are never reached, so this
-      # installs the three rather than the whole dependency set. If a future menhir
-      # change adds an import to these modules, the suite fails loudly with a
-      # ModuleNotFoundError naming the missing package -- add it here.
+      # The bench imports menhir's pure-domain and service modules. Those need four of
+      # menhir's runtime deps at import time; the rest (graphiti-core, neo4j, fastmcp,
+      # ...) are never reached, so this installs the four rather than the whole
+      # dependency set. If a future menhir change adds an import to these modules,
+      # the suite fails loudly with a ModuleNotFoundError naming the missing package
+      # -- add it here.
       - name: Install menhir import-time deps (subset)
-        run: python -m pip install openai httpx pydantic
+        run: python -m pip install openai httpx pydantic detect-secrets
 
-      # The R3/R5 ladder benches import menhir as a MODULE at import time; that
-      # still requires menhir on sys.path, which this checkout deliberately does
-      # not do, so tests/conftest.py continues to skip them. This runs the offline
-      # bench mechanism suite (metrics, ranking ladders, fixture validators,
-      # cost/token models) plus the audit/filter smoke test.
+      # tests/conftest.py skips the menhir-importing tests silently when menhir is
+      # missing, so fail here instead of letting a broken path hide them again (#116).
+      - name: Check menhir is importable
+        env:
+          PYTHONPATH: ${{ github.workspace }}/.menhir-src/src
+        run: python -c "import menhir.domain.belief, menhir.domain.artifacts; print('menhir importable')"
+
+      # PYTHONPATH makes menhir importable as a module, which the r3/r5 ladders,
+      # engineering_evidence and the sprint tests need; without it tests/conftest.py
+      # skips them silently (#116). This runs the offline bench suite (metrics,
+      # ranking ladders, fixture validators, cost/token models) plus the
+      # audit/filter smoke test.
       - name: Run offline bench suite
         env:
           MENHIR_ROOT: ${{ github.workspace }}/.menhir-src
+          PYTHONPATH: ${{ github.workspace }}/.menhir-src/src
         run: python -m pytest tests/ -q
 
       # The suite already gates this (test_real_manifest_fingerprints_with_every_glob_matching),
@@ -170,7 +179,7 @@ jobs:
           path: .menhir-src
 
       - name: Install menhir import-time deps (subset)
-        run: python -m pip install openai httpx pydantic
+        run: python -m pip install openai httpx pydantic detect-secrets
 
       # Names the commit under test, so a failure notification says which menhir
       # revision moved the number rather than just "canary failed".
@@ -183,4 +192,5 @@ jobs:
       - name: Run offline bench suite against menhir main
         env:
           MENHIR_ROOT: ${{ github.workspace }}/.menhir-src
+          PYTHONPATH: ${{ github.workspace }}/.menhir-src/src
         run: python -m pytest tests/ -q

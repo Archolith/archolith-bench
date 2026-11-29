@@ -1,5 +1,13 @@
 # archolith-bench Changelog
 
+## 2026-11-28 - CI runs the Menhir-dependent tests (#116)
+
+- The test and canary jobs put the Menhir checkout's `src` on `PYTHONPATH` and install
+  `detect-secrets`. The r3/r5 ladders, engineering_evidence and sprint tests (about 88) were
+  skipped silently by `tests/conftest.py` before; a new step fails the job if Menhir is not importable.
+- Menhir pin bumped from f145640f (2026-09-07) to 7050cdd8 (2026-11-28). At the old pin three
+  engineering_evidence tests fail (`depth_truncated`); at the new pin the suite is 2446 passed, 18 skipped.
+
 ## 2026-11-28 - Reorg step 6b: import boundaries enforced
 
 - `memory_qa/longmemeval/dashboard.py` moved to `archolith_bench/dashboard.py`, an exempt
