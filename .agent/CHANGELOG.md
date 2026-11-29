@@ -1,5 +1,18 @@
 # archolith-bench Changelog
 
+## 2026-11-29 - Ingestion manifest on every LME build (Menhir ADR 0011)
+
+- New `lib/ingest_manifest.py` (`ingest-manifest/1`): one record per built graph with code
+  (checkouts, Menhir and graphiti-fork package versions, commit when pip recorded one, and a
+  `record_sha256` that pins a wheel install), services, graph provenance, per-question totals, a
+  read-only whole-graph census, LLM usage and cost, snapshots (`add-snapshot`), and an
+  `unavailable` list for the replay material Menhir does not capture. Unreadable parts are
+  recorded unavailable with the reason.
+- The build writes `ingestion-manifest-<container>.json` at the end of `post_ingest`, while Neo4j
+  serves the graph. A failure warns and does not fail the finished build. A resume keeps snapshots.
+- Checked on the real pilot-30 records (totals, usage and package versions match the preservation
+  handoff). The census was not run against a live graph. Tests: `tests/test_ingest_manifest.py`.
+
 ## 2026-11-29 - One checkout_state helper for commit stamps
 
 - `core/evidence.py`: new public `checkout_state(root, *, include_untracked=True, short=False)` ->
@@ -130,19 +143,4 @@ The knowledge-update buildout now lives in archolith-fixtures (`archolith_fixtur
 - `INTERFACE.md` and `test_lme_public_interface.py`: `VERB_FACET_MAX` joins the guaranteed
   `menhir_client` names.
 - CI no longer runs `ledger validate`; only the surface fingerprint report remains.
-
-## 2026-11-28 - Reorg step 5: orphans and retired items archived
-
-Owner-approved lists, removed from main; tag `archive/reorg-step5-2026-11-28` (at 6657a90) keeps them.
-- Retired-Menhir modules (#97, #105): the `scalar_identity_*` panels, `menhir_checkout`,
-  `event_history_acceptance` (module and analysis script), their `measure_*` scripts, tests and
-  fixtures, and the r3 warden sub-ladder.
-- Throwaways (`scripts/_*`, `trace_extraction_830ce83f.py`) and `experiments/context-quality`,
-  `experiments/curator-worker-gate`.
-- Orphan fixtures: `pricing/*.json`, the two recall-anchor corpora JSON files, three external
-  result samples, the compositional/deterministic/event-history fixtures, `sprint_linux_ext4`, three
-  unread `public_claims` files.
-- Wrappers the CLI fully covers: `run_{r1,r3,l4,r5}_bench.py`. Facet, oracle and intent wrappers stay
-  (flags with no CLI equivalent).
-- Docs repointed; the scripts-index Beacon P3 plan link now points at the archived plan.
 

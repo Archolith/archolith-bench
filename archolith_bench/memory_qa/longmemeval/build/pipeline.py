@@ -783,6 +783,28 @@ def post_ingest(s: dict[str, str], env: dict[str, str], provenance: str) -> None
                              "--output", out.as_posix()], env=env, stdout=subprocess.DEVNULL).returncode
         log(f"ingest LLM usage: {out.as_posix()}" if rc == 0
             else "WARNING: ingest LLM usage summary failed; cost for this build is unrecorded")
+    write_ingest_manifest(s, env, provenance)
+
+
+def write_ingest_manifest(s: dict[str, str], env: dict[str, str], provenance: str) -> None:
+    """ADR 0011 ingestion manifest, while Neo4j still serves the graph (its census reads it).
+
+    A warning, not a failure: the ingest has already completed and been paid for.
+    """
+    results = Path(s["LME_RESULTS_DIR"])
+    out = results / f"ingestion-manifest-{s['LME_NEO4J_NAME']}.json"
+    usage = results / "run_llm_usage.json"
+    cmd = [s["BENCH_PY"], (LIB / "ingest_manifest.py").as_posix(), "write", "--out", out.as_posix(),
+           "--provenance", provenance, "--rows", s["LME_MANIFEST_PATH"],
+           "--menhir-py", s["MENHIR_FRONTIER_PY"], "--menhir-root", s["MENHIR_FRONTIER"],
+           "--bench-root", s["BENCH_DIR"], "--neo4j-container", s["LME_NEO4J_NAME"],
+           "--neo4j-image", s["LME_NEO4J_IMAGE"], "--embed-model", s.get("LME_EMBED_MODEL", ""),
+           "--reranker-provider", env.get("GRAPHITI_RERANKER_PROVIDER", "")]
+    if usage.is_file():
+        cmd += ["--llm-usage", usage.as_posix()]
+    rc = subprocess.run(cmd, env=neo4j_env(s, env), stdout=subprocess.DEVNULL).returncode
+    log(f"ingestion manifest: {out.as_posix()}" if rc == 0
+        else "WARNING: ingestion manifest failed; this build has no ADR 0011 manifest")
 
 
 def main(argv: list[str] | None = None) -> int:

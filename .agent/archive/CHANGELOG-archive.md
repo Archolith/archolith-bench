@@ -2,6 +2,21 @@
 
 Entries older than the 10 kept in `.agent/CHANGELOG.md`, newest first.
 
+## 2026-11-28 - Reorg step 5: orphans and retired items archived
+
+Owner-approved lists, removed from main; tag `archive/reorg-step5-2026-11-28` (at 6657a90) keeps them.
+- Retired-Menhir modules (#97, #105): the `scalar_identity_*` panels, `menhir_checkout`,
+  `event_history_acceptance` (module and analysis script), their `measure_*` scripts, tests and
+  fixtures, and the r3 warden sub-ladder.
+- Throwaways (`scripts/_*`, `trace_extraction_830ce83f.py`) and `experiments/context-quality`,
+  `experiments/curator-worker-gate`.
+- Orphan fixtures: `pricing/*.json`, the two recall-anchor corpora JSON files, three external
+  result samples, the compositional/deterministic/event-history fixtures, `sprint_linux_ext4`, three
+  unread `public_claims` files.
+- Wrappers the CLI fully covers: `run_{r1,r3,l4,r5}_bench.py`. Facet, oracle and intent wrappers stay
+  (flags with no CLI equivalent).
+- Docs repointed; the scripts-index Beacon P3 plan link now points at the archived plan.
+
 ## 2026-11-28 - Task models, scoring and commit export move to `core/agent_task/` (reorg step 2g)
 
 `beacon_eval/models.py` and `beacon_eval/scoring.py` moved whole to `core/agent_task/models.py`
