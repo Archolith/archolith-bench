@@ -11,7 +11,7 @@
 - `python scripts/compare_sprint_runs.py` (compare reports; loads `sprint_compare.py` by file so it needs no Menhir).
 - Library: `live_executor.py` (OpenCode), `harness_executor.py` (archolith-harness), `server_usage.py`.
 
-**Fixtures.** Sprint fixtures at the repo root: `fixtures/sprint_simonw_llm_764dc386.json`, `fixtures/sprint_smolagents_227ef5e4.json`, `fixtures/sprint_linux_ext4_f4585067.json`. The S4+S5 suite builds its inputs in code.
+**Fixtures.** Sprint fixtures at the repo root: `fixtures/sprint_simonw_llm_764dc386.json` and `fixtures/sprint_smolagents_227ef5e4.json`. The S4+S5 suite builds its inputs in code.
 
 **Results.** `results/engineering_evidence_s4_s5.json` for the suite; `results/sprint-v2/<fixture>-<run-id>/` for sprint campaigns. The `results/<area>/<benchmark>/<run_id>/` layout comes in a later reorg step.
 

@@ -103,7 +103,7 @@ the result can't be rationalized post-hoc.
 ## Artifacts
 - `experiments/context-quality/PROTOCOL.md` (pre-registered), `RESULT.md` (verdict),
   `oc/<arm>/` (each arm's deliverable + agent.log).
-- Cost model + pricing ladder: `archolith_bench/core/metrics.py`, `pricing/*.json`.
+- Cost model + pricing ladder: `archolith_bench/core/metrics.py` (`PRICING_DEFAULTS`) and `archolith_bench/core/pricing.py` (`RATES_PER_1M`).
 
 ## CRITICAL: exactly when the curator fires (and why naive runs see curator_tokens=0)
 
