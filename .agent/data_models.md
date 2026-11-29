@@ -223,7 +223,7 @@ Per-sample filter compression result.
 | `savings_ratio` | `float` | `(raw_tokens - filtered_tokens) / raw_tokens` |
 | `truncated` | `bool` | Whether the sample was truncated |
 
-## Experiment Arms (`arms.py`)
+## Experiment Arms (`core/arms.py`)
 
 ### Arm Definition
 

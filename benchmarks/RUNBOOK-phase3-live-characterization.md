@@ -2,7 +2,7 @@
 
 How to reproduce the live consumer characterization (fold-SUM commit rate, `count_vs_spend_partial`
 receipt, `verify_retries` comparison) against a **throwaway** menhir. All stochastic, so it needs a
-real menhir + real LLM — the offline `--offline-fixture stub` suite cannot measure it.
+real menhir + real LLM — the offline stub suite never measured it and was removed on 2026-11-29; this harness is live only.
 
 ## Safety rules (non-negotiable)
 

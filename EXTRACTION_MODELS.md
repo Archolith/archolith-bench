@@ -1,5 +1,10 @@
 # Choosing an Extraction Model
 
+> **2026-11-29: bench prototype, not Menhir.** `extraction-bench` replays a bench copy of the
+> extraction pipeline with its own prompts and corpus, not Menhir's code. Treat the numbers below
+> as a model shortlist, not Menhir results; confirm a choice with an LME build, which runs
+> Menhir's real ingest.
+
 Graph-memory systems (menhir / Graphiti and similar) turn each conversation turn into
 graph structure with a **multi-call LLM pipeline per episode**: extract entities →
 resolve/dedupe them against the existing graph → extract edges/facts. At scale that is

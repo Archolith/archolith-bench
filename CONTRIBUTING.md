@@ -8,6 +8,11 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
+## Adding a benchmark
+
+Read [`ADDING-A-BENCHMARK.md`](ADDING-A-BENCHMARK.md) first. The rule that matters most:
+a benchmark runs the actual code of the product it measures, never a copy or a stub.
+
 ## Adding corpus samples
 
 Place `.txt` files in `corpora/` with a category prefix:
@@ -41,7 +46,7 @@ See `scenarios/code_review.json` for the schema.
 ## Code style
 
 - Python 3.11+, type hints, `from __future__ import annotations`
-- No external formatting tool enforced; keep consistent with existing code
+- CI runs `ruff check archolith_bench tests` (rule set pinned in `pyproject.toml`); no formatter is enforced
 
 ## Contributor License Agreement
 

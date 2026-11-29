@@ -1,5 +1,30 @@
 # archolith-bench Changelog
 
+## 2026-11-29 - Real code only: every Menhir ladder runs Menhir's code
+
+Owner rule (plan `archolith-bench-real-code-only-plan-2026-11-29.md`, archolith plans): a benchmark
+runs the actual code of the product it measures. Rule, layout and registration:
+`ADDING-A-BENCHMARK.md`.
+- oracle/intent: bench copies (`core/ranking/`, `intent/{classifier,matrix,roles,oracle}.py`) removed;
+  runs use Menhir's `default_oracles`, `OracleExecutor` and `LogSpaceOracleCombiner`. The weighted
+  combiner stays as a labelled bench control; the evidence-weight variant is a bench prototype under
+  investigation (no-intent floor 0.857 vs Menhir 0.143).
+- facet: `menhir.domain.facets` in-process; the bench index, reranker and lexical stub are gone. The
+  bench extractor is a prototype under investigation (recall@5 0.833 vs Menhir 0.500, suspected
+  fixture-vocabulary leakage).
+- R1 retired (its hybrid path no longer exists in Menhir); live R1 scripts record provenance and set
+  `update_access=False`.
+- L4: live only. Seeds through `ArtifactService` on a throwaway Neo4j, reads `find_artifacts` in
+  Menhir's order; the bench ranker is a prototype arm (ties Menhir on the one-task fixture).
+- Stubs moved to `tests/doubles.py`; `tests/test_real_code_rule.py` fails on a stub class in the
+  package. LongMemEval Mode B, phase3, scalar-state and bootstrap-hygiene are live only (no offline
+  fixture); `--offline-fixture` is refused for those adapters.
+- Provenance: `artifact["menhir_provenance"]` and `EvidenceRecord.menhir_commit`. Menhir is found by
+  `core/menhir_source.py` (installed, `$MENHIR_ROOT`, `../menhir`); the dead `menhir-frontier` paths are
+  gone. CI sets `BENCH_REQUIRE_MENHIR=1` so a missing Menhir fails instead of skipping.
+- extraction-bench is labelled a bench prototype; the `menhir extraction-models` command and capability
+  row are removed. LongMemEval shaping is documented, and `builds/no-shaping.yaml` is the shaping-off arm.
+
 ## 2026-11-29 - Reorg step 7b: suites and harness write fresh run dirs
 
 Layout rule 6 for the suites, the harness and `report` (design:

@@ -31,7 +31,7 @@ pytest
 # benchmark inputs and are excluded from launch-readiness test runs.
 
 # Run single test file
-pytest tests/test_metrics.py
+pytest tests/test_metric_quality.py
 
 # Lint
 ruff check .
@@ -61,13 +61,19 @@ See `.agent/workflows/code_conventions.md` for full rules. Key points:
 
 ## Project-Specific Notes
 
+- **Real code only.** A benchmark runs the actual code of the product it measures (Menhir,
+  archolith-filter, archolith-mcp-audit, ...): no reimplementations, copies or stubs in a run path,
+  no silent fallback to a stand-in. Test doubles live in `tests/doubles.py` for plumbing tests only.
+  A bench version that measured better than the product's code is kept only as a labelled
+  `bench_prototypes` arm under investigation. Full rule and how to add a benchmark:
+  [`ADDING-A-BENCHMARK.md`](ADDING-A-BENCHMARK.md).
 - This is a **benchmark suite**, not a production service. It runs offline CLI sessions against a live proxy and upstream API.
 - Configuration lives in `.env`; see README Configuration for `UPSTREAM_API_KEY`, `PROXY_URL`, `UPSTREAM_BASE_URL`, and `BENCHMARK_MODEL`.
 - Token counting uses `archolith-maintenance` primitives with tiktoken when available and the shared fallback otherwise.
 - Scenario files in `scenarios/` define multi-turn conversations with optional fact probes. Keep scenarios deterministic and reproducible.
 - The ContinuityTracker in `context_proxy/proxy.py` measures repeat file reads, diagnostics, decision retention, and verification continuity across turns.
 - The industry suite in `gates/industry.py` maps each product to trusted external benchmark families and launch gates; update it when benchmark standards or product scope change.
-- Experiment arms in `arms.py` map named configurations to proxy `/admin/config` overrides. Add new arms there, not inline.
-- Checkpoint files (`.checkpoint_*.json`) enable resumable benchmark runs. They live in the working directory.
+- Experiment arms in `archolith_bench/core/arms.py` map named configurations to proxy `/admin/config` overrides. Add new arms there, not inline.
+- Checkpoint files (`.checkpoint_*.json`) enable resumable benchmark runs. They live in the run's output directory (`results/<area>/<benchmark>/<run_id>/`).
 - Headline numbers must be sourced from `HEADLINE-NUMBERS.md` before appearing in any marketing copy or README.
 - Fixture data in `fixtures/` is for demonstrating report format only — not a source of verified stats.

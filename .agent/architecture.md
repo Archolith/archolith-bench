@@ -216,9 +216,9 @@ bounded fixture cannot promote the feature and never uses LLM agreement as gold.
 
 ### CLI (`cli.py`)
 
-Argparse-based entry point. Six suite/reporting subcommands: `proxy`, `filter`, `stack`, `audit`, `industry`, `report`. Handles argument validation, proxy health checks, arm name resolution, benchmark coverage filtering, and dispatches to suite runners.
+Argparse-based entry point. Subcommands: the suites `proxy`, `filter`, `stack`, `audit`, `industry`; `menhir` (capability ladders, see `core/capabilities.py`), `harness`, `extraction-bench` (bench prototype), `dashboard`, `ports` and `report`. Handles argument validation, proxy health checks, arm name resolution, benchmark coverage filtering, and dispatches to suite runners.
 
-### Experiment Arms (`arms.py`)
+### Experiment Arms (`core/arms.py`)
 
 Six named experiment arms defined in `ARM_DEFINITIONS` dict. Each arm specifies:
 - `filter_enabled` — whether to apply archolith-filter preprocessing
@@ -331,23 +331,24 @@ archolith-bench/
 ├── AGENTS.md
 ├── README.md
 ├── LICENSE
+├── ADDING-A-BENCHMARK.md      # real-code rule, layout, registration steps
 ├── archolith_bench/          # Main package
 │   ├── cli.py                # CLI entry point
-│   ├── arms.py               # Experiment arm registry
-│   ├── core/
-│   │   ├── api.py            # HTTP helpers
-│   │   ├── corpus.py         # Corpus loader for filter suite
-│   │   ├── industry.py       # Trusted benchmark registry
-│   │   ├── metrics.py        # Metric dataclasses
-│   │   ├── report.py         # Report generation
-│   │   └── scenario.py       # Scenario loading
-│   ├── context_proxy/
-│   │   ├── proxy.py          # Proxy benchmark runner
-│   │   ├── filter.py         # Filter compression benchmark
-│   │   ├── audit.py          # Audit before/after comparison
-│   │   └── stack.py          # Four-way stack comparison
-│   └── gates/
-│       └── industry.py       # Industry benchmark coverage report
+│   ├── menhir_ladders.py     # `menhir <ladder>` runners (Menhir code via core/menhir_source.py)
+│   ├── core/                 # code shared by benchmarks: arms.py, api.py, capabilities.py,
+│   │                         #   evidence.py (provenance), menhir_source.py, rundir.py, targets.py,
+│   │                         #   industry.py, metrics.py, report.py, scenario.py, openai_flex.py
+│   ├── agent_tasks/ artifacts/ belief_time/ consolidation/ external/
+│   │   memory_qa/ retrieval/ structured_state/
+│   │                         # benchmark areas: <area>/<benchmark>/ (no cross-benchmark imports)
+│   ├── context_proxy/        # proxy, filter, audit, stack suites
+│   ├── harness/              # `harness <id>` adapters registry and presets
+│   ├── build/ staged/ ci/    # LongMemEval build, staged runs and CI entry points
+│   ├── clients/              # HTTP clients for served products (menhir_client.py)
+│   ├── gates/                # industry coverage report
+│   └── extraction_sim.py     # BENCH PROTOTYPE, NOT MENHIR (extraction model shortlisting)
+├── builds/ arms/             # LongMemEval build and arm YAMLs (no-shaping.yaml = shaping-off arm)
+├── tests/                    # doubles.py holds the only test doubles
 ├── scenarios/                # Multi-turn conversation JSON
 ├── corpora/                  # Tool-output samples for filter suite
 ├── fixtures/                 # Sample audit before/after JSON

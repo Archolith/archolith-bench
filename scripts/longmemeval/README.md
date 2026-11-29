@@ -1,5 +1,8 @@
 # LongMemEval Framework
 
+> Paths: `lib/<x>.py` below means `archolith_bench/memory_qa/longmemeval/lib/<x>.py`;
+> `analysis/...` is under this directory (`scripts/longmemeval/analysis/`).
+
 A self-contained testing framework for LongMemEval (LME) Mode-B evaluations of menhir's recall and ingest capabilities against extended conversation memory haystacks.
 
 ## What This Measures
@@ -12,7 +15,10 @@ Workflow: build → `python -m archolith_bench.staged run --serve <menhir tree> 
 ### Buildout A/B
 Compares main vs frontier branch **ingest code** by building two fresh graphs from the same question slice, then running recall+QA on each. Isolates the contribution of ingest-time temporal reasoning, belief gate, and other graph-construction features. This **reveals ingest-code quality** that recall-only cannot see.
 
-Workflow: `buildout-ab` (self-contained; does not use the persistent graph)
+Workflow: one build YAML per tree (distinct `ns_prefix`, `neo4j_name`, `neo4j_vol`), each built with
+`python -m archolith_bench.build --build builds/<x>.yaml --menhir-url <that tree's serve>`, then
+`staged run` on each graph and `staged compare`. The KU buildout driver lives in archolith-fixtures
+(contract: `archolith_bench/memory_qa/longmemeval/INTERFACE.md`).
 
 ### Analysis Harnesses
 Measurement tools isolating specific aspects:

@@ -24,9 +24,14 @@ and [`benchmarks/`](benchmarks/) for tracked evidence summaries.
 | `stack` | Experimental four-way comparison; pending refreshed live run |
 | `industry` | Launch coverage matrix mapping products to trusted external benchmark families |
 | `harness` | Runs official external benchmarks (e.g. LongBench v2) as a direct-vs-proxy A/B |
-| `extraction-bench` | Compare extraction models on the real backend pipeline (speed/quality/cache-aware cost) |
+| `extraction-bench` | BENCH PROTOTYPE, not Menhir: shortlist extraction models on a bench copy of the pipeline (speed/quality/cache-aware cost) |
 | `dashboard` | Live view of in-progress memory runs (terminal or `--serve` web); reads run checkpoints |
 | `ports` | Index running stack processes by label + port (find stray menhir/neo4j/dashboard instances) |
+| `menhir` | Menhir capability ladders on Menhir's real code: in-process (`smoke`, r2-facet, r3-belief, r5-structure-temporal, oracle, intent) and live-only (bootstrap-hygiene, l4-artifacts, longmemeval); `menhir list` shows each status |
+| `report` | Generate BENCHMARKS.md from `results/` |
+| `python -m archolith_bench.build` / `.staged` | LongMemEval Mode B graph builds and staged runs against a served Menhir (see `scripts/longmemeval/README.md`) |
+
+Every benchmark runs the actual code of the product it measures, never a copy or stub. Adding one: [`ADDING-A-BENCHMARK.md`](ADDING-A-BENCHMARK.md).
 
 ### One-task scalar view explorer
 
@@ -108,8 +113,10 @@ its proxy-arm delta is a no-op until an embeddings layer exists.
 
 Graph-memory extraction is a multi-call structured-JSON pipeline per episode, so the choice
 of extraction model is a real speed / cost / quality decision. `archolith-bench
-extraction-bench` replays that real pipeline against any OpenAI-compatible model and reports
-latency, quality, and **cache-aware** cost. Full writeup, pricing, and findings:
+extraction-bench` is a **bench prototype, not Menhir**: it replays a bench copy of that
+pipeline (its own prompts and corpus) against any OpenAI-compatible model and reports
+latency, quality, and **cache-aware** cost. Use it to shortlist; confirm a choice with an
+LME build, which runs Menhir's real ingest. Full writeup, pricing, and findings:
 **[EXTRACTION_MODELS.md](EXTRACTION_MODELS.md)**.
 
 **TL;DR:** quality is a tie among capable small models, so optimize speed + cost.

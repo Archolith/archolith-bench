@@ -7,13 +7,26 @@
 ## Purpose
 Unified benchmark suite for the archolith product family. Measures token savings, continuity, compression, and cross-product metrics across proxy, filter, audit, and stack scenarios.
 
+## Real code only (owner rule, 2026-11-29)
+Every benchmark runs the actual code of the product it measures (Menhir, archolith-filter,
+archolith-mcp-audit, ...). No reimplementations, copies or stubs in a run path; test doubles live in
+`tests/doubles.py` for plumbing tests only (`tests/test_real_code_rule.py` enforces the naming).
+A bench version that measured better than the product's code is kept only as a labelled
+`bench_prototypes` arm under investigation. Rule, layout and registration steps:
+[`../ADDING-A-BENCHMARK.md`](../ADDING-A-BENCHMARK.md). `archolith-bench menhir list` shows each
+Menhir capability's status: `in-process` (Menhir's real domain code on fixtures, runs in CI) or
+`live-required` (a served throwaway Menhir).
+
 ## Suites
-- **menhir bootstrap-hygiene**: Deterministic acceptance gate for structural/recent leakage, exact workspace isolation, scoped pins, stale advisories, and off-topic/token diagnostics
-- **proxy** (Phase 1, critical path for June 30 launch): Multi-turn token savings + continuity across experiment arms
-- **filter** (Phase 2): Compression-ratio product claim on real corpora via archolith-filter
-- **stack** (Phase 3): Experimental four-way comparison (direct/filter/proxy/proxy+filter); pending refreshed live run before launch copy
-- **audit** (Phase 4): MCP token-waste reduction before/after via archolith-audit
-- **industry** (Launch gate): Product-to-benchmark coverage matrix tying Archolith claims to trusted external benchmark families
+- **menhir** ladders: `in-process` r2-facet, r3-belief, r5-structure-temporal, oracle, intent; live-only bootstrap-hygiene and l4-artifacts. R1 was retired 2026-11-29 (its hybrid path no longer exists in Menhir).
+- **LongMemEval** (Mode B, live only): build, staged, ci and `harness longmemeval-menhir`; see `archolith_bench/memory_qa/longmemeval/README.md`.
+- **phase3 / scalar-state** (live only): `harness menhir-phase3`, `harness menhir-scalar-state`.
+- **proxy**: Multi-turn token savings + continuity across experiment arms
+- **filter**: Compression-ratio product claim on real corpora via archolith-filter
+- **stack**: Experimental four-way comparison (direct/filter/proxy/proxy+filter)
+- **audit**: MCP token-waste reduction before/after via archolith-audit
+- **industry**: Product-to-benchmark coverage matrix tying Archolith claims to trusted external benchmark families
+- **extraction-bench**: BENCH PROTOTYPE, not Menhir (a bench copy of the extraction pipeline, for shortlisting models)
 
 ## Docs map
 
@@ -50,7 +63,8 @@ pip install -e ".[all]"                 # optional filter/audit suite deps after
 archolith-bench proxy --list          # list scenarios (no proxy needed)
 archolith-bench proxy --all --arms direct,proxy_only  # run against live proxy
 archolith-bench industry --launch-only                # generate launch benchmark coverage matrix
-archolith-bench menhir bootstrap-hygiene --offline   # deterministic startup hygiene gate
+archolith-bench menhir smoke --output-dir <dir>      # in-process Menhir ladders (needs menhir importable)
+archolith-bench menhir bootstrap-hygiene --menhir-url <throwaway> --confirm-menhir-reset  # live only
 ```
 
 ## LLM-call helpers
@@ -86,7 +100,7 @@ cancellation. Key contract points:
   or unmonitored, still needs explicit approval. Embeddings never need approval.
 
 ### Progress on long runs
-Long bench loops (R1/facet ladders, live recall) print a live heartbeat via
+Long bench loops (facet ladder, live recall) print a live heartbeat via
 `archolith_bench/progress.py` — `ProgressReporter` / `track` / `run_ladder`. Progress goes
 to **stderr**, so run the script directly (don't pipe stdout through `tail` — it buffers to
 EOF and hides everything). Full usage + adoption guide:
@@ -95,14 +109,16 @@ EOF and hides everything). Full usage + adoption guide:
 ## LongMemEval Framework
 
 Memory-specific A/B testing for menhir's recall and ingest, consolidated under
-`scripts/longmemeval/` (one `config.sh`, one `lme.sh` dispatcher, one runbook). See
-`scripts/longmemeval/README.md` for the full runbook and `lme.sh -h` for all verbs.
+`archolith_bench/memory_qa/longmemeval/` (code) and `scripts/longmemeval/` (`config.sh`, launch
+wrappers, analysis, the runbook). Builds and runs go through `python -m archolith_bench.build` and
+`python -m archolith_bench.staged`; `lme.sh` only keeps `backfill-dates`. See
+`scripts/longmemeval/README.md` for the full runbook.
 
 Quickstart:
 ```bash
-./scripts/longmemeval/lme.sh -h                 # all commands
 python -m archolith_bench.build --build builds/default.yaml --check  # read-only progress
 python -m archolith_bench.build --build builds/default.yaml  # persistent graph (~1 day for oracle)
+python -m archolith_bench.build --build builds/no-shaping.yaml  # same, raw turns: Menhir without bench shaping
 python -m archolith_bench.staged run --arm arms/menhir_recall.yaml --fixture <f.json> \
   --serve <menhir tree> --graph builds/default.yaml  # recall-only run against that graph
 ./scripts/longmemeval/analysis/answer_matrix.sh # analysis: accuracy × config × question-type
@@ -112,7 +128,7 @@ python -m archolith_bench.staged run --arm arms/menhir_recall.yaml --fixture <f.
 `--limit N` samples only `temporal-reasoning` (the hardest type) — a fair run MUST sweep all 6
 types via `--subset`. `analysis/answer_matrix.sh` and `analysis/msc_sweep.sh` already do; see the runbook's
 Stratification section. Every value in `config.sh` is env-overridable; nothing is hardcoded in
-the scripts. OpenAI key is read at runtime from `menhir/.env`, never committed.
+the scripts. OpenAI key is read at runtime from `OPENAI_API_KEY` or `archolith-bench/.env`, never committed.
 
 ## Headline Numbers Policy
 

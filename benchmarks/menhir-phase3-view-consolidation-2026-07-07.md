@@ -1,5 +1,12 @@
 # Menhir Phase 3 View Consolidation — 2026-07-07
 
+> **Note (2026-11-29): the "offline-verified" claims in this document are withdrawn pending live runs.**
+> They came from a bench stub (`StubPhase3Client`), not from Menhir. The stub modeled the happy
+> consumer inside the benchmark repo, so a pass proved only that the harness drove the stub, and said
+> nothing about Menhir. The stub and the `--offline-fixture` path for `menhir-phase3` have been
+> removed; `menhir-phase3` now runs only against a live throwaway Menhir. The historical text below
+> is kept unchanged.
+
 <!-- archolith-evidence
 product: menhir
 command: archolith-bench harness menhir-phase3
