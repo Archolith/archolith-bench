@@ -30,7 +30,7 @@ Consumers must reject unknown report versions rather than silently interpreting 
 
 Menhir static freezes may also carry an optional top-level `input` object identifying the source
 mode, fixture schema version, fixture ID, and resolved input path. The pre-registered
-`deterministic_scalar_heldout_v1` input is typed-scalar-only and non-LME; its six-call smoke result
+`deterministic_scalar_heldout_v1` input (fixture archived in reorg step 5; tag `archive/reorg-step5-2026-11-28`) is typed-scalar-only and non-LME; its six-call smoke result
 is not a promotion or population gate.
 
 The optional label sidecar is versioned (`schema_version: 1`) and capture-local. Its required
@@ -44,7 +44,7 @@ negative targets is `not_measured` with null numeric fields.
 
 ## Compositional scalar semantic panel
 
-`fixtures/compositional_scalar_generic_v1.json` is a versioned, non-LME, capture-independent panel.
+Archived in reorg step 5 (no reader on main; tag `archive/reorg-step5-2026-11-28`). `fixtures/compositional_scalar_generic_v1.json` was a versioned, non-LME, capture-independent panel.
 Its top-level `source_sha256` binds the canonical episode list; the file hash in each report binds
 the labels too. Each case records a unique exact source locator/span hash, atomic group and
 perturbation IDs, split, relation group, and either a canonical positive identity tuple or a

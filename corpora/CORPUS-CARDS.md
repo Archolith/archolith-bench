@@ -49,8 +49,6 @@ these files as rewritten, not original.
 | `search_large.txt` | search | 3,849 | real | Largest single sample. Dominates the `search` category (69% of 5,588). |
 | `test_pytest.txt` | test | 760 | real | pytest output. |
 | `test_verbose.txt` | test | 1,091 | real | Verbose pytest output. |
-| `menhir_recall_anchors.json` | n/a | — | curated | Recall anchors for the content-vector experiment (`6d1e3f9`). Not part of the filter corpus; `list_corpora` only picks up `.txt`. |
-| `menhir_recall_negatives.json` | n/a | — | curated | Negative examples for the same experiment. Same exclusion. |
 
 ## Known defect: `git_diff_large.txt` is not a diff
 
