@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.build import pipeline
+from archolith_bench.memory_qa.longmemeval.build import pipeline
 from archolith_bench.core.serve import bench_env, serve_env
 
 BENCH_KEYS = {

@@ -1,1 +1,1 @@
-"""Build YAML for LongMemEval graph builds (resolved into the LME_* settings pipeline.py reads)."""
+"""Entry point only: ``python -m archolith_bench.build`` runs archolith_bench.memory_qa.longmemeval.build."""

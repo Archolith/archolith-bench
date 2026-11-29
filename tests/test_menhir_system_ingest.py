@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from archolith_bench.clients.menhir_client import HttpMenhirClient
-from archolith_bench.staged.menhir_system import MenhirSystem
+from archolith_bench.memory_qa.longmemeval.staged.menhir_system import MenhirSystem
 from archolith_bench.memory_qa.longmemeval.lib import ingest, memory_writer
 
 ROOT = Path(__file__).resolve().parents[1]

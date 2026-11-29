@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.build import __main__ as build_cli
-from archolith_bench.build import settings
-from archolith_bench.build.config import apply_env_overrides, child_env, env_assignments, resolve_yaml
-from archolith_bench.build.pipeline import native, read_settings
+from archolith_bench.memory_qa.longmemeval.build import __main__ as build_cli
+from archolith_bench.memory_qa.longmemeval.build import settings
+from archolith_bench.memory_qa.longmemeval.build.config import apply_env_overrides, child_env, env_assignments, resolve_yaml
+from archolith_bench.memory_qa.longmemeval.build.pipeline import native, read_settings
 
 REPO = Path(__file__).resolve().parents[1]
 LME = REPO / "scripts" / "longmemeval"
-PIPELINE_SRC = (REPO / "archolith_bench" / "build" / "pipeline.py").read_text(encoding="utf-8")
+PIPELINE_SRC = (REPO / "archolith_bench" / "memory_qa" / "longmemeval" / "build" / "pipeline.py").read_text(encoding="utf-8")
 CONFIG_SRC = (LME / "config.sh").read_text(encoding="utf-8")
 
 
@@ -130,7 +130,7 @@ def test_cli_starts_pipeline_with_resolved_settings(monkeypatch, tmp_path):
     monkeypatch.setattr(build_cli.subprocess, "run", run)
     argv = ["--build", str(REPO / "builds" / "default.yaml"), "--results-dir", str(tmp_path)]
     assert build_cli.main(argv, environ=_base_env()) == 3
-    assert seen["cmd"][1].endswith("archolith_bench/build/pipeline.py") and seen["cmd"][2] == "30"
+    assert seen["cmd"][1].endswith("archolith_bench/memory_qa/longmemeval/build/pipeline.py") and seen["cmd"][2] == "30"
     pairs = seen["input"].split(b"\0")
     kv = dict(zip(pairs[0:-1:2], pairs[1::2]))
     assert kv[b"LME_RESULTS_DIR"] == tmp_path.resolve().as_posix().encode()

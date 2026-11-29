@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from archolith_bench.harness.checkpoint import checkpoint_path_for
-from archolith_bench.harness.longmemeval import _MEMORY_SYSTEM_PROMPT, LongMemEvalMemoryAdapter
-from archolith_bench.harness.memory_ab import run_memory_ab
+from archolith_bench.memory_qa.longmemeval.checkpoint import checkpoint_path_for
+from archolith_bench.memory_qa.longmemeval.longmemeval import _MEMORY_SYSTEM_PROMPT, LongMemEvalMemoryAdapter
+from archolith_bench.memory_qa.longmemeval.memory_ab import run_memory_ab
 
 DATE = "2023/02/15 (Wed) 19:47"
 
@@ -50,7 +50,7 @@ def test_harness_recall_limit_defaults_to_20(monkeypatch) -> None:
     import inspect
 
     from archolith_bench import cli
-    from archolith_bench.ci.stratified import run_stratified_slice
+    from archolith_bench.memory_qa.longmemeval.ci.stratified import run_stratified_slice
 
     seen = {}
     monkeypatch.setattr(cli, "_run_harness", lambda args: seen.update(vars(args)))
@@ -81,7 +81,7 @@ def test_checkpoint_is_keyed_by_the_answer_prompt(tmp_path) -> None:
 
 
 def test_drill_down_runs_get_their_own_checkpoint(tmp_path) -> None:
-    from archolith_bench.harness.checkpoint import checkpoint_prompt_tag
+    from archolith_bench.memory_qa.longmemeval.checkpoint import checkpoint_prompt_tag
 
     adapter = LongMemEvalMemoryAdapter
     plain = checkpoint_prompt_tag(adapter, drill_down=False)

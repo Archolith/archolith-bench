@@ -6,7 +6,7 @@ import asyncio
 
 import pytest
 
-from archolith_bench.staged.menhir_system import MenhirSystem
+from archolith_bench.memory_qa.longmemeval.staged.menhir_system import MenhirSystem
 
 
 class FakeBackend:

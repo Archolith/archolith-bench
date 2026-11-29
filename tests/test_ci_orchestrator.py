@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.ci import orchestrator
+from archolith_bench.memory_qa.longmemeval.ci import orchestrator
 from archolith_bench.core import serve as core_serve
-from archolith_bench.ci.budget_proxy import BudgetState
+from archolith_bench.memory_qa.longmemeval.ci.budget_proxy import BudgetState
 
 
 class _ExitedProcess:

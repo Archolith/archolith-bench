@@ -196,7 +196,7 @@ def test_stub_menhir_client_recall_preserves_insertion_order_for_ties():
 
 
 def test_longmemeval_answer_prompt_explains_authority_precedence():
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     memory_context = (
         "[AUTHORITATIVE CURRENT MEMORY]\n"
@@ -265,7 +265,7 @@ def test_assert_not_production_guards():
 
 def test_run_memory_ab_lift_offline():
     from archolith_bench.harness import StubMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     def send_fn(client, base_url, api_key, messages, model, **kwargs):
         # Answer only if the fact is present in the (recalled) memory context.
@@ -291,7 +291,7 @@ def test_run_memory_ab_lift_offline():
 
 
 def test_parse_query_list_lenient():
-    from archolith_bench.harness.memory_ab import _parse_query_list
+    from archolith_bench.memory_qa.longmemeval.memory_ab import _parse_query_list
     assert _parse_query_list('["a", "b"]') == ["a", "b"]
     assert _parse_query_list('sure: ["x","y"] done') == ["x", "y"]
     assert _parse_query_list("not json at all") == []
@@ -301,7 +301,7 @@ def test_parse_query_list_lenient():
 def test_agentic_recall_arm_plans_and_runs():
     """The agentic arm asks the LLM for sub-queries, recalls each, and answers."""
     from archolith_bench.harness import StubMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     planned: list[str] = []
 
@@ -337,7 +337,7 @@ def test_run_memory_ab_recall_only_uses_prebuilt_namespaces():
     """Recall-only reads stable lme-<question_id> namespaces in place: no ingest, no reset,
     no --confirm-menhir-reset needed."""
     from archolith_bench.harness import StubMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     client = StubMenhirClient()
     # Pre-build the graph once, as _ingest_lme.py leaves it: stable per-question namespaces.
@@ -371,7 +371,7 @@ def test_run_memory_ab_recall_only_uses_prebuilt_namespaces():
 def test_run_memory_ab_recall_only_honors_namespace_template():
     """A custom namespace template is formatted with {question_id} and used verbatim."""
     from archolith_bench.harness import StubMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     client = StubMenhirClient()
     client._groups["q::lme-sample-001"] = ["user: my dog is named Biscuit"]
@@ -400,7 +400,7 @@ def test_run_memory_ab_recall_only_honors_namespace_template():
 def test_run_memory_ab_checkpoint_resumes_and_skips_done(tmp_path):
     """A second run with the same checkpoint reuses recorded items and re-issues no calls."""
     from archolith_bench.harness import MemoryCheckpoint, StubMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     calls = {"n": 0}
 
@@ -459,7 +459,7 @@ def test_run_memory_ab_checkpoint_resumes_and_skips_done(tmp_path):
 
 def test_run_memory_ab_no_memory_arm_receives_chat_client():
     from archolith_bench.harness import run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     seen_clients = []
 
@@ -480,9 +480,9 @@ def test_run_memory_ab_no_memory_arm_receives_chat_client():
 
 
 def test_run_memory_ab_closes_chat_client(monkeypatch):
-    import archolith_bench.harness.memory_ab as memory_ab_module
+    import archolith_bench.memory_qa.longmemeval.memory_ab as memory_ab_module
     from archolith_bench.harness import run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     class FakeChatClient:
         def __init__(self, timeout):
@@ -514,7 +514,7 @@ def test_run_memory_ab_closes_chat_client(monkeypatch):
 
 def test_run_memory_ab_closes_http_menhir_client():
     from archolith_bench.harness import HttpMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     client = HttpMenhirClient("http://throwaway-menhir.local")
     closed = False
@@ -541,7 +541,7 @@ def test_run_memory_ab_closes_http_menhir_client():
 
 def test_run_memory_ab_requires_confirmation_before_real_menhir_reset():
     from archolith_bench.harness import HttpMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     client = HttpMenhirClient("http://throwaway-menhir.local")
     try:
@@ -563,7 +563,7 @@ def test_run_memory_ab_requires_confirmation_before_real_menhir_reset():
 
 def test_run_memory_ab_dry_run_skips_real_menhir_reset():
     from archolith_bench.harness import HttpMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     class FakeHttpMenhirClient(HttpMenhirClient):
         def __init__(self):
@@ -704,7 +704,7 @@ LME_FIXTURE = FIXTURES / "longmemeval_sample.json"
 
 
 def test_longmemeval_load_and_history():
-    from archolith_bench.harness.longmemeval import LongMemEvalAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalAdapter
     adapter = LongMemEvalAdapter()
     tasks = adapter.load_tasks(fixture_path=LME_FIXTURE)
     assert len(tasks) == 3
@@ -715,7 +715,7 @@ def test_longmemeval_load_and_history():
 
 
 def test_longmemeval_scoring():
-    from archolith_bench.harness.longmemeval import LongMemEvalAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalAdapter
     adapter = LongMemEvalAdapter()
     tasks = adapter.load_tasks(fixture_path=LME_FIXTURE)
     assert adapter.score(tasks[0], "Your dog's name is Biscuit.") is True
@@ -730,7 +730,7 @@ def test_longmemeval_scoring():
 
 
 def test_longmemeval_run_ab_offline():
-    from archolith_bench.harness.longmemeval import LongMemEvalAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalAdapter
     adapter = LongMemEvalAdapter()
 
     def send_fn(client, base_url, api_key, messages, model, **kwargs):

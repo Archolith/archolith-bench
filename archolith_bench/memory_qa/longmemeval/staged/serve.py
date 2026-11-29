@@ -11,8 +11,8 @@ import json
 from pathlib import Path
 
 from ..build.config import apply_env_overrides, resolve_yaml, resolved_record
-from ..core import neo4j as core_neo4j
-from ..core.serve import ServeError, http_ok, serve_bin  # noqa: F401 - re-exported for callers
+from ....core import neo4j as core_neo4j
+from ....core.serve import ServeError, http_ok, serve_bin  # noqa: F401 - re-exported for callers
 
 
 def graph_settings(build_yaml: str | Path, environ: dict[str, str]) -> dict[str, str]:

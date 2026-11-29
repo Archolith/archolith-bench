@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from archolith_bench.build import pipeline
+from archolith_bench.memory_qa.longmemeval.build import pipeline
 
 
 def test_code_facts_fingerprints_the_serving_tree(monkeypatch) -> None:

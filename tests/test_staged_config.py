@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.staged.config import ArmConfig, arm_from_dict, load_arm, resolve, run_id
+from archolith_bench.memory_qa.longmemeval.staged.config import ArmConfig, arm_from_dict, load_arm, resolve, run_id
 
 ARMS = Path(__file__).resolve().parent.parent / "arms"
 

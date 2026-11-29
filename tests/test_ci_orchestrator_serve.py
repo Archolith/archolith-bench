@@ -6,7 +6,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-from archolith_bench.ci import orchestrator
+from archolith_bench.memory_qa.longmemeval.ci import orchestrator
 from archolith_bench.core import serve as core_serve
 from archolith_bench.core.targets import DEFAULT_ALLOWED_PORTS, assert_allowed_target
 
@@ -83,7 +83,7 @@ def test_port_8090_is_refused_before_starting_anything(monkeypatch, tmp_path: Pa
 
 
 def test_cli_default_port_is_18090(monkeypatch) -> None:
-    from archolith_bench.ci import __main__ as ci_main
+    from archolith_bench.memory_qa.longmemeval.ci import __main__ as ci_main
 
     seen: list[int] = []
 

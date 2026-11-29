@@ -60,11 +60,11 @@ DEFAULT_MANIFEST = os.getenv(
 
 
 import httpx  # noqa: E402
-from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter  # noqa: E402
 from archolith_bench.memory_qa.longmemeval.lib import memory_writer  # noqa: E402
 from archolith_bench.memory_qa.longmemeval.lib.ingest_state import IngestStateLog  # noqa: E402
 from archolith_bench.memory_qa.longmemeval.lib.validate_run import consolidation_errors  # noqa: E402
-from archolith_bench.staged.menhir_system import MenhirSystem, load_backend_client  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.staged.menhir_system import MenhirSystem, load_backend_client  # noqa: E402
 from archolith_bench.memory_qa.longmemeval.lib.claim_segmenter import (  # noqa: E402
     ClaimSegment,
     SegmentationMode,

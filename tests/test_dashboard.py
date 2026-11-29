@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from archolith_bench.dashboard import (
+from archolith_bench.memory_qa.longmemeval.dashboard import (
     _parse_checkpoint_name,
     _task_path,
     read_ingest_manifest,

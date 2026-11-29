@@ -7,7 +7,7 @@ for user-role turns and cite its UUID; assistant turns stay ungrounded.
 
 from __future__ import annotations
 
-from archolith_bench.harness.memory_ab import run_memory_ab
+from archolith_bench.memory_qa.longmemeval.memory_ab import run_memory_ab
 
 
 class FakeClient:

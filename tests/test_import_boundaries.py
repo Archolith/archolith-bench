@@ -21,6 +21,12 @@ EXEMPT = {
     "archolith_bench/cli.py",
     "archolith_bench/menhir_ladders.py",  # cross-benchmark Menhir ladder runner and smoke; an orchestrator like cli.py
     "archolith_bench/harness/__init__.py",  # facade + ADAPTERS registry across areas; dismantled by the external and LME moves
+    "archolith_bench/build/__init__.py",  # python -m entry point; runs memory_qa/longmemeval/build
+    "archolith_bench/build/__main__.py",  # python -m entry point; runs memory_qa/longmemeval/build
+    "archolith_bench/staged/__init__.py",  # python -m entry point; runs memory_qa/longmemeval/staged
+    "archolith_bench/staged/__main__.py",  # python -m entry point; runs memory_qa/longmemeval/staged
+    "archolith_bench/ci/__init__.py",  # python -m entry point; runs memory_qa/longmemeval/ci
+    "archolith_bench/ci/__main__.py",  # python -m entry point; runs memory_qa/longmemeval/ci
 }
 
 _SHARED = {"core", "clients", "progress", "procindex", "prompts"}
@@ -37,13 +43,9 @@ _TOP_MODS = {p.stem for p in PKG_ROOT.glob("*.py")}
 DIR_UNITS = {
     "core": "core",
     "prompts": "prompts",
-    "staged": "longmemeval",
-    "build": "longmemeval",
-    "ci": "longmemeval",
-    "memory_qa": "longmemeval",  # step 3: lib moved; step 4 moves the rest of LME here
 }
 # Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
-AREAS = {"agent_tasks", "artifacts", "belief_time", "consolidation", "external", "retrieval", "structured_state"}
+AREAS = {"agent_tasks", "artifacts", "belief_time", "consolidation", "external", "memory_qa", "retrieval", "structured_state"}
 for _name in _TOP_DIRS - AREAS:
     DIR_UNITS.setdefault(_name, _name)
 
@@ -51,7 +53,6 @@ SINGLE_UNITS = {
     "progress": "progress",
     "procindex": "procindex",
     "extraction_sim": "extraction",
-    "dashboard": "longmemeval",
 }
 
 
@@ -62,8 +63,6 @@ def _unit_for_file(rel: str) -> str | None:
     first = rest.split("/")[0]
     if "/" not in rest:
         return SINGLE_UNITS.get(first.removesuffix(".py"), "scalar_research")
-    if first == "harness":
-        return "longmemeval"
     if first in AREAS:
         parts = rest.split("/")
         return parts[1] if len(parts) > 2 else first
@@ -77,8 +76,6 @@ def _unit_for_module(modname: str) -> str | None:
     if not rest:
         return None
     first = rest.split(".")[0]
-    if first == "harness":
-        return "longmemeval"
     if first in AREAS:
         parts = rest.split(".")
         return parts[1] if len(parts) > 1 else first

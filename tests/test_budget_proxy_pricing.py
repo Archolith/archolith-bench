@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from archolith_bench.ci.budget_proxy import BudgetProxy
+from archolith_bench.memory_qa.longmemeval.ci.budget_proxy import BudgetProxy
 from archolith_bench.core.pricing import FLEX_RATES_PER_1M, RATES_PER_1M
 from archolith_bench.core.ratelimit import Kind, classify
 

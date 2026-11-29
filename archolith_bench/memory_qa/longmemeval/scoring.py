@@ -16,8 +16,8 @@ from collections.abc import Callable
 
 import httpx
 
-from .. import prompts as _prompts
-from ..core.api import send_chat
+from ... import prompts as _prompts
+from ...core.api import send_chat
 
 # score_fn(item, response_text) -> bool
 ScoreFn = Callable[[dict, str], bool]

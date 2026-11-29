@@ -28,14 +28,14 @@ from pathlib import Path
 
 # build/__main__ spawns pipeline.py by path; only then is the repo root missing from sys.path.
 if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from archolith_bench.core import neo4j as core_neo4j  # noqa: E402
 from archolith_bench.core import serve as core_serve  # noqa: E402
 from archolith_bench.core.serve import Launch, ServeError, http_ok  # noqa: E402
 from archolith_bench.core.targets import ProdBoltRefused, TargetRefused  # noqa: E402
 
-LME_DIR = Path(__file__).resolve().parents[2] / "scripts" / "longmemeval"
-LIB = Path(__file__).resolve().parents[1] / "memory_qa" / "longmemeval" / "lib"
+LME_DIR = Path(__file__).resolve().parents[4] / "scripts" / "longmemeval"
+LIB = Path(__file__).resolve().parents[1] / "lib"
 
 
 class Die(SystemExit):

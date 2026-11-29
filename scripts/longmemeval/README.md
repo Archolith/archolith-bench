@@ -523,7 +523,7 @@ so live graph queries work during the recall/QA scoring phase.
 
 All hardcoded values are centralized in `config.sh` and environment-overridable. The build CLI
 (`python -m archolith_bench.build`) does not source `config.sh`: it resolves the same defaults in
-`archolith_bench/build/settings.py`, which must be kept in sync with `config.sh`
+`archolith_bench/memory_qa/longmemeval/build/settings.py`, which must be kept in sync with `config.sh`
 (`tests/test_build_settings.py` checks parity). The shell tools below still read `config.sh`:
 
 ```bash
@@ -744,7 +744,7 @@ If recall returns 0 results (or `build_context` returns an empty brief) on a gra
 
 ## Standalone dashboard status
 
-The `:8200` standalone dashboard (`archolith_bench/dashboard.py`) that displays checkpoint
+The `:8200` standalone dashboard (`archolith_bench/memory_qa/longmemeval/dashboard.py`) that displays checkpoint
 progress and scalar task details is **transitional**. Menhir Recall Lab (`/explorer/recall-lab/bench-runs/`)
 is the canonical owner for benchmark task inspection. The standalone dashboard is retained
 as a temporary fallback until the Menhir explorer covers all scalar viewer detail. Do not

@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from archolith_bench.ci.budget_proxy import BudgetProxy, _usage_document
+from archolith_bench.memory_qa.longmemeval.ci.budget_proxy import BudgetProxy, _usage_document
 from archolith_bench.core.pricing import RATES_PER_1M
 
 _USAGE = {"prompt_tokens": 1000, "completion_tokens": 200, "prompt_tokens_details": {"cached_tokens": 400}}

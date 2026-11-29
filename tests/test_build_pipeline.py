@@ -1,4 +1,4 @@
-"""archolith_bench.build.pipeline: run order, refusals and the pure steps (no docker, no network)."""
+"""archolith_bench.memory_qa.longmemeval.build.pipeline: run order, refusals and the pure steps (no docker, no network)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.build import pipeline
+from archolith_bench.memory_qa.longmemeval.build import pipeline
 from archolith_bench.core import serve as core_serve
 
 # ---------------------------------------------------------------------------

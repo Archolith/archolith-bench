@@ -170,13 +170,13 @@ and filter values currently sit.
   supportable phrase today.
 - Menhir production memory performance from fixture runs. This is the easiest mistake to make
   here, because most of what runs offline runs on fixtures: the R1/R2/oracle/intent/L4
-  ladders, **and LongMemEval itself**. `harness/longmemeval.py` reads
+  ladders, **and LongMemEval itself**. `archolith_bench/memory_qa/longmemeval/longmemeval.py` reads
   `fixture_path` when the `longmemeval` extra is absent, so `menhir longmemeval` will
   complete offline against `fixtures/longmemeval/` and emit a full-looking result that
   measures the harness, not memory quality.
 
   A persistent-memory claim needs a Mode B run against a throwaway Menhir + Neo4j, never
-  production — `harness/memory_ab.py:assert_not_production` refuses production-looking
+  production — `core/targets.py:assert_not_production` refuses production-looking
   targets, and mutating runs require `--confirm-menhir-reset`. Absent that, an LME number
   from this repo is fixture output regardless of how complete it looks.
 - Anything about the `stack` suite, which remains experimental pending a refreshed live run.

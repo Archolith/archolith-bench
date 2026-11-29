@@ -6,9 +6,9 @@ import hashlib
 import json
 from typing import Any
 
-from ..clients.menhir_client import render_recall_snippets
+from ....clients.menhir_client import render_recall_snippets
 from .config import ArmConfig
-from ..core.rundir import RunDir
+from ....core.rundir import RunDir
 
 
 def render_context(arm: ArmConfig, response: Any) -> str:

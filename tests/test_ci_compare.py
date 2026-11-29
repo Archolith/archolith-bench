@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.ci.compare import (
+from archolith_bench.memory_qa.longmemeval.ci.compare import (
     Baseline,
     GateResult,
     compare_results,

@@ -139,7 +139,7 @@ def test_default_still_returns_error_strings() -> None:
 # ---------------------------------------------------------------------------
 
 def test_judge_failure_propagates_instead_of_grading_no() -> None:
-    from archolith_bench.harness.scoring import LLMJudgeScorer
+    from archolith_bench.memory_qa.longmemeval.scoring import LLMJudgeScorer
 
     def send_fn(client, base_url, api_key, messages, model, **kwargs):
         assert kwargs.get("strict") is True
@@ -152,7 +152,7 @@ def test_judge_failure_propagates_instead_of_grading_no() -> None:
 
 def test_failed_answer_is_not_checkpointed(tmp_path: Path) -> None:
     from archolith_bench.harness import MemoryCheckpoint, StubMenhirClient, run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     calls = {"n": 0}
 

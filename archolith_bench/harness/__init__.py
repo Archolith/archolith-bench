@@ -32,9 +32,9 @@ from ..external.cli_suites.external import (
     SweBenchAdapter,
 )
 from ..external.longbench_v2.longbench_v2 import LongBenchV2Adapter
-from .longmemeval import LongMemEvalAdapter, LongMemEvalMemoryAdapter
-from .checkpoint import MemoryCheckpoint, checkpoint_path_for, checkpoint_prompt_tag
-from .memory_ab import (
+from ..memory_qa.longmemeval.longmemeval import LongMemEvalAdapter, LongMemEvalMemoryAdapter
+from ..memory_qa.longmemeval.checkpoint import MemoryCheckpoint, checkpoint_path_for, checkpoint_prompt_tag
+from ..memory_qa.longmemeval.memory_ab import (
     DEFAULT_MEMORY_ARMS,
     NO_MEMORY,
     VALUE_RECALL,
@@ -51,7 +51,7 @@ from ..clients.menhir_client import (
 )
 from ..consolidation.phase3.menhir_phase3 import MenhirPhase3Adapter
 from ..structured_state.scalar_state_view.menhir_scalar_state import MenhirScalarStateAdapter
-from .scoring import LLMJudgeScorer, UnofficialJudgeScorer
+from ..memory_qa.longmemeval.scoring import LLMJudgeScorer, UnofficialJudgeScorer
 
 # Registry of available real-harness adapters, keyed by benchmark_id (the one roof).
 # In-process: run_ab. ExternalCliAdapter: run_external_ab. MemoryQAAdapter: run_memory_ab.

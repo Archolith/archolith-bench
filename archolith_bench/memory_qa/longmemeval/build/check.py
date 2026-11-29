@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[4]
 LIB = REPO_ROOT / "archolith_bench" / "memory_qa" / "longmemeval" / "lib"
 CANONICAL_CONTAINER = "menhir-lme-neo4j"
 

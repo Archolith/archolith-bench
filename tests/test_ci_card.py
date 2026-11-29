@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from archolith_bench.ci.card import render_pr_card
-from archolith_bench.ci.compare import Comparison, GateResult, TypeDelta
-from archolith_bench.ci.stratified import StratifiedResult, TypeResult
+from archolith_bench.memory_qa.longmemeval.ci.card import render_pr_card
+from archolith_bench.memory_qa.longmemeval.ci.compare import Comparison, GateResult, TypeDelta
+from archolith_bench.memory_qa.longmemeval.ci.stratified import StratifiedResult, TypeResult
 
 
 def _make_result(overall: float = 0.247) -> StratifiedResult:

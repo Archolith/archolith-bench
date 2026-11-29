@@ -8,8 +8,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from archolith_bench.build import __main__ as build_cli
-from archolith_bench.build import check
+from archolith_bench.memory_qa.longmemeval.build import __main__ as build_cli
+from archolith_bench.memory_qa.longmemeval.build import check
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_BUILD = str(REPO / "builds" / "default.yaml")

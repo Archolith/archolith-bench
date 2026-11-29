@@ -247,7 +247,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
             "graph memory. menhir's capability benchmark is the separate `longmemeval-menhir` (Mode B) entry."
         ),
         local_coverage=(
-            "Official adapter implemented (`harness/longmemeval.py`, in-process) — runs LongMemEval QA as a "
+            "Official adapter implemented (`memory_qa/longmemeval/longmemeval.py`, in-process) — runs LongMemEval QA as a "
             "direct (full history in context) vs proxy A/B. Deterministic normalized-containment scorer offline; "
             "the official GPT-4 judge can be added behind a flag. Awaiting a tracked run."
         ),
@@ -277,7 +277,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
             "graph store, so it needs an isolated (throwaway) Neo4j and per-question `group_id` isolation."
         ),
         local_coverage=(
-            "Adapter WIRED: `harness/longmemeval.py` LongMemEvalMemoryAdapter + `harness/memory_ab.py` "
+            "Adapter WIRED: `memory_qa/longmemeval/longmemeval.py` LongMemEvalMemoryAdapter + `memory_qa/longmemeval/memory_ab.py` "
             "run_memory_ab driver (ingest -> recall -> answer) + `clients/menhir_client.py` (Stub for offline, "
             "Http for real). Offline-runnable now with StubMenhirClient (no Neo4j). A real run needs a throwaway "
             "menhir (`--menhir-url`, prod-guarded) + Neo4j and per-item group_id isolation (menhir backend: "

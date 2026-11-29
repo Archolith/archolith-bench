@@ -52,7 +52,7 @@ from archolith_bench.agent_tasks.engineering_evidence.sprint import (  # noqa: E
 )
 from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import RUBRIC_VERSION  # noqa: E402
 from archolith_bench.core.rundir import RunConfigMismatch  # noqa: E402
-from archolith_bench.staged.serve import graph_settings  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.staged.serve import graph_settings  # noqa: E402
 
 DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "sprint_simonw_llm_764dc386.json"
 
@@ -112,7 +112,7 @@ def _print_v2(report: dict) -> None:
 
 
 def _git_state(root: str | None) -> str | None:
-    from archolith_bench.staged.__main__ import _menhir_commit
+    from archolith_bench.memory_qa.longmemeval.staged.__main__ import _menhir_commit
 
     return _menhir_commit(root)
 
@@ -185,7 +185,7 @@ def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
     menhir_release = None
     if live and args.graph and not args.serve and not args.menhir_mcp_url:
         # No tree named: serve a release, resolved once here and recorded for the whole run.
-        from archolith_bench.staged.release_tree import ReleaseError, release_tree
+        from archolith_bench.memory_qa.longmemeval.staged.release_tree import ReleaseError, release_tree
 
         try:
             rel = release_tree(Path(args.menhir_repo or DEFAULT_MENHIR_REPO), args.menhir_release)
@@ -195,7 +195,7 @@ def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
         args.serve, menhir_release = str(rel.path), rel.tag
         print(f"serving Menhir {rel.tag} ({rel.commit[:12]}) from {rel.path}")
     if live and args.serve:
-        from archolith_bench.staged.release_tree import has_lean_profile
+        from archolith_bench.memory_qa.longmemeval.staged.release_tree import has_lean_profile
 
         if not has_lean_profile(Path(args.serve)):
             print(f"ERROR: {args.serve} has no MENHIR_LOOPBACK_PROFILE=lean tool set "

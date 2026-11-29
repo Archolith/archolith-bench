@@ -10,12 +10,12 @@ from pathlib import Path
 import pytest
 
 from archolith_bench import prompts
-from archolith_bench.harness import longmemeval, scoring
-from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
-from archolith_bench.staged.__main__ import main as staged_main
-from archolith_bench.staged.config import ArmConfig, arm_from_resolved, resolve, run_id
-from archolith_bench.staged.ops import compare_runs, derive_run, format_compare, load_resolved
-from archolith_bench.staged.pipeline import (
+from archolith_bench.memory_qa.longmemeval import longmemeval, scoring
+from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
+from archolith_bench.memory_qa.longmemeval.staged.__main__ import main as staged_main
+from archolith_bench.memory_qa.longmemeval.staged.config import ArmConfig, arm_from_resolved, resolve, run_id
+from archolith_bench.memory_qa.longmemeval.staged.ops import compare_runs, derive_run, format_compare, load_resolved
+from archolith_bench.memory_qa.longmemeval.staged.pipeline import (
     accuracy_summary,
     build_report,
     run_answer,

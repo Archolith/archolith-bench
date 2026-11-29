@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from archolith_bench.harness.memory_ab import VALUE_RECALL, run_memory_ab
-from archolith_bench.harness.value_nodes import ValueKind, ValueGraph
+from archolith_bench.memory_qa.longmemeval.memory_ab import VALUE_RECALL, run_memory_ab
+from archolith_bench.memory_qa.longmemeval.value_nodes import ValueKind, ValueGraph
 
 
 def _sessions(*turns: str) -> list[list[dict[str, str]]]:

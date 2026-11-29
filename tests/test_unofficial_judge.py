@@ -14,8 +14,8 @@ from archolith_bench.core.ab import (
     ab_result_to_dict,
     write_harness_evidence,
 )
-from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
-from archolith_bench.harness.scoring import (
+from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
+from archolith_bench.memory_qa.longmemeval.scoring import (
     _JUDGE_SYSTEM,
     _JUDGE_SYSTEM_ABSTENTION,
     _UNOFFICIAL_JUDGE_SYSTEM,
