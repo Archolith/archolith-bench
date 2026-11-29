@@ -21,8 +21,8 @@ from archolith_bench.harness import (
     run_external_ab,
     write_harness_evidence,
 )
-from archolith_bench.harness.external import _build_subprocess_env, _openai_env
-from archolith_bench.harness.longbench_v2 import LongBenchV2Adapter, _extract_choice
+from archolith_bench.external.cli_suites.external import _build_subprocess_env, _openai_env
+from archolith_bench.external.longbench_v2.longbench_v2 import LongBenchV2Adapter, _extract_choice
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 FIXTURE = FIXTURES / "longbench_v2_sample.json"

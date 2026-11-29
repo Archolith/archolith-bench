@@ -23,15 +23,15 @@ from ..core.ab import (
     run_external_ab,
     write_harness_evidence,
 )
-from .bigcodebench import BigCodeBenchHardAdapter
-from .external import (
+from ..external.bigcodebench.bigcodebench import BigCodeBenchHardAdapter
+from ..external.cli_suites.external import (
     AgentDojoAdapter,
     CyberSecEvalAdapter,
     ExternalCliAdapter,
     MtebAdapter,
     SweBenchAdapter,
 )
-from .longbench_v2 import LongBenchV2Adapter
+from ..external.longbench_v2.longbench_v2 import LongBenchV2Adapter
 from .longmemeval import LongMemEvalAdapter, LongMemEvalMemoryAdapter
 from .checkpoint import MemoryCheckpoint, checkpoint_path_for, checkpoint_prompt_tag
 from .memory_ab import (

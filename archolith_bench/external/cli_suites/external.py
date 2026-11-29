@@ -18,8 +18,8 @@ import os
 import subprocess
 from pathlib import Path
 
-from ..core.ab import ArmResult, arm_result_from_summary
-from ..core.tempfiles import secure_temporary_directory
+from ...core.ab import ArmResult, arm_result_from_summary
+from ...core.tempfiles import secure_temporary_directory
 
 _DEFAULT_TIMEOUT_S = 3600
 _ALLOWED_OS_ENV = frozenset({

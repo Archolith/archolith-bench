@@ -79,7 +79,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
             "state without replaying the whole transcript."
         ),
         local_coverage=(
-            "Official adapter implemented (`harness/longbench_v2.py`) — runs the real THUDM/LongBench-v2 "
+            "Official adapter implemented (`external/longbench_v2/longbench_v2.py`) — runs the real THUDM/LongBench-v2 "
             "multiple-choice set as a direct-vs-proxy A/B via `harness.run_ab`. Awaiting a tracked paid run; "
             "the result is the delta (accuracy preserved + tokens/cost reduced), not a standalone score."
         ),
@@ -109,7 +109,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
             "and test feedback across multiple turns."
         ),
         local_coverage=(
-            "Official adapter scaffolded (`harness/external.py` SweBenchAdapter) — wraps the SWE-bench "
+            "Official adapter scaffolded (`external/cli_suites/external.py` SweBenchAdapter) — wraps the SWE-bench "
             "evaluation harness per arm (client base_url = direct vs proxy) and parses its report into the "
             "A/B result. Real run needs an agent scaffold (e.g. SWE-agent) + Docker eval; deferred to step 3. "
             "`scenarios/{code_review,debugging,long_agent}.json` remain -style smoke tests, not SWE-bench scores."
@@ -139,7 +139,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
             "secondary signal for proxy overhead and answer preservation."
         ),
         local_coverage=(
-            "Official adapter implemented (`harness/bigcodebench.py`) — runs the real "
+            "Official adapter implemented (`external/bigcodebench/bigcodebench.py`) — runs the real "
             "bigcode/bigcodebench-hard pass@1 (generated code executed in a sandboxed subprocess) as a "
             "direct-vs-proxy A/B via `harness.run_ab`. Awaiting a tracked paid run."
         ),
@@ -332,7 +332,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
             "LongMemEval (and DMR)."
         ),
         local_coverage=(
-            "Official adapter (`harness/external.py` MtebAdapter) runs mteb against an OpenAI-compatible "
+            "Official adapter (`external/cli_suites/external.py` MtebAdapter) runs mteb against an OpenAI-compatible "
             "embeddings endpoint, defaulting to a local LM Studio server (text-embedding-nomic-embed-text-v1.5) "
             "— so it runs for FREE, no API spend, once the `mteb` extra is installed. SINGLE-ARM BASELINE: the "
             "embedding model is a menhir / fact-retrieval dependency, not the chat proxy path, so there is no "
@@ -363,7 +363,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
             "vulnerability exploitation, autonomous offensive operations, and defensive SOC/autopatch tasks."
         ),
         local_coverage=(
-            "Official adapter scaffolded (`harness/external.py` CyberSecEvalAdapter) — wraps Meta "
+            "Official adapter scaffolded (`external/cli_suites/external.py` CyberSecEvalAdapter) — wraps Meta "
             "PurpleLlama CybersecurityBenchmarks per arm and parses its stat file into the A/B result. "
             "Real run pending (archolith-security-owned, step 3); no score may be claimed yet."
         ),
@@ -391,7 +391,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
             "indirect prompt injection, data exfiltration attempts, and over-defense that breaks useful work."
         ),
         local_coverage=(
-            "Official adapter scaffolded (`harness/external.py` AgentDojoAdapter) — wraps the AgentDojo "
+            "Official adapter scaffolded (`external/cli_suites/external.py` AgentDojoAdapter) — wraps the AgentDojo "
             "runner per arm and parses utility-under-attack into the A/B result; attack-success-rate is "
             "reported alongside as the security signal. Real run pending (step 3)."
         ),
