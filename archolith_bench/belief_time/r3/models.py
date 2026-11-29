@@ -21,6 +21,9 @@ from typing import Any
 
 from menhir.domain.belief import BeliefEvidence, EvidencePolarity, EvidenceSignal
 
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+DEFAULT_FIXTURE = FIXTURES_DIR / "r3_ce_willow.json"
+
 
 def to_evidence(rows: list[dict[str, Any]] | None) -> list[BeliefEvidence]:
     """Convert fixture evidence dicts to menhir BeliefEvidence (skips unknown signals)."""

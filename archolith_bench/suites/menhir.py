@@ -76,10 +76,10 @@ def run_r2_facet(
 
 def run_r3_belief(fixture_path: Path | None = None) -> dict:
     ensure_menhir_frontier_path()
-    from ..r3.models import BeliefFixture
-    from ..r3.runner import R3BenchmarkRunner
+    from ..belief_time.r3.models import DEFAULT_FIXTURE, BeliefFixture
+    from ..belief_time.r3.runner import R3BenchmarkRunner
 
-    fixture = BeliefFixture.from_file(fixture_path or FIXTURES / "r3_ce_willow.json")
+    fixture = BeliefFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     return R3BenchmarkRunner(fixture).run()
 
 

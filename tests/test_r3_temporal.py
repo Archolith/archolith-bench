@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.r3.temporal import (
+from archolith_bench.belief_time.r3.temporal import (
     TemporalBenchRunner,
     TemporalFixture,
     evaluate_win_gate,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEMO = REPO_ROOT / "fixtures" / "r3_temporal_ce_willow.json"
+DEMO = REPO_ROOT / "archolith_bench" / "belief_time" / "r3" / "fixtures" / "r3_temporal_ce_willow.json"
 
 
 def test_temporal_fixture_graduates_cutting_leak_without_recall_loss() -> None:
@@ -54,7 +54,7 @@ def test_baseline_leaks_everything() -> None:
 
 
 def test_gate_reports_missing_condition() -> None:
-    from archolith_bench.r3.temporal import ConditionResult
+    from archolith_bench.belief_time.r3.temporal import ConditionResult
 
     gate = evaluate_win_gate({"A_no_temporal": ConditionResult("A_no_temporal", {})})
     assert gate["graduates"] is False
