@@ -1,5 +1,13 @@
 # archolith-bench Changelog
 
+## 2026-11-28 - `menhir longmemeval` runs again (#111)
+
+- `_run_menhir` builds the harness Namespace from the `harness` parser's defaults, then applies the
+  ladder's overrides, so later harness options (`--recall-limit`) can't be missing again.
+- The ladder's hard-coded proxy arms (`direct,proxy_only,proxy_plus_filter`), rejected by the memory
+  adapter since 2026-09-08, are replaced by the adapter's default memory arms, as `harness longmemeval-menhir` uses.
+- New `tests/test_menhir_longmemeval_cli.py` runs the ladder offline through `cli.main`.
+
 ## 2026-11-28 - CI runs the Menhir-dependent tests (#116)
 
 - The test and canary jobs put the Menhir checkout's `src` on `PYTHONPATH` and install
