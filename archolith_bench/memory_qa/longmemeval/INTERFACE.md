@@ -51,3 +51,21 @@ Public names in `archolith_bench.clients.menhir_client`:
 - `recall_item_text`
 - `is_verb_facet`
 - `place_verb_facets`
+
+## 5. Shared names
+
+The KU analysis modules and F5 import these names. They are public; moving or renaming one (for
+example in reorg step 6, which decides the harness facade's home) needs the coordinated
+archolith-fixtures change.
+
+| Module | Names |
+|---|---|
+| `archolith_bench.harness` | `ABResult`, `ArmResult`, `TaskResult`, `LLMJudgeScorer`, `MemoryCheckpoint`, `ab_result_to_dict`, `checkpoint_path_for`, `get_adapter`, `run_memory_ab`, `write_harness_evidence` |
+| `archolith_bench.memory_qa.longmemeval.memory_ab` | `NO_MEMORY`, `SINGLE_RECALL` |
+| `archolith_bench.clients.menhir_client` | `HttpMenhirClient` |
+| `archolith_bench.memory_qa.longmemeval.lib.claim_segmenter` | `is_memory_bearing_assistant_output` |
+| `archolith_bench.core.api` | `acall_with_flex_retry`, `openai_chat_kwargs` |
+| `archolith_bench.core.pricing` | `RATES_PER_1M` |
+| `archolith_bench.core.targets` | `assert_not_production` |
+| `archolith_bench.core.openai_flex` | `run_flex` |
+| `archolith_bench.core.serve` | `served_tree` |
