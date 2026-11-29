@@ -57,7 +57,7 @@ DEFAULT_ALLOWED_PORTS: frozenset[int] = frozenset({
     8150,  # throwaway menhir HTTP used by the packet-shape panel
     8122,  # throwaway menhir HTTP used by run_date_smoke.sh (LME_PORT_BUILD)
     18090,  # CI PR bench menhir (ci/orchestrator)
-    8101,  # throwaway menhir HTTP used by the overnight A/B (_overnight_ab.py, _run_lme_variant.sh)
+    8101,  # throwaway menhir HTTP used by the overnight A/B (scripts archived in reorg step 5)
     8112,  # throwaway menhir HTTP used by analysis/answer_matrix.sh (LME_PORT_MATRIX)
     8113,  # throwaway menhir HTTP used by analysis/msc_sweep.sh (LME_PORT_MSC)
     8119,  # throwaway menhir HTTP used by analysis/entropy.sh (LME_PORT_ENTROPY)
