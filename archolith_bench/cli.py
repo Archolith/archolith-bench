@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -41,8 +42,8 @@ def _add_common_proxy_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--proxy", default=PROXY_URL, help="Proxy URL")
     parser.add_argument("--direct", default=DIRECT_URL, help="Direct upstream URL")
     parser.add_argument("--model", default=MODEL, help="Model to use")
-    parser.add_argument("--output-dir", type=Path, default=Path("results"),
-                        help="Output directory for results")
+    parser.add_argument("--output-dir", type=Path, default=None,
+                        help="Output directory (default: a fresh results/context_proxy/<suite>/<run_id>/)")
     parser.add_argument("--api-key", default=None, help="API key")
     parser.add_argument("--no-probes", action="store_true", help="Skip fact probes")
     parser.add_argument("--no-restart", action="store_true", help="Skip restart/bootstrap scoring")
@@ -209,6 +210,9 @@ def main(argv: list[str] | None = None) -> None:
     proxy_p.add_argument("--budgets", type=str, default=None,
                          help="Comma-separated budgets for matrix run (e.g., 4000,8000,15000)")
     proxy_p.add_argument("--resume", action="store_true", help="Resume from last checkpoint")
+    proxy_p.add_argument("--run-id", default=None,
+                         help="Run dir name under results/context_proxy/proxy/; required by --resume "
+                              "unless --output-dir is given")
     proxy_p.add_argument("--experiment", type=str, default=None,
                          help="Named experiment -- snapshots proxy config, saves to experiments/<name>/")
     proxy_p.add_argument("--config", type=str, default=None,
@@ -221,8 +225,8 @@ def main(argv: list[str] | None = None) -> None:
                           help="Path to corpora directory (default: corpora/)")
     filter_p.add_argument("--format", choices=["markdown", "json"], default="markdown",
                           help="Output format (default: markdown)")
-    filter_p.add_argument("--output-dir", type=Path, default=Path("results"),
-                          help="Output directory for results")
+    filter_p.add_argument("--output-dir", type=Path, default=None,
+                          help="Output directory (default: a fresh results/context_proxy/filter/<run_id>/)")
     _add_evidence_args(filter_p)
 
     # ---- stack subcommand ----
@@ -238,8 +242,8 @@ def main(argv: list[str] | None = None) -> None:
                          help="Path to 'after' JSON audit report")
     audit_p.add_argument("--format", choices=["markdown", "json", "report"], default="report",
                          help="Output format (default: report)")
-    audit_p.add_argument("--output-dir", type=Path, default=Path("results"),
-                         help="Output directory for results")
+    audit_p.add_argument("--output-dir", type=Path, default=None,
+                         help="Output directory (default: a fresh results/context_proxy/audit/<run_id>/)")
     _add_evidence_args(audit_p)
 
     # ---- industry subcommand ----
@@ -360,8 +364,12 @@ def main(argv: list[str] | None = None) -> None:
                                 "results are only valid for non-scalar arms.")
     harness_p.add_argument("--format", choices=["markdown", "json"], default="markdown",
                            help="Evidence output format (default: markdown)")
-    harness_p.add_argument("--output-dir", type=Path, default=Path("results"),
-                           help="Output directory for evidence files")
+    harness_p.add_argument("--output-dir", type=Path, default=None,
+                           help="Output directory for evidence and checkpoints "
+                                "(default: a fresh results/<area>/<benchmark>/<run_id>/)")
+    harness_p.add_argument("--run-id", default=None,
+                           help="Run dir name under results/<area>/<benchmark>/; required by "
+                                "--resume unless --output-dir is given")
     harness_p.add_argument("--out", type=Path, default=None,
                            help="Optional explicit evidence output file")
     _add_evidence_args(harness_p)
@@ -512,7 +520,8 @@ def main(argv: list[str] | None = None) -> None:
     lme_p.add_argument("--limit", type=int, default=None)
     lme_p.add_argument("--subset", default=None)
     lme_p.add_argument("--model", default=MODEL)
-    lme_p.add_argument("--output-dir", type=Path, default=Path("results"))
+    lme_p.add_argument("--output-dir", type=Path, default=None,
+                       help="Default: a fresh results/memory_qa/longmemeval/<run_id>/")
     lme_p.add_argument("--out", type=Path, default=None)
     lme_p.add_argument("--format", choices=["markdown", "json"], default="markdown")
     _add_evidence_args(lme_p)
@@ -660,6 +669,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
             print(f"ERROR: Invalid --config JSON: {e}", file=sys.stderr)
             sys.exit(1)
 
+    _resolve_output_dir(args, "context_proxy", "proxy")
     if args.experiment:
         run_experiment(
             experiment_name=args.experiment,
@@ -755,6 +765,7 @@ def _run_filter(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     print(f"Filter suite: scanning {corpora_dir}")
+    _resolve_output_dir(args, "context_proxy", "filter")
     _, data = run_filter_suite(corpora_dir=corpora_dir, output_dir=args.output_dir)
     print_filter_summary(data)
 
@@ -826,6 +837,7 @@ def _run_stack(args: argparse.Namespace) -> None:
         print(f"  Pricing: {pricing.provider} (input={pricing.input_full}/M, "
               f"cache_hit={pricing.input_cache_hit}/M, output={pricing.output}/M)")
 
+    _resolve_output_dir(args, "context_proxy", "stack")
     all_arm_results = run_stack_suite(
         scenarios=scenarios,
         proxy_url=args.proxy,
@@ -876,6 +888,7 @@ def _run_audit(args: argparse.Namespace) -> None:
     print(f"  Before: {before_path}")
     print(f"  After:  {after_path}")
 
+    _resolve_output_dir(args, "context_proxy", "audit")
     result = run_audit_comparison(before_path, after_path, output_dir=args.output_dir)
     print_audit_summary(result)
 
@@ -1054,7 +1067,7 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
         "scenarios": [scenario_result_to_dict(sr) for sr in scenario_results],
     }
     suffix = "json" if args.format == "json" else "md"
-    out_path = args.out or (args.output_dir / f"harness_{adapter.benchmark_id}.{suffix}")
+    out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
     write_phase3_evidence(result, out_path, output_format=args.format,
                           scenario_suite=scenario_suite_data)
     print(f"  Evidence written to {out_path}")
@@ -1183,7 +1196,7 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
         print(f"  ! {w}")
 
     suffix = "json" if args.format == "json" else "md"
-    out_path = args.out or (args.output_dir / f"harness_{adapter.benchmark_id}.{suffix}")
+    out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
     write_scalar_state_evidence(result, out_path, output_format=args.format)
     print(f"  Evidence written to {out_path}")
 
@@ -1306,7 +1319,7 @@ def _run_harness(args: argparse.Namespace) -> None:
         checkpoint = None
         if getattr(args, "resume", False):
             ckpt_path = checkpoint_path_for(
-                args.output_dir, adapter.benchmark_id, args.model,
+                _resolve_output_dir(args, *_adapter_area(adapter)), adapter.benchmark_id, args.model,
                 prompt_tag=checkpoint_prompt_tag(
                     adapter, drill_down=getattr(args, "drill_down", False),
                     counted_authority_only=getattr(args, "counted_authority_only", False),
@@ -1406,7 +1419,7 @@ def _run_harness(args: argparse.Namespace) -> None:
               f"cost reduction {d['cost_reduction_pct']:+.1f}%")
 
     suffix = "json" if args.format == "json" else "md"
-    out_path = args.out or (args.output_dir / f"harness_{adapter.benchmark_id}.{suffix}")
+    out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
     write_harness_evidence(ab, out_path, output_format=args.format)
     print(f"  Evidence written to {out_path}")
     ab_data = ab_result_to_dict(ab)
@@ -1576,6 +1589,57 @@ def _run_ports(args: argparse.Namespace) -> None:
         print(json.dumps([{"port": e.port, "pid": e.pid, "label": e.label, "cmd": e.cmd} for e in rows], indent=2))
     else:
         print(render(entries, show_all=args.show_all))
+
+
+_RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _resolve_output_dir(args: argparse.Namespace, area: str, benchmark: str) -> Path:
+    """--output-dir as given; otherwise a run dir under results/<area>/<benchmark>/ (layout rule 6).
+
+    --run-id names the run dir: with --resume it must already exist, without --resume it
+    must not. --resume without --run-id fails and names the newest run dir rather than
+    guessing which one to continue. The result is stored back on args.output_dir, so a
+    second call returns the same dir.
+    """
+    from .core.rundir import benchmark_results_root, latest_run_dir, new_run_dir
+
+    if args.output_dir is not None:
+        return args.output_dir
+    run_id = getattr(args, "run_id", None)
+    resume = getattr(args, "resume", False)
+    parent = benchmark_results_root(area, benchmark)
+    if run_id is not None:
+        if not _RUN_ID_RE.fullmatch(run_id):
+            print(f"ERROR: --run-id must match {_RUN_ID_RE.pattern}: {run_id!r}", file=sys.stderr)
+            sys.exit(2)
+        path = parent / run_id
+        if resume and not path.is_dir():
+            print(f"ERROR: --resume: no run dir {path}", file=sys.stderr)
+            sys.exit(2)
+        if not resume:
+            try:
+                path.mkdir(parents=True, exist_ok=False)
+            except FileExistsError:
+                print(f"ERROR: {path} already exists; pass --resume to continue it or pick another "
+                      "--run-id", file=sys.stderr)
+                sys.exit(2)
+    elif resume:
+        newest = latest_run_dir(parent)
+        hint = f" (newest: --run-id {newest.name})" if newest else f" (no run dirs under {parent})"
+        print(f"ERROR: --resume needs --run-id or an explicit --output-dir{hint}", file=sys.stderr)
+        sys.exit(2)
+    else:
+        path = new_run_dir(area, benchmark)
+    args.output_dir = path
+    return path
+
+
+def _adapter_area(adapter) -> tuple[str, str]:  # noqa: ANN001
+    """(area, benchmark) from the adapter's module, archolith_bench.<area>.<benchmark>...."""
+    cls = adapter if isinstance(adapter, type) else type(adapter)
+    parts = cls.__module__.split(".")
+    return parts[1], parts[2]
 
 
 def _resolve_default_out(args: argparse.Namespace) -> None:

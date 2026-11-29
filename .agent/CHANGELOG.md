@@ -1,5 +1,21 @@
 # archolith-bench Changelog
 
+## 2026-11-29 - Reorg step 7b: suites and harness write fresh run dirs
+
+Layout rule 6 for the suites, the harness and `report` (design:
+`archolith-bench-results-layout-step7-design-2026-11-29.md` in the workspace plans).
+- `proxy`, `filter`, `stack` and `audit` default `--output-dir` to a fresh
+  `results/context_proxy/<suite>/<run_id>/`. `harness` and `menhir longmemeval` default to
+  `results/<area>/<benchmark>/<run_id>/`, taken from the adapter's module, and only create it when
+  something is written there (an explicit `--out` without `--resume` creates nothing).
+- New `--run-id` on `proxy` and `harness`. `--resume` needs `--run-id` (an existing run dir) or an
+  explicit `--output-dir`; otherwise it fails and names the newest run dir. `--run-id` without
+  `--resume` refuses an existing dir. Every in-tree and workspace `--resume` caller already passes
+  `--output-dir`, so none is affected.
+- `report` reads the newest copy of `benchmark_*.json`, `filter_results.json` and
+  `audit_comparison.json` from the context_proxy run dirs, else the legacy flat file.
+- `industry` keeps writing its generated registry to `results/`. LME shell scripts are unchanged.
+
 ## 2026-11-29 - Reorg step 7a: ladders write fresh run dirs
 
 Layout rule 6 for the Menhir ladders and their scripts (design:

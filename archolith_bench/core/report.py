@@ -41,18 +41,37 @@ def save_results(data: dict, output_dir: Path) -> Path:
 
 
 
+def _run_dir_files(results_dir: Path, suites: tuple[str, ...], pattern: str) -> dict[str, Path]:
+    """Newest copy of each file name matching `pattern` across the suites' run dirs.
+
+    Run dirs live at `results/context_proxy/<suite>/<run_id>/` (layout rule 6) and run ids
+    start with a UTC timestamp, so the lexically largest run id is the newest. A legacy flat
+    file in `results_dir` is used only when no run dir holds that name.
+    """
+    found: dict[str, Path] = {}
+    for suite in suites:
+        for path in (results_dir / "context_proxy" / suite).glob(f"*/{pattern}"):
+            best = found.get(path.name)
+            if best is None or path.parent.name > best.parent.name:
+                found[path.name] = path
+    for path in results_dir.glob(pattern):
+        found.setdefault(path.name, path)
+    return found
+
+
 def write_benchmarks_md(results_dir: Path, out_path: Path) -> None:
     """Generate a BENCHMARKS.md from results/ JSON files.
 
     Reads filter_results.json, audit_comparison.json, and any
-    benchmark_*.json files. Writes a markdown report with per-product
+    benchmark_*.json files: the newest copy of each in the context_proxy run dirs,
+    else the legacy flat file. Writes a markdown report with per-product
     sections and a cross-product roll-up.
     """
     results_dir = Path(results_dir)
     out_path = Path(out_path)
     benchmark_results = {
         path: _load_json(path)
-        for path in sorted(results_dir.glob("benchmark_*.json"))
+        for _, path in sorted(_run_dir_files(results_dir, ("proxy",), "benchmark_*.json").items())
     }
 
     lines: list[str] = []
@@ -73,7 +92,8 @@ def write_benchmarks_md(results_dir: Path, out_path: Path) -> None:
     lines.append("<!-- archolith-claim-scan: ignore-start -->\n\n")
 
     # ---- Filter section ----
-    filter_path = results_dir / "filter_results.json"
+    filter_path = _run_dir_files(results_dir, ("filter",), "filter_results.json").get(
+        "filter_results.json", results_dir / "filter_results.json")
     if filter_path.exists():
         with open(filter_path, encoding="utf-8") as f:
             filter_data = json.load(f)
@@ -199,7 +219,8 @@ def write_benchmarks_md(results_dir: Path, out_path: Path) -> None:
         lines.append("*Pending live-proxy run. Run `archolith-bench proxy --all --arms direct,proxy_plus_filter` to generate.*\n\n")
 
     # ---- Audit section ----
-    audit_path = results_dir / "audit_comparison.json"
+    audit_path = _run_dir_files(results_dir, ("audit",), "audit_comparison.json").get(
+        "audit_comparison.json", results_dir / "audit_comparison.json")
     if audit_path.exists():
         with open(audit_path, encoding="utf-8") as f:
             audit_data = json.load(f)

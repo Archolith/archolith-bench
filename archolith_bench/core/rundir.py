@@ -15,17 +15,38 @@ STAGE_NAMES = ("search", "answers", "judged")
 _PKG_ROOT = Path(__file__).resolve().parents[1]
 
 
+def benchmark_results_root(area: str, benchmark: str, *, root: Path = Path("results"),
+                           check_package: bool = True) -> Path:
+    """`root/<area>/<benchmark>`, refusing a pair that is not a real benchmark.
+
+    A benchmark is a package `archolith_bench/<area>/<benchmark>/` or, in the flat
+    `context_proxy` area, a module `archolith_bench/<area>/<benchmark>.py`. The check keeps
+    the results layout from drifting away from the code layout.
+    """
+    if check_package and not (
+        (_PKG_ROOT / area / benchmark / "__init__.py").is_file()
+        or (_PKG_ROOT / area / f"{benchmark}.py").is_file()
+    ):
+        raise ValueError(f"not a benchmark package: archolith_bench/{area}/{benchmark}")
+    return Path(root) / area / benchmark
+
+
+def latest_run_dir(parent: Path) -> Path | None:
+    """The newest run dir under `parent` (run ids start with a UTC timestamp), or None."""
+    if not Path(parent).is_dir():
+        return None
+    runs = [p for p in Path(parent).iterdir() if p.is_dir()]
+    return max(runs, key=lambda p: p.name) if runs else None
+
+
 def new_run_dir(area: str, benchmark: str, *, root: Path = Path("results"),
                 check_package: bool = True) -> Path:
     """Create a fresh `root/<area>/<benchmark>/<UTC time>-<6 hex>/` (layout rule 6).
 
     The directory is created with exist_ok=False, so a default run can never write into
-    an earlier run's directory. `check_package` refuses an area/benchmark pair that is not
-    a real `archolith_bench/<area>/<benchmark>/` package, so the layout cannot drift.
+    an earlier run's directory.
     """
-    if check_package and not (_PKG_ROOT / area / benchmark / "__init__.py").is_file():
-        raise ValueError(f"not a benchmark package: archolith_bench/{area}/{benchmark}")
-    parent = Path(root) / area / benchmark
+    parent = benchmark_results_root(area, benchmark, root=root, check_package=check_package)
     parent.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for _ in range(8):

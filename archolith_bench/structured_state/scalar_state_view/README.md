@@ -16,6 +16,6 @@
 
 **Fixtures.** None on disk. Cases are code: `default_scalar_state_cases()` and `third_party_scalar_state_cases()` in `menhir_scalar_state.py`; `fixture_hash` fingerprints the case set.
 
-**Results.** Written to the harness `--out` path, for example `results/menhir_scalar_state_e2e.md`. The `results/<area>/<benchmark>/<run_id>/` layout comes in a later reorg step.
+**Results.** Written to the harness `--out` path, for example `results/menhir_scalar_state_e2e.md`. Without `--out` / `--output-dir`, the harness writes `harness_menhir-scalar-state.<md|json>` into a fresh `results/structured_state/scalar_state_view/<run_id>/`.
 
 **Tests.** `tests/test_menhir_scalar_state.py`, `tests/test_scalar_duration_seconds.py`, `tests/test_scalar_view_text_value.py`, `tests/test_scalar_phase_d.py`, `tests/test_scalar_viewer.py`.

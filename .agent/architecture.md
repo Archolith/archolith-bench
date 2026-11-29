@@ -138,7 +138,7 @@ Scenario JSON (scenarios/*.json)
 2. For each sample: run `filter_output()` with category-specific command/tool hints
 3. Record raw tokens vs filtered tokens, savings ratio
 4. Group results by category (git_diff, git_log, git_status, json, logs, read_file, search, test)
-5. Output: `results/filter_results.json` + optional `results/filter_results.md`
+5. Output: `filter_results.json` + optional `filter_results.md` in a fresh `results/context_proxy/filter/<run_id>/` (or `--output-dir`)
 
 ### Audit Suite Flow (`context_proxy/audit.py`)
 
@@ -146,7 +146,7 @@ Scenario JSON (scenarios/*.json)
 2. Call `archolith_mcp_audit.comparator.compare_reports()` → `ServerDelta` objects
 3. Compute per-server and aggregate token/waste deltas
 4. Format human-readable report via `format_delta_report()`
-5. Output: `results/audit_comparison.json` + optional markdown
+5. Output: `audit_comparison.json` + optional markdown in a fresh `results/context_proxy/audit/<run_id>/` (or `--output-dir`)
 
 ### Industry Suite Flow (`gates/industry.py`)
 
@@ -266,8 +266,8 @@ Also computes `turn_one_orientation_score` via restart/bootstrap: replays the sc
 - `print_summary()` — per-run human-readable summary
 - `print_cross_scenario_summary()` — comparison across multiple runs
 - `print_four_way_table()` — stack suite four-arm comparison
-- `save_results()` — JSON output to `results/`
-- `write_benchmarks_md()` — generates `BENCHMARKS.md` from all results
+- `save_results()` — JSON output to the run's output dir (default `results/context_proxy/proxy/<run_id>/`)
+- `write_benchmarks_md()` — generates `BENCHMARKS.md` from the newest copy of each result in the context_proxy run dirs, else the legacy flat files
 - Includes `results/industry_benchmarks.json` when present, so generated `BENCHMARKS.md` shows trusted benchmark coverage and evidence paths
 
 ## Persistent LongMemEval ingestion fixtures
