@@ -41,6 +41,34 @@ def current_commit(cwd: Path | None = None) -> str:
     return proc.stdout.strip() if proc.returncode == 0 else "unknown"
 
 
+def checkout_state(root: Path | str, *, include_untracked: bool = True, short: bool = False) -> dict[str, Any]:
+    """``{commit, dirty}`` for the git checkout whose top level is ``root``.
+
+    ``commit`` is ``"unknown"`` and ``dirty`` is ``None`` unless ``root`` is its own repository's
+    top level. Required because git walks up: a non-git export inside another repo would otherwise
+    report that repo's commit (test_served_provenance nested-export cases). ``include_untracked``
+    False ignores untracked files for ``dirty``; ``short`` gives ``--short`` shas.
+    """
+    root = Path(root)
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", *args], cwd=str(root), text=True, capture_output=True, check=False)
+
+    unknown: dict[str, Any] = {"commit": "unknown", "dirty": None}
+    try:
+        top = git("rev-parse", "--show-toplevel")
+        if top.returncode != 0 or Path(top.stdout.strip()).resolve() != root.resolve():
+            return unknown
+        head = git("rev-parse", *(["--short"] if short else []), "HEAD")
+        if head.returncode != 0 or not head.stdout.strip():
+            return unknown
+        status = git("status", "--porcelain", *([] if include_untracked else ["--untracked-files=no"]))
+    except OSError:
+        return unknown
+    dirty = bool(status.stdout.strip()) if status.returncode == 0 else None
+    return {"commit": head.stdout.strip(), "dirty": dirty}
+
+
 def menhir_code_provenance() -> dict[str, Any]:
     """Which Menhir code ran: the imported ``menhir`` package's checkout HEAD plus a dirty flag.
 
@@ -63,17 +91,8 @@ def menhir_code_provenance() -> dict[str, Any]:
         root = None
     if root is None:
         return {"commit": "unknown", "dirty": None, "root": None}
-    commit = current_commit(root)
-    if commit == "unknown":
-        return {"commit": "unknown", "dirty": None, "root": str(root)}
-    try:
-        status = subprocess.run(
-            ["git", "status", "--porcelain"], cwd=str(root), text=True, capture_output=True, check=False
-        )
-    except OSError:
-        return {"commit": commit, "dirty": None, "root": str(root)}
-    dirty = bool(status.stdout.strip()) if status.returncode == 0 else None
-    return {"commit": commit, "dirty": dirty, "root": str(root)}
+    state = checkout_state(root, short=True)
+    return {**state, "root": str(root)}
 
 
 def served_menhir_provenance(
@@ -93,27 +112,7 @@ def served_menhir_provenance(
         return {"commit": "unknown", "dirty": None, "root": None, "url": menhir_url, "source": "unknown"}
     root = Path(menhir_root)
     source = "checkout" if launched_from_root else "asserted-root"
-    commit = "unknown"
-    dirty: bool | None = None
-    try:
-        # Required because git walks up: a non-git export inside another repo would otherwise
-        # report that repo's commit as Menhir's (test_served_provenance non-git-inside-repo case).
-        top = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"], cwd=str(root), text=True, capture_output=True, check=False
-        )
-        own_repo = top.returncode == 0 and Path(top.stdout.strip()).resolve() == root.resolve()
-        head = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=str(root), text=True, capture_output=True, check=False
-        )
-        if own_repo and head.returncode == 0 and head.stdout.strip():
-            commit = head.stdout.strip()
-            status = subprocess.run(
-                ["git", "status", "--porcelain"], cwd=str(root), text=True, capture_output=True, check=False
-            )
-            dirty = bool(status.stdout.strip()) if status.returncode == 0 else None
-    except OSError:
-        pass
-    return {"commit": commit, "dirty": dirty, "root": str(root), "url": menhir_url, "source": source}
+    return {**checkout_state(root), "root": str(root), "url": menhir_url, "source": source}
 
 
 def served_menhir_commit_label(prov: dict[str, Any]) -> str:
@@ -191,3 +190,25 @@ def _fmt(value: Any) -> str:
     if value is None:
         return ""
     return str(value).replace("|", "\\|")
+
+
+def _main(argv: list[str] | None = None) -> int:
+    """``python -m archolith_bench.core.evidence checkout-state <root> [--tracked-only]``.
+
+    Prints ``<commit> <true|false|null>`` for shell drivers (``null``: dirty state unknown).
+    """
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="python -m archolith_bench.core.evidence")
+    sub = parser.add_subparsers(dest="command", required=True)
+    state_p = sub.add_parser("checkout-state", help="commit and dirty flag of a git checkout's top level")
+    state_p.add_argument("root", type=Path)
+    state_p.add_argument("--tracked-only", action="store_true", help="ignore untracked files for dirty")
+    args = parser.parse_args(argv)
+    state = checkout_state(args.root, include_untracked=not args.tracked_only)
+    print(state["commit"], json.dumps(state["dirty"]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

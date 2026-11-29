@@ -27,7 +27,7 @@ Every arm call is retried; a call that still fails is recorded on the row and ma
 INCOMPLETE (overall FAIL, exit 1). Rows are appended to rows.jsonl as they finish and a rerun
 resumes from it.
 """
-import os, re, json, asyncio, statistics, sys, datetime, subprocess, time, hashlib
+import os, re, json, asyncio, statistics, sys, datetime, time, hashlib
 from collections import Counter
 from pathlib import Path
 
@@ -58,6 +58,7 @@ _BENCH_ROOT = Path(__file__).resolve().parents[4]
 if str(_BENCH_ROOT) not in sys.path:
     sys.path.insert(0, str(_BENCH_ROOT))
 from archolith_bench.core import neo4j as core_neo4j  # noqa: E402
+from archolith_bench.core.evidence import checkout_state  # noqa: E402
 from archolith_bench.core.targets import assert_not_prod  # noqa: E402
 from archolith_bench.core.targets import assert_not_production  # noqa: E402
 from archolith_bench.clients.menhir_client import HttpMenhirClient  # noqa: E402
@@ -322,14 +323,6 @@ def compute_gates(rows: list[dict]) -> dict:
 # what that LongMemEval type measures on real data.
 
 
-def _git(args: list[str], cwd: str) -> str | None:
-    try:
-        return subprocess.check_output(["git", *args], cwd=cwd, stderr=subprocess.DEVNULL,
-                                       text=True).strip()
-    except Exception:
-        return None
-
-
 def _pkg_version(name: str) -> str:
     try:
         from importlib.metadata import version
@@ -408,16 +401,16 @@ def _require_env() -> dict:
     if missing:
         raise SystemExit(f"missing env: {', '.join(missing)}")
     served = os.environ["MENHIR_SERVED_SRC"]
-    commit = _git(["rev-parse", "HEAD"], served)
-    if not commit:
-        raise SystemExit(f"MENHIR_SERVED_SRC is not a git checkout: {served}")
+    menhir = checkout_state(served, include_untracked=False)
+    if menhir["commit"] == "unknown":
+        raise SystemExit(f"MENHIR_SERVED_SRC is not a git checkout's top level: {served}")
+    bench = checkout_state(_BENCH_ROOT, include_untracked=False)
     return {
         "menhir_src": served,
-        "menhir_commit": commit,
-        "menhir_dirty": bool(_git(["status", "--porcelain", "--untracked-files=no"], served)),
-        "bench_commit": _git(["rev-parse", "HEAD"], str(_BENCH_ROOT)) or "unknown",
-        "bench_dirty": bool(_git(["status", "--porcelain", "--untracked-files=no"],
-                                 str(_BENCH_ROOT))),
+        "menhir_commit": menhir["commit"],
+        "menhir_dirty": bool(menhir["dirty"]),
+        "bench_commit": bench["commit"],
+        "bench_dirty": bool(bench["dirty"]),
     }
 
 

@@ -197,3 +197,34 @@ def test_in_process_export_inside_foreign_repo_is_unknown(monkeypatch, repo: Pat
     _fake_menhir(monkeypatch, repo / ".tmp" / "menhir-pin" / "src" / "menhir")
     prov = menhir_code_provenance()
     assert prov == {"commit": "unknown", "dirty": None, "root": None}
+
+
+def test_checkout_state_tracked_only_ignores_untracked(repo: Path) -> None:
+    from archolith_bench.core.evidence import checkout_state
+
+    (repo / "new.txt").write_text("u", encoding="utf-8")
+    assert checkout_state(repo)["dirty"] is True
+    assert checkout_state(repo, include_untracked=False)["dirty"] is False
+    assert checkout_state(repo, short=True)["commit"] == _git(repo, "rev-parse", "--short", "HEAD")
+
+
+def test_checkout_state_cli(repo: Path, capsys) -> None:
+    from archolith_bench.core import evidence
+
+    assert evidence._main(["checkout-state", str(repo)]) == 0
+    assert capsys.readouterr().out.split() == [_git(repo, "rev-parse", "HEAD"), "false"]
+    assert evidence._main(["checkout-state", str(repo / "nested-export"), "--tracked-only"]) == 0
+    assert capsys.readouterr().out.split() == ["unknown", "null"]
+
+
+def test_staged_menhir_commit_refuses_parent_repo_commit(repo: Path) -> None:
+    from archolith_bench.memory_qa.longmemeval.staged import __main__ as staged_cli
+
+    export = repo / "pin-export"
+    export.mkdir()
+    assert staged_cli._menhir_commit(str(export)) is None
+    head = _git(repo, "rev-parse", "HEAD")
+    (repo / "new.txt").write_text("u", encoding="utf-8")
+    assert staged_cli._menhir_commit(str(repo)) == head  # untracked files do not count
+    (repo / "a.txt").write_text("changed", encoding="utf-8")
+    assert staged_cli._menhir_commit(str(repo)) == head + "+dirty"

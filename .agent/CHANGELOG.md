@@ -1,5 +1,17 @@
 # archolith-bench Changelog
 
+## 2026-11-29 - One checkout_state helper for commit stamps
+
+- `core/evidence.py`: new public `checkout_state(root, *, include_untracked=True, short=False)` ->
+  `{commit, dirty}`; `commit` is `unknown` unless `root` is its own repo's top level. Both
+  provenance helpers now use it instead of their own git calls. New CLI
+  `python -m archolith_bench.core.evidence checkout-state <root> [--tracked-only]` (INTERFACE.md).
+- staged `_menhir_commit` and the IR gate's `_require_env` (`retrieval_quality.py`) use it, so an
+  export nested in another repo is no longer stamped with that repo's commit. Same output format.
+- Not switched, because an existing test fakes their exact git calls: build `pipeline.git_facts`
+  (`test_lme_retry_failed`) and `dependency_scalar_bridge_measurement._git_identity`
+  (safe.directory test). Both still walk up to an enclosing repo.
+
 ## 2026-11-29 - Real code only: every Menhir ladder runs Menhir's code
 
 Owner rule (plan `archolith-bench-real-code-only-plan-2026-11-29.md`, archolith plans): a benchmark
@@ -134,15 +146,3 @@ Owner-approved lists, removed from main; tag `archive/reorg-step5-2026-11-28` (a
   (flags with no CLI equivalent).
 - Docs repointed; the scripts-index Beacon P3 plan link now points at the archived plan.
 
-## 2026-11-28 - Task models, scoring and commit export move to `core/agent_task/` (reorg step 2g)
-
-`beacon_eval/models.py` and `beacon_eval/scoring.py` moved whole to `core/agent_task/models.py`
-and `core/agent_task/scoring.py`. `ANSWER_INSTRUCTIONS` moved from `beacon_eval/runner.py` into
-`core/agent_task/models.py` (next to `ANSWER_KEYS`), and `export_commit`, `_ensure_source` and
-`_checkout_git` into the new `core/agent_task/checkout.py`. Pure move, no behaviour change, no
-compatibility re-exports: every importer (beacon_eval, engineering_evidence, scripts, tests)
-imports from the new modules and `runner.__all__` no longer lists `ANSWER_INSTRUCTIONS` or
-`ANSWER_KEYS`. Task data (`tasks/`, `repos.json`, `why_tasks*`) stays under `beacon_eval/`. The
-`engineering_evidence -> beacon_eval` allowlist entry is removed.
-
-Older entries: [`archive/CHANGELOG-archive.md`](archive/CHANGELOG-archive.md).

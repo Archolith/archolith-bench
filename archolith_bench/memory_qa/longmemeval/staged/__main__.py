@@ -13,7 +13,6 @@ import asyncio
 import hashlib
 import json
 import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -22,6 +21,7 @@ import yaml
 
 from .... import prompts
 from ....core.api import API_KEY, DIRECT_URL, MODEL, send_chat
+from ....core.evidence import checkout_state
 from ..longmemeval import LongMemEvalMemoryAdapter
 from ....core.rundir import RunDir
 from ....core.serve import served_tree
@@ -88,14 +88,10 @@ def _menhir_commit(root: str | None) -> str | None:
     """HEAD of the Menhir checkout serving the run, with "+dirty" for uncommitted changes."""
     if not root:
         return None
-    try:
-        head = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], capture_output=True,
-                              text=True, check=True).stdout.strip()
-        dirty = subprocess.run(["git", "-C", root, "status", "--porcelain", "--untracked-files=no"],
-                               capture_output=True, text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
+    state = checkout_state(root, include_untracked=False)
+    if state["commit"] == "unknown":
         return None
-    return f"{head}+dirty" if dirty else head
+    return state["commit"] + ("+dirty" if state["dirty"] else "")
 
 
 def _judge_config(args: argparse.Namespace) -> dict:

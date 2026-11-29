@@ -43,6 +43,11 @@ on every verb (the bench ships no ledger of its own; the KU ledger lives in arch
 `results/ku/`); `--csv` and `--markdown` default to `ledger.csv` and `LEDGER.md` inside
 `--results`, and the exclusion list is read from `<results>/ledger-excluded.txt`.
 
+`python -m archolith_bench.core.evidence checkout-state <root> [--tracked-only]` prints
+`<commit> <true|false|null>` for a git checkout whose top level is `root` (`unknown null` for a
+directory that is not its own repo, so an export inside another repo never borrows its commit).
+Shell drivers use it instead of calling `git` themselves.
+
 ## 4. Recall rendering helpers
 
 Public names in `archolith_bench.clients.menhir_client`:
@@ -69,3 +74,4 @@ archolith-fixtures change.
 | `archolith_bench.core.targets` | `assert_not_production` |
 | `archolith_bench.core.openai_flex` | `run_flex` |
 | `archolith_bench.core.serve` | `served_tree` |
+| `archolith_bench.core.evidence` | `checkout_state`, `served_menhir_provenance`, `served_menhir_commit_label` |
