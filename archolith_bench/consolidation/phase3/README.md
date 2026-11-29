@@ -14,7 +14,7 @@
 
 **Fixtures.** None on disk. Cases are code: `default_phase3_cases()` in `menhir_phase3.py` and `default_scenarios()` in `phase3_scenarios.py`. `fixture_hash` fingerprints the case set in the result.
 
-**Results.** Written to the harness `--out` path (`--format` json or markdown), for example `results/menhir_phase3_view_consolidation.md`. The `results/<area>/<benchmark>/<run_id>/` layout comes in a later reorg step.
+**Results.** Written to the harness `--out` path (`--format` json or markdown), for example `results/menhir_phase3_view_consolidation.md`. Without `--out` / `--output-dir`, the harness writes `harness_menhir-phase3.<md|json>` into a fresh `results/consolidation/phase3/<run_id>/`.
 
 **Tests.** `tests/test_menhir_phase3.py`, `tests/test_phase3_scenarios.py` (includes the offline CLI smoke).
 

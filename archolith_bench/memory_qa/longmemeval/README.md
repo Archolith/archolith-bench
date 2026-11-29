@@ -15,6 +15,6 @@
 
 **Fixtures.** `fixtures/longmemeval_sample.json` and `fixtures/longmemeval/` for offline runs; `arms/*.yaml` and `builds/*.yaml` for the staged and build CLIs. The knowledge-update (KU) buildout lives in `archolith-fixtures` (`archolith_fixtures/ku/`, `scripts/ku/run_ku.sh`, `results/ku/`).
 
-**Results.** Evidence from the harness `--out` and `--output-dir` paths, staged runs under `runs/`, build results under the `--results-dir` given, and `benchmarks/longmemeval-baseline.json` for the CI gate. Tracked-run provenance is listed in `scripts/longmemeval/bench-surface.yaml`.
+**Results.** Evidence from the harness `--out` and `--output-dir` paths (without them, a fresh `results/memory_qa/longmemeval/<run_id>/`; `--resume` needs `--run-id <name>` or an explicit `--output-dir`), staged runs under `runs/`, build results under the `--results-dir` given, and `benchmarks/longmemeval-baseline.json` for the CI gate. Tracked-run provenance is listed in `scripts/longmemeval/bench-surface.yaml`.
 
 **Tests.** `tests/test_harness.py`, `tests/test_scoring.py`, `tests/test_longmemeval_*.py`, `tests/test_lme_*.py`, `tests/test_staged_*.py`, `tests/test_build_*.py`, `tests/test_ci_*.py`, `tests/test_dashboard.py`, `tests/test_menhir_drill_down.py`, `tests/test_value_nodes.py`, `tests/test_import_boundaries.py`.
