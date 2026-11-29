@@ -5,14 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.dependency_evidence_spacy import (
+from archolith_bench.structured_state.scalar_research.dependency_evidence_spacy import (
     CandidateLocator,
     ParsedSpan,
     emit_dependency_evidence,
     parse_with_spacy,
 )
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "dependency_evidence_smoke_v1.json"
+FIXTURE = Path(__file__).parents[1] / "archolith_bench" / "structured_state" / "scalar_research" / "fixtures" / "dependency_evidence_smoke_v1.json"
 
 
 def test_smoke_fixture_is_small_split_disjoint_and_source_authored() -> None:

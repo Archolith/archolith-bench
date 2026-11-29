@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-import archolith_bench.dependency_evidence_spacy as adapter
+import archolith_bench.structured_state.scalar_research.dependency_evidence_spacy as adapter
 
-from archolith_bench.dependency_evidence_spacy import (
+from archolith_bench.structured_state.scalar_research.dependency_evidence_spacy import (
     CandidateLocator,
     CandidateSpan,
     DiscoveryOutcome,

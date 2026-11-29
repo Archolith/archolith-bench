@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from archolith_bench.dependency_scalar_bridge_measurement import (
+from archolith_bench.structured_state.scalar_research.dependency_scalar_bridge_measurement import (
     FIXTURE_SHA256,
     FIXTURE_VERSION,
     MeasurementError,
@@ -29,7 +29,7 @@ from archolith_bench.dependency_scalar_bridge_measurement import (
 )
 
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "dependency_evidence_bridge_ops_v1.json"
+FIXTURE = Path(__file__).parents[1] / "archolith_bench" / "structured_state" / "scalar_research" / "fixtures" / "dependency_evidence_bridge_ops_v1.json"
 
 
 def test_frozen_fixture_guard_loads_exact_sha_and_version() -> None:
@@ -40,7 +40,7 @@ def test_frozen_fixture_guard_loads_exact_sha_and_version() -> None:
 
 
 def test_frozen_fixture_guard_rejects_expected_sha_drift(monkeypatch: pytest.MonkeyPatch) -> None:
-    import archolith_bench.dependency_scalar_bridge_measurement as measurement
+    import archolith_bench.structured_state.scalar_research.dependency_scalar_bridge_measurement as measurement
 
     monkeypatch.setattr(measurement, "FIXTURE_SHA256", "0" * 64)
     with pytest.raises(MeasurementError, match="fixture_sha_or_version_mismatch"):
@@ -84,7 +84,7 @@ def test_menhir_root_resolution_is_explicit_and_import_identity_is_checked() -> 
 
 
 def test_git_identity_uses_local_safe_directory_and_untracked_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    import archolith_bench.dependency_scalar_bridge_measurement as measurement
+    import archolith_bench.structured_state.scalar_research.dependency_scalar_bridge_measurement as measurement
 
     calls: list[list[str]] = []
 
@@ -212,9 +212,9 @@ def test_output_refuses_overwrite_and_creates_no_partial_report() -> None:
 def test_optional_real_six_case_spacy_smoke() -> None:
     pytest.importorskip("spacy")
     pytest.importorskip("en_core_web_sm")
-    from archolith_bench.dependency_evidence_spacy import CandidateLocator, ParsedSpan, emit_dependency_evidence, parse_with_spacy
+    from archolith_bench.structured_state.scalar_research.dependency_evidence_spacy import CandidateLocator, ParsedSpan, emit_dependency_evidence, parse_with_spacy
 
-    payload = json.loads((Path(__file__).parents[1] / "fixtures" / "dependency_evidence_smoke_v1.json").read_text(encoding="utf-8"))
+    payload = json.loads((Path(__file__).parents[1] / "archolith_bench" / "structured_state" / "scalar_research" / "fixtures" / "dependency_evidence_smoke_v1.json").read_text(encoding="utf-8"))
     for case in payload["cases"]:
         syntax = case["syntax"]
         source = case["source"]

@@ -38,6 +38,7 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("engineering_evidence", "longmemeval"): "campaign.py uses staged.rundir; step 2: core/rundir.py",
     ("intent", "oracle"): "intent reuses oracle's combiner, executor and scorer; needs a shared ranking core",
     ("longmemeval", "context_proxy"): "harness/base.py imports the arms.py registry; step 4: classify arms.py",
+    ("longmemeval", "scalar_state_view"): "dashboard.py renders the scalar viewer; hidden until the top-level lookup fix, step 4; settle when the dashboard moves with LME",
 }
 
 _TOP_DIRS = {p.name for p in PKG_ROOT.iterdir() if p.is_dir()}
@@ -55,7 +56,7 @@ DIR_UNITS = {
     "suites": "context_proxy",
 }
 # Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
-AREAS = {"artifacts", "belief_time", "consolidation", "retrieval"}
+AREAS = {"artifacts", "belief_time", "consolidation", "retrieval", "structured_state"}
 for _name in _TOP_DIRS - AREAS:
     DIR_UNITS.setdefault(_name, _name)
 
@@ -74,7 +75,7 @@ def _unit_for_file(rel: str) -> str | None:
     rest = rel[len(PACKAGE) + 1:]
     first = rest.split("/")[0]
     if "/" not in rest:
-        return SINGLE_UNITS.get(first, "structured_state")
+        return SINGLE_UNITS.get(first.removesuffix(".py"), "scalar_research")
     if first == "harness":
         return "clients" if rest == "harness/menhir_client.py" else "longmemeval"
     if first in AREAS:
@@ -100,7 +101,7 @@ def _unit_for_module(modname: str) -> str | None:
     if first in DIR_UNITS:
         return DIR_UNITS[first]
     if first in _TOP_MODS:
-        return SINGLE_UNITS.get(first, "structured_state")
+        return SINGLE_UNITS.get(first, "scalar_research")
     return first
 
 

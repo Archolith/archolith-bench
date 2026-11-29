@@ -12,7 +12,7 @@ import sys
 import types
 from pathlib import Path
 
-from archolith_bench.harness.menhir_scalar_state import _validate_case, default_scalar_state_cases
+from archolith_bench.structured_state.scalar_state_view.menhir_scalar_state import _validate_case, default_scalar_state_cases
 
 CASES = {c.case_id: c for c in default_scalar_state_cases()}
 COMMUTE = CASES["ss-duration-commute"]

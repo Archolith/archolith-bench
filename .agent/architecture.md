@@ -37,7 +37,7 @@ The benchmark is a **CLI tool**, not a service. It runs offline, sending control
 is the canonical owner for benchmark task inspection. Keep the `:8200` dashboard as a temporary fallback
 until the Menhir explorer covers all scalar viewer detail (evidence, assertions, views, memory inventory,
 derivation classification).
-`archolith_bench/scalar_viewer.py` owns the read-only provenance model. Its Neo4j path keeps the
+`archolith_bench/structured_state/scalar_state_view/scalar_viewer.py` owns the read-only provenance model. Its Neo4j path keeps the
 four scalar measurement boundaries separate (`TurnEvidence` → gate → `TypedAssertion` → View),
 while the optional SQLite path reads the behavior-neutral consolidation receipt. Audit selection
 is graph-correlated by `source_key`/`assertion_id`; a newer telemetry pass from a different graph

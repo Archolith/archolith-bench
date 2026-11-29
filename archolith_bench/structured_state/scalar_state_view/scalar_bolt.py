@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from ..core.targets import assert_not_prod
+from ...core.targets import assert_not_prod
 
 # --- query text (verbatim intent from handoff section 7; parameterized by namespace) -------------
 

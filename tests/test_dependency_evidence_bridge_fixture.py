@@ -9,7 +9,7 @@ from collections import Counter
 from pathlib import Path
 
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "dependency_evidence_bridge_ops_v1.json"
+FIXTURE = Path(__file__).parents[1] / "archolith_bench" / "structured_state" / "scalar_research" / "fixtures" / "dependency_evidence_bridge_ops_v1.json"
 RELATION_TYPES = {"balance", "duration", "frequency", "measurement", "quantity", "schedule_time", "state"}
 ROLES = {"current_total", "delta", "one_off_event", "standing_expiry", "history", "subset", "modality", "attribution"}
 COARSE_ROLES = {"current_total", "delta", "event", "history", "subset", "modality", "attribution"}
