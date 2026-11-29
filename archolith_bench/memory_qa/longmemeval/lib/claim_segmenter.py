@@ -536,7 +536,7 @@ def is_purely_interrogative(text: str) -> bool:
 # alternation is deleted rather than narrowed; there is no defensible true-positive form of
 # it that the anchored alternatives below do not already cover.
 #
-# Measured on fixtures/longmemeval/knowledge_update_subset.json (915 assistant turns):
+# Measured on the KU fixture (915 assistant turns; now archolith-fixtures archolith_fixtures/ku/):
 # 58 matches before, all false positives; 0 after. The KU corpus has no tool-using
 # assistant, so the transactional forms kept below have no validated true positive *here* --
 # they are retained because removing a general-purpose pattern for not firing on one

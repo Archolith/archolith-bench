@@ -124,10 +124,11 @@ Before writing any percentage or token count into archolith.dev or a product REA
 
 ## KU-Buildout Ledger
 
-**`results/lme-ku-buildout/LEDGER.md` must be updated after every knowledge-update
+The KU buildout and its ledger live in archolith-fixtures.
+**`archolith-fixtures/results/ku/LEDGER.md` must be updated after every knowledge-update
 buildout run.** This includes the scoreboard, per-item results, fixture provenance,
 and infrastructure details. See `scripts/longmemeval/README.md` § "KU-Buildout Ledger"
-for the full checklist. Do not end a session that ran a buildout without updating the
+for the pointers and archolith-fixtures for the checklist. Do not end a session that ran a buildout without updating the
 ledger.
 
 ## Launch Readiness

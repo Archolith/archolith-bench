@@ -442,26 +442,6 @@ def test_join_rejects_an_unknown_run(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# The checked-in ledger must stay valid
-# ---------------------------------------------------------------------------
-
-def test_real_ledger_has_no_failures() -> None:
-    findings = ledger.validate()
-    failures = [f for f in findings if f["level"] == "FAIL"]
-    assert not failures, "ledger.csv contradicts itself or the filesystem: " + "; ".join(
-        f"{f['run_id']}: {f['message']}" for f in failures
-    )
-
-
-def test_real_ledger_markdown_is_in_sync_with_the_csv() -> None:
-    """A hand-edit to the generated table would be silently lost on the next render."""
-    rows = ledger.read_rows()
-    table = ledger.render_table(rows)
-    text = ledger.DEFAULT_MARKDOWN.read_text(encoding="utf-8")
-    assert table in text, "LEDGER.md is out of sync; run: ledger.py render"
-
-
-# ---------------------------------------------------------------------------
 # Score cross-check against the run's own per-arm evidence
 #
 # This is what makes the ledger's number checkable rather than asserted. Before it, a score
@@ -721,10 +701,3 @@ def test_no_exclusions_file_is_fine(tmp_path: Path) -> None:
     _scored_orphan(results, "panel-run")
     findings = _validate(tmp_path, [_row(run_id="run-a")], results=results)
     assert any("no ledger row" in m for m in _messages(findings, "WARN"))
-
-
-def test_real_exclusions_file_parses_and_every_entry_has_a_reason() -> None:
-    """Guards the checked-in file itself, which is where a reasonless entry would land."""
-    excluded = ledger.read_exclusions()
-    assert excluded, "expected the checked-in ledger-excluded.txt to list runs"
-    assert all(reason.strip() for reason in excluded.values())

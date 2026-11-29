@@ -226,8 +226,8 @@ def _settings_of(document: dict[str, Any]) -> dict[str, Any]:
 def _provenance_facts(document: dict[str, Any]) -> dict[str, Any]:
     """Commit and cleanliness facts for a run, from wherever the writing wrapper put them.
 
-    The two wrappers record these in different places: ``run_knowledge_update_buildout.sh``
-    puts ``menhir_dirty``/``bench_dirty`` in the attempt record, while ``build_graph.sh``
+    The two wrappers record these in different places: the KU driver
+    (archolith-fixtures ``scripts/ku/run_ku.sh``) puts ``menhir_dirty``/``bench_dirty`` in the attempt record, while ``build_graph.sh``
     puts them only in the phase's ``effective_settings``. Reading just ``latest_attempt``
     therefore reported "cleanliness unknown" for every graph build even though the flags
     were recorded one level down -- which is worse than a missing warning, because it

@@ -2,7 +2,7 @@
 
 Moved out of build_graph.sh (P4b step 5). Two callers hand it every LME_*/MENHIR_*/BENCH_* setting
 on stdin: ``python -m archolith_bench.build``, which resolves them in Python (settings.py), and
-build_graph.sh, which sources config.sh (the KU buildout and the smokes). os.environ stays exactly
+build_graph.sh, which sources config.sh (the date/suburbs smokes and the archolith-fixtures KU driver). os.environ stays exactly
 the set config.sh exported: children (ingest.py takes argparse defaults from it) see what they saw before.
 
 Usage: <NUL-separated name/value pairs on stdin> pipeline.py <limit>

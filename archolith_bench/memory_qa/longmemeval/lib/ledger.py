@@ -18,10 +18,15 @@ The schema refuses to launder messy reality into clean numbers:
 
 Verbs::
 
-    ledger.py render   [--csv P] [--markdown P] [--results D] # CSV -> the table in LEDGER.md
-    ledger.py validate [--csv P] [--results D]    # rows vs. what is on disk
-    ledger.py join A B [--csv P] [--results D]    # score delta + surface blame
-    ledger.py import-markdown <LEDGER.md> --csv P # one-time migration
+    ledger.py render   --results D [--csv P] [--markdown P]  # CSV -> the table in LEDGER.md
+    ledger.py validate --results D [--csv P]      # rows vs. what is on disk
+    ledger.py join A B --results D [--csv P]      # score delta + surface blame
+    ledger.py import-markdown <LEDGER.md> --results D [--csv P]  # one-time migration
+
+``--results`` is required on every verb: the bench ships no ledger of its own. ``--csv``
+and ``--markdown`` default to ``ledger.csv`` and ``LEDGER.md`` inside ``--results``, and
+``ledger-excluded.txt`` is read from there too. The checked-in KU ledger lives in
+archolith-fixtures (``results/ku/``).
 """
 
 from __future__ import annotations
@@ -38,11 +43,6 @@ from typing import Any
 SCRIPT_DIR = Path(__file__).resolve().parent
 BENCH_ROOT = Path(__file__).resolve().parents[4]
 LME_DIR = BENCH_ROOT / "scripts" / "longmemeval"
-
-DEFAULT_RESULTS = BENCH_ROOT / "results" / "lme-ku-buildout"
-DEFAULT_CSV = DEFAULT_RESULTS / "ledger.csv"
-DEFAULT_MARKDOWN = DEFAULT_RESULTS / "LEDGER.md"
-DEFAULT_EXCLUDED = DEFAULT_RESULTS / "ledger-excluded.txt"
 
 BEGIN_MARKER = "<!-- BEGIN GENERATED SCOREBOARD -- edit ledger.csv, then run ledger.py render -->"
 END_MARKER = "<!-- END GENERATED SCOREBOARD -->"
@@ -92,7 +92,7 @@ class LedgerError(RuntimeError):
 # Read / write
 # ---------------------------------------------------------------------------
 
-def read_rows(csv_path: Path = DEFAULT_CSV) -> list[dict[str, str]]:
+def read_rows(csv_path: Path) -> list[dict[str, str]]:
     if not csv_path.exists():
         raise LedgerError(f"ledger csv not found: {csv_path}")
     with csv_path.open(newline="", encoding="utf-8") as handle:
@@ -103,7 +103,7 @@ def read_rows(csv_path: Path = DEFAULT_CSV) -> list[dict[str, str]]:
     return rows
 
 
-def write_rows(rows: list[dict[str, str]], csv_path: Path = DEFAULT_CSV) -> None:
+def write_rows(rows: list[dict[str, str]], csv_path: Path) -> None:
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(FIELDS))
@@ -113,7 +113,7 @@ def write_rows(rows: list[dict[str, str]], csv_path: Path = DEFAULT_CSV) -> None
 
 
 
-def read_exclusions(path: Path | None = None) -> dict[str, str]:
+def read_exclusions(path: Path) -> dict[str, str]:
     """Runs deliberately kept out of the scoreboard, as {run_id: reason}.
 
     A reason is required. An entry without one is refused rather than defaulted, because
@@ -121,7 +121,7 @@ def read_exclusions(path: Path | None = None) -> dict[str, str]:
     failure the orphan check exists to catch. Exclusions suppress the per-run orphan finding
     only; the count is still reported, so they never become fully invisible.
     """
-    target = DEFAULT_EXCLUDED if path is None else path
+    target = path
     if not target.exists():
         return {}
     excluded: dict[str, str] = {}
@@ -269,9 +269,7 @@ def render_table(rows: list[dict[str, str]]) -> str:
     return "\n".join(lines)
 
 
-def render(
-    csv_path: Path = DEFAULT_CSV, markdown_path: Path = DEFAULT_MARKDOWN
-) -> str:
+def render(csv_path: Path, markdown_path: Path) -> str:
     """Replace the generated block in LEDGER.md with the table built from the CSV.
 
     Only the region between the markers is touched; every prose section is left exactly as
@@ -376,9 +374,7 @@ def extract_score(run_directory: Path) -> float | None:
     return None
 
 
-def validate(
-    csv_path: Path = DEFAULT_CSV, results_dir: Path = DEFAULT_RESULTS
-) -> list[dict[str, str]]:
+def validate(csv_path: Path, results_dir: Path) -> list[dict[str, str]]:
     """Check each row against the closed vocabulary and against what is on disk.
 
     Returns findings, each with a level: ``FAIL`` for a row that contradicts itself or the
@@ -670,8 +666,8 @@ def validate(
 def join(
     run_a: str,
     run_b: str,
-    csv_path: Path = DEFAULT_CSV,
-    results_dir: Path = DEFAULT_RESULTS,
+    csv_path: Path,
+    results_dir: Path,
 ) -> str:
     """Report the score delta between two runs, then what changed underneath them.
 
@@ -744,11 +740,11 @@ def _build_parser() -> argparse.ArgumentParser:
     render_parser = subparsers.add_parser("render")
     render_parser.add_argument("--csv", type=Path, default=None)
     render_parser.add_argument("--markdown", type=Path, default=None)
-    render_parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
+    render_parser.add_argument("--results", type=Path, required=True)
 
     validate_parser = subparsers.add_parser("validate")
     validate_parser.add_argument("--csv", type=Path, default=None)
-    validate_parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
+    validate_parser.add_argument("--results", type=Path, required=True)
     validate_parser.add_argument(
         "--strict", action="store_true", help="exit non-zero on WARN as well as FAIL"
     )
@@ -757,12 +753,12 @@ def _build_parser() -> argparse.ArgumentParser:
     join_parser.add_argument("run_a")
     join_parser.add_argument("run_b")
     join_parser.add_argument("--csv", type=Path, default=None)
-    join_parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
+    join_parser.add_argument("--results", type=Path, required=True)
 
     import_parser = subparsers.add_parser("import-markdown")
     import_parser.add_argument("markdown", type=Path)
     import_parser.add_argument("--csv", type=Path, default=None)
-    import_parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
+    import_parser.add_argument("--results", type=Path, required=True)
 
     return parser
 

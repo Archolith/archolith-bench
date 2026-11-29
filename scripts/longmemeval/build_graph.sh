@@ -5,8 +5,8 @@
 # Usage: build_graph.sh [limit]
 #
 # python -m archolith_bench.build no longer runs this: it resolves the same settings in Python
-# (archolith_bench/memory_qa/longmemeval/build/settings.py). This wrapper stays for the KU buildout (moving to the fixtures
-# repo, plan P8) and the date/suburbs smokes.
+# (archolith_bench/memory_qa/longmemeval/build/settings.py). This wrapper stays only for the date/suburbs smokes
+# (the KU buildout moved to archolith-fixtures scripts/ku/run_ku.sh).
 #
 # The build itself (checks, Neo4j, provenance, Menhir serve, ingest, promotion) runs in
 # archolith_bench/memory_qa/longmemeval/build/pipeline.py. This wrapper resolves config.sh and passes its settings on

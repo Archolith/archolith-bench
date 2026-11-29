@@ -13,7 +13,7 @@
 
 **Entry points.** `archolith-bench harness longmemeval|longmemeval-menhir`, `archolith-bench dashboard`, and the short module entry points `python -m archolith_bench.build`, `python -m archolith_bench.staged` and `python -m archolith_bench.ci`. The short packages `archolith_bench/build`, `archolith_bench/staged` and `archolith_bench/ci` only run the modules here with `runpy`; nothing imports them. The launch wrappers and analysis scripts stay in `scripts/longmemeval/` (they are not moving), and `build_graph.sh` there runs `build/pipeline.py` by path.
 
-**Fixtures.** `fixtures/longmemeval_sample.json` and `fixtures/longmemeval/` for offline runs; `arms/*.yaml` and `builds/*.yaml` for the staged and build CLIs. The knowledge-update (KU) buildout in `scripts/longmemeval/` moves to `archolith-fixtures` in a later PR.
+**Fixtures.** `fixtures/longmemeval_sample.json` and `fixtures/longmemeval/` for offline runs; `arms/*.yaml` and `builds/*.yaml` for the staged and build CLIs. The knowledge-update (KU) buildout lives in `archolith-fixtures` (`archolith_fixtures/ku/`, `scripts/ku/run_ku.sh`, `results/ku/`).
 
 **Results.** Evidence from the harness `--out` and `--output-dir` paths, staged runs under `runs/`, build results under the `--results-dir` given, and `benchmarks/longmemeval-baseline.json` for the CI gate. Tracked-run provenance is listed in `scripts/longmemeval/bench-surface.yaml`.
 

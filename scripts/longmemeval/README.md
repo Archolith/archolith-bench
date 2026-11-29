@@ -91,9 +91,9 @@ python -m archolith_bench.staged run --arm arms/menhir_recall.yaml --fixture <fi
 
 Benchmark mode keeps the maintenance scheduler disabled. Builds invoke `/api/phase3/run`
 after each namespace drains when any lane is requested. Select scalars with
-`LME_SCALAR_STATE_ENABLED=1`; omitted lanes remain off. The KU wrapper requires scalars and
+`LME_SCALAR_STATE_ENABLED=1`; omitted lanes remain off. The KU driver (archolith-fixtures `scripts/ku/run_ku.sh`) requires scalars and
 scalar history. Menhir archived the event-history lane on 2026-10-28, so `build_graph.sh` (and the
-KU wrapper) refuse `LME_EVENT_HISTORY_ENABLED=1`; the setting stays only for provenance. Menhir removed the consolidation counter lane on 2026-10-28, so
+KU driver) refuse `LME_EVENT_HISTORY_ENABLED=1`; the setting stays only for provenance. Menhir removed the consolidation counter lane on 2026-10-28, so
 `build_graph.sh` refuses `LME_COUNTER_STATE_ENABLED=1`.
 
 The request and the server counter setting both reflect the counter selection. Requested
@@ -283,7 +283,7 @@ that prose stays prose, hand-maintained. Its *scoreboard* was different: tabular
 hand-typed, which meant nothing could join a score delta to a provenance delta without a
 human reading both files.
 
-So the scoreboard lives in `results/lme-ku-buildout/ledger.csv` and the markdown table is
+So the scoreboard lives in `ledger.csv` under the `--results` directory (the KU ledger is archolith-fixtures `results/ku/ledger.csv`) and the markdown table is
 generated from it. Edit the CSV, then render. Only the region between the
 `BEGIN/END GENERATED SCOREBOARD` markers is rewritten; if those markers are missing the
 generator refuses rather than guessing where the table is, because guessing would overwrite
@@ -325,7 +325,7 @@ instead — `harness_recall/.checkpoint_*.jsonl`, one line per (arm, task) carry
 wrapper now calls it after the harness; run it by hand on any older directory:
 
 ```bash
-python archolith_bench/memory_qa/longmemeval/lib/score_extract.py results/lme-ku-buildout/<run>
+python archolith_bench/memory_qa/longmemeval/lib/score_extract.py <results>/<run>
 ```
 
 It reproduces the hand-typed history exactly: 0.467, 0.346, 0.333 and 0.872 for the four
@@ -374,7 +374,7 @@ failed", and the WARN tier the tests ignore stays visible.
 
 Some run directories hold a real score but are not buildout results -- recall panels against an
 existing graph, rescores, single-item diagnostics. Listing them in
-`results/lme-ku-buildout/ledger-excluded.txt` as `<run_id>  <reason>` records that decision once
+`<results>/ledger-excluded.txt` (KU: archolith-fixtures `results/ku/ledger-excluded.txt`) as `<run_id>  <reason>` records that decision once
 so the orphan finding stops reappearing and getting re-litigated.
 
 Exclusion is kept honest by three guards, because "not in the scoreboard" must never become a
@@ -456,11 +456,11 @@ python archolith_bench/memory_qa/longmemeval/lib/bench_surface.py fingerprint
 
 # Why do these two runs differ?
 python archolith_bench/memory_qa/longmemeval/lib/bench_surface.py blame \
-  results/lme-ku-buildout/<run-a>/run_provenance.json \
-  results/lme-ku-buildout/<run-b>/run_provenance.json
+  <results>/<run-a>/run_provenance.json \
+  <results>/<run-b>/run_provenance.json
 ```
 
-`run_knowledge_update_buildout.sh` calls `attach` after `begin`, recording the fingerprint
+The KU driver (archolith-fixtures `scripts/ku/run_ku.sh`) calls `attach` after `begin`, recording the fingerprint
 against the running attempt — per attempt, because separate attempts of one run may execute
 different code.
 
@@ -506,7 +506,7 @@ a full SHA; the 5 dirty runs and the 16 with no provenance are permanently unatt
 
 ## Menhir Recall Lab integration
 
-Both `build_graph.sh` and `run_knowledge_update_buildout.sh` now export
+Both `build_graph.sh` and the KU driver (archolith-fixtures `scripts/ku/run_ku.sh`) now export
 `MENHIR_BENCH_RESULTS_ROOT` and `MENHIR_BENCH_ACTIVE_RUN_ID` so the Menhir Recall Lab
 (`/explorer/recall-lab/bench-runs/`) can discover the run's artifacts and (for the active
 run) display live graph projections alongside manifest and checkpoint data.
@@ -516,7 +516,7 @@ run) display live graph projections alongside manifest and checkpoint data.
   subdirectory name under `results/` (e.g. `lme-ingest` for the persistent graph, or the
   `RUN_ID` for a KU buildout).
 
-The recall Menhir subprocess in `run_knowledge_update_buildout.sh` also receives these vars
+The recall Menhir subprocess in the KU driver also receives these vars
 so live graph queries work during the recall/QA scoring phase.
 
 ## Configuration Reference
@@ -616,8 +616,9 @@ See `menhir-frontier/.agent/plans/anecdotal-recall-oracle-ladder.md` for the ora
 
 ## KU-Buildout Ledger (mandatory)
 
-Every knowledge-update buildout run **must** be recorded in
-`results/lme-ku-buildout/LEDGER.md` before the session ends. The ledger is the
+The KU buildout lives in archolith-fixtures (`archolith_fixtures/ku/`, driver
+`scripts/ku/run_ku.sh`, ledger `results/ku/`). Every knowledge-update buildout run **must** be
+recorded in archolith-fixtures `results/ku/LEDGER.md` before the session ends. The ledger is the
 single source of truth for what was tested, how it scored, and what fixture
 produced the graph.
 
@@ -632,20 +633,20 @@ After any KU buildout run completes (or is killed):
 4. Update the **Run Infrastructure** table with container name and ports.
 5. Note any new **Known Issues** discovered during the run.
 
-The fixture file (`fixtures/longmemeval/knowledge_update_subset.json`) and any
+The fixture file (archolith-fixtures `archolith_fixtures/ku/knowledge_update_subset.json`) and any
 frozen detector snapshots (`claim_segmenter_frozen.py`) must be preserved in the
 results directory of each run that used them.
 
 ### Current-code scalar reingest
 
-`run_knowledge_update_buildout.sh` is the guarded 78-item scalar reingest. It refuses to run without
+`scripts/ku/run_ku.sh` in archolith-fixtures is the guarded 78-item scalar reingest. It refuses to run without
 an explicit unique run ID and one of two pinned arms:
 
 - `baseline`: current production gate (`3/3`, no attribute/scope/subject reconciliation);
 - `candidate`: true `2/3` plus attribute/scope/subject reconciliation.
 
 Both arms require a fresh graph, scalar consolidation, TurnEvidence, and View authority during
-recall scoring. The wrapper validates the frozen fixture, records its SHA-256 and all effective
+recall scoring. The driver validates the frozen fixture, records its SHA-256 and all effective
 flags, enables consolidation and recall audit trails, refuses tracked dirty code, checks
 Docker/image/ports/container/volume/result isolation, and stops Neo4j after the run while preserving
 the stopped container and volume for inspection. Ingest defaults to two concurrent item namespaces:
@@ -668,11 +669,14 @@ The checkpoint count and target are recorded in run and graph provenance.
 Run the no-spend preflights first:
 
 ```bash
-LME_KU_RUN_ID=scalar-current-baseline-20260728 LME_KU_ARM=baseline \
-  ./scripts/longmemeval/run_knowledge_update_buildout.sh --preflight-only
-LME_KU_RUN_ID=scalar-current-candidate-20260728 LME_KU_ARM=candidate \
+# from the archolith-fixtures checkout
+BENCH_DIR=<archolith-bench checkout> \
+  LME_KU_RUN_ID=scalar-current-baseline-20260728 LME_KU_ARM=baseline \
+  scripts/ku/run_ku.sh --preflight-only
+BENCH_DIR=<archolith-bench checkout> \
+  LME_KU_RUN_ID=scalar-current-candidate-20260728 LME_KU_ARM=candidate \
   LME_KU_CHECKPOINT_ITEMS=2 \
-  ./scripts/longmemeval/run_knowledge_update_buildout.sh --preflight-only
+  scripts/ku/run_ku.sh --preflight-only
 ```
 
 Then run the two arms sequentially with the same commands minus `--preflight-only`. Do not compare

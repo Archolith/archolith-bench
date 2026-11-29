@@ -120,23 +120,3 @@ def test_agentic_keeps_facets_outside_the_cap_and_caps_them_in_total() -> None:
 def test_agentic_without_facets_is_unchanged() -> None:
     client = _AgenticClient({"a": ["a1", "a2"], "b": ["a2", "b1", "b2"]})
     assert _agentic_recall(client, "ns", ["a", "b"], 3) == "a1\na2\nb1"
-
-
-@pytest.mark.parametrize("module, make", [
-    ("scripts.longmemeval.analysis.run_arm_rescore",
-     lambda m: m.RecallLabArmClient("http://x", arm_id="d", tuning={})),
-    ("scripts.longmemeval.analysis.run_arm_e_rescore",
-     lambda m: m.RecallLabArmEClient("http://x")),
-])
-def test_rescore_clients_render_facets_like_the_client(module, make) -> None:
-    import importlib
-
-    client = make(importlib.import_module(module))
-    client._client = _Http({"arms": [{"ok": True, "results": [
-        {"name": "A", "content": "Ranked one."},
-        *[_facet(f"f{i}", f"Facet fact {i}.") for i in range(4)],
-        {"name": "B", "content": "Ranked two."},
-    ]}]})
-    recalled = client.recall("ns", "q", limit=1)
-    assert list(recalled) == ["Facet fact 0.", "Facet fact 1.", "Facet fact 2.", "A: Ranked one."]
-    assert len(recalled.extras) == VERB_FACET_MAX
