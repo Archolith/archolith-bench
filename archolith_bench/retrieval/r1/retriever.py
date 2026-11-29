@@ -13,7 +13,7 @@ optional R0 trace). Two implementations:
 - ``MenhirLiveRetriever`` — the real seam. Wraps a seeded menhir ``RecallService``
   and runs ``recall(trace=True)`` under a per-condition ``RetrievalTuningConfig``,
   returning the ranked node uuids and the R0 trace. Needs a throwaway Neo4j + an
-  embedder (see ``scripts/run_r1_bench.py``). Grounding fixture support ids to the
+  embedder (see ``scripts/run_r1_live.py``). Grounding fixture support ids to the
   graph's extracted node uuids is the owed pairing step before its numbers count.
 """
 

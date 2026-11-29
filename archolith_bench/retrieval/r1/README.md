@@ -14,7 +14,6 @@ Win gate: an E config graduates if it strictly beats `A_current` on every unsatu
 
 **Entry points.**
 - CLI: `archolith-bench menhir r1 [fixture] [--k 5] [--out ...]` (offline, deterministic stub ladder).
-- Script: `python scripts/run_r1_bench.py [fixture_path] [--out results/r1_run.json] [--k 5]` (offline stub ladder and win-gate verdict).
 - Live: `python scripts/run_r1_live.py [fixture.json] [--k 5] [--candidate-k 50]` seeds a throwaway Neo4j (bolt 7688) through Menhir ingestion and runs `A_current`. Needs Neo4j, Menhir and an extraction LLM.
 - Dummy: `python scripts/run_r1_dummy.py [fixtures/local/r1_dummy_gold.json]` runs `A_current` read-only against a clone of the live graph (hard-pinned to `$R1_DUMMY_BOLT`).
 - Fixture producers: `scripts/mine_r1_gold.py` (mines `fixtures/local/r1_dummy_gold.json`) and `scripts/dump_prod_fixture.py` (writes `fixtures/local/r1_prod.json`).
@@ -24,6 +23,6 @@ Win gate: an E config graduates if it strictly beats `A_current` on every unsatu
 - `r1_demo.json`: synthetic DEMO fixture (19 memories, 8 queries). The baseline saturates on it, so it cannot graduate a config.
 - `fixtures/local/` (repo root, gitignored): production-derived fixtures produced by `dump_prod_fixture.py` and `mine_r1_gold.py`. Never committed; they stay there by policy.
 
-**Results.** `results/r1_run.json` (CLI and `run_r1_bench.py`), `results/r1_live_run.json`, `results/r1_dummy_run.json`. Local run notes: `.agent/benchmark-notes/r1-live-demo-run.md`, `r1-dummy-gold-run.md`.
+**Results.** `results/r1_run.json` (CLI), `results/r1_live_run.json`, `results/r1_dummy_run.json`. Local run notes: `.agent/benchmark-notes/r1-live-demo-run.md`, `r1-dummy-gold-run.md`.
 
 **Tests.** `tests/test_r1_metrics.py`, `test_r1_runner.py`, `test_autogen_eval.py`, `test_autogen_eval_live.py`, `test_graph_fingerprint.py`, `test_mine_r1_gold.py`.

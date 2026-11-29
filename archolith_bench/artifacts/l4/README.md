@@ -12,7 +12,6 @@ There is no live agent and no LLM. The brief stands in for the agent's recall. A
 
 **Entry points.**
 - `archolith-bench menhir l4-artifacts [fixture.json] [--out ...]`
-- `python scripts/run_l4_bench.py [fixture.json] [--out ...]`. This is the old wrapper; step 5 of the reorg retires it.
 - Pure Python and deterministic. No network, no LLM, and no `menhir` import.
 
 **Fixtures.** `fixtures/l4_failure_demo.json` (`DEFAULT_FIXTURE` in `runner.py`).
