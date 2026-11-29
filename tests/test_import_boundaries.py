@@ -1,8 +1,10 @@
-"""Import-boundary report for the archolith-bench package reorg (migration step 1).
+"""Import boundaries for archolith-bench (domain-layout plan, rule 4; enforced since step 6).
 
 Finds every import from one benchmark package into another (or from a shared
-package into a benchmark) and fails only when a coupling is not in ALLOWLIST, or
-when an allowlisted coupling no longer exists. No file moves, no source changes.
+package into a benchmark) and fails on any of them. ALLOWLIST is empty and must
+stay empty: shared code goes in core/ or clients/, and only the EXEMPT
+orchestrators (CLI, dashboard, ladder runner, public facade, entry points) may
+reach across benchmarks.
 """
 
 from __future__ import annotations
@@ -20,7 +22,8 @@ EXEMPT = {
     "archolith_bench/__main__.py",
     "archolith_bench/cli.py",
     "archolith_bench/menhir_ladders.py",  # cross-benchmark Menhir ladder runner and smoke; an orchestrator like cli.py
-    "archolith_bench/harness/__init__.py",  # facade + ADAPTERS registry across areas; dismantled by the external and LME moves
+    "archolith_bench/dashboard.py",  # live dashboard over LME runs and the scalar viewer; an orchestrator like cli.py
+    "archolith_bench/harness/__init__.py",  # public facade + ADAPTERS registry across areas (archolith-fixtures imports it)
     "archolith_bench/build/__init__.py",  # python -m entry point; runs memory_qa/longmemeval/build
     "archolith_bench/build/__main__.py",  # python -m entry point; runs memory_qa/longmemeval/build
     "archolith_bench/staged/__init__.py",  # python -m entry point; runs memory_qa/longmemeval/staged
@@ -31,10 +34,8 @@ EXEMPT = {
 
 _SHARED = {"core", "clients", "progress", "procindex", "prompts"}
 
-# Allowlist: (importer unit, importee unit) -> reason. Today's couplings; may only shrink.
-ALLOWLIST: dict[tuple[str, str], str] = {
-    ("longmemeval", "scalar_state_view"): "dashboard.py renders the scalar viewer; hidden until the top-level lookup fix, step 4; settle when the dashboard moves with LME",
-}
+# Allowlist: must stay empty (step 6). A new coupling means the shared piece belongs in core/.
+ALLOWLIST: dict[tuple[str, str], str] = {}
 
 _TOP_DIRS = {p.name for p in PKG_ROOT.iterdir() if p.is_dir()}
 _TOP_MODS = {p.stem for p in PKG_ROOT.glob("*.py")}
@@ -175,3 +176,7 @@ def test_mapping_covers_every_module() -> None:
         if rel not in EXEMPT and not unit:
             unmapped.append(rel)
     assert not unmapped, "Modules mapped to no unit:\n" + "\n".join(f"    {m}" for m in unmapped)
+
+
+def test_allowlist_is_empty() -> None:
+    assert ALLOWLIST == {}, "The boundary is enforced: move the shared piece to core/ instead of allowlisting it."

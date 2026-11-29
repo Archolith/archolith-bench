@@ -32,7 +32,7 @@ The benchmark is a **CLI tool**, not a service. It runs offline, sending control
 
 ### Dashboard scalar explorer (transitional — being replaced)
 
-`archolith_bench/memory_qa/longmemeval/dashboard.py` owns the local HTTP surface and manifest/checkpoint allowlist.
+`archolith_bench/dashboard.py` owns the local HTTP surface and manifest/checkpoint allowlist.
 **The standalone `:8200` dashboard is transitional.** Menhir Recall Lab (`/explorer/recall-lab/bench-runs/`)
 is the canonical owner for benchmark task inspection. Keep the `:8200` dashboard as a temporary fallback
 until the Menhir explorer covers all scalar viewer detail (evidence, assertions, views, memory inventory,

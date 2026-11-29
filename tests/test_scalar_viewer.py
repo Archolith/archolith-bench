@@ -6,7 +6,7 @@ import json
 import sqlite3
 from types import SimpleNamespace
 
-from archolith_bench.memory_qa.longmemeval.dashboard import IngestSnapshot, RunSnapshot
+from archolith_bench.dashboard import IngestSnapshot, RunSnapshot
 from archolith_bench.structured_state.scalar_state_view.scalar_viewer import (
     ScalarTaskReader,
     annotate_assertion_fold_outcomes,
