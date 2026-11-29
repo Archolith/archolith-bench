@@ -21,7 +21,7 @@ from archolith_bench.harness.drill_down import (
     drill_down_view_ids,
     make_drill_down_runner,
 )
-from archolith_bench.harness.menhir_client import HttpMenhirClient, _format_authority_record
+from archolith_bench.clients.menhir_client import HttpMenhirClient, _format_authority_record
 
 OPENAI = "https://api.openai.com/v1"
 MSGS = [{"role": "system", "content": "sys"}, {"role": "user", "content": "q"}]

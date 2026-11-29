@@ -11,7 +11,7 @@ import pytest
 
 from archolith_bench.harness import memory_ab
 from archolith_bench.harness.memory_ab import _agentic_recall, _merge_within_limit
-from archolith_bench.harness.menhir_client import (
+from archolith_bench.clients.menhir_client import (
     VERB_FACET_MAX,
     HttpMenhirClient,
     RecallSnippets,

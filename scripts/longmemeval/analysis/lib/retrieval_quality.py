@@ -60,7 +60,7 @@ if str(_BENCH_ROOT) not in sys.path:
 from archolith_bench.core import neo4j as core_neo4j  # noqa: E402
 from archolith_bench.core.targets import assert_not_prod  # noqa: E402
 from archolith_bench.core.targets import assert_not_production  # noqa: E402
-from archolith_bench.harness.menhir_client import HttpMenhirClient  # noqa: E402
+from archolith_bench.clients.menhir_client import HttpMenhirClient  # noqa: E402
 
 PW = core_neo4j.password()
 

@@ -35,7 +35,7 @@ from .drill_down import (
     make_drill_down_runner,
     with_drill_down_instruction,
 )
-from .menhir_client import COUNTED_AUTHORITY_MAX, VERB_FACET_MAX, HttpMenhirClient
+from ..clients.menhir_client import COUNTED_AUTHORITY_MAX, VERB_FACET_MAX, HttpMenhirClient
 from ..core.targets import PROD_NAME_MARKERS
 from .value_nodes import ValueGraph
 

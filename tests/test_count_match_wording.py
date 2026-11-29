@@ -3,7 +3,7 @@ per-action sums and item names. Without lower_bound, or without the fields, outp
 
 from __future__ import annotations
 
-from archolith_bench.harness.menhir_client import _format_authority_record
+from archolith_bench.clients.menhir_client import _format_authority_record
 
 
 def _verdict(**extra) -> dict:

@@ -140,12 +140,14 @@ stages:
       - repo: bench
         glob: "archolith_bench/harness/longmemeval.py"
       - repo: bench
-        glob: "archolith_bench/harness/menhir_client.py"
+        glob: "archolith_bench/clients/menhir_client.py"
       - repo: bench
         glob: "archolith_bench/harness/scoring.py"
       # Staged pipeline (python -m archolith_bench.staged): search/answer/judge stages and arm YAMLs.
       - repo: bench
         glob: "archolith_bench/staged/*.py"
+      - repo: bench
+        glob: "archolith_bench/core/rundir.py"
       - repo: bench
         glob: "arms/*.yaml"
       # Build YAMLs (python -m archolith_bench.build): resolved into the LME_* build settings.

@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from archolith_bench.core.targets import assert_not_production
-from archolith_bench.harness.menhir_client import HttpMenhirClient
+from archolith_bench.clients.menhir_client import HttpMenhirClient
 from archolith_bench.core.targets import assert_not_prod
 
 

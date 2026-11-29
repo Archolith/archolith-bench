@@ -47,7 +47,7 @@ def run_bootstrap_hygiene(
         return BootstrapHygieneRunner(fixture).run()
 
     from .core.targets import assert_not_production
-    from .harness.menhir_client import HttpMenhirClient
+    from .clients.menhir_client import HttpMenhirClient
 
     # Live probe against a real instance would read the operator's memories.
     # Guarded here because the check belongs at every client construction, not

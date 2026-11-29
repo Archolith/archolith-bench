@@ -1,6 +1,6 @@
 """Menhir #519: a newer hedged value listed on an advisory verdict reaches the answering prompt."""
 
-from archolith_bench.harness.menhir_client import _format_authority_record
+from archolith_bench.clients.menhir_client import _format_authority_record
 
 _BASE = {
     "kind": "current",

@@ -18,7 +18,7 @@ import inspect
 
 import pytest
 
-from archolith_bench.harness.menhir_client import HttpMenhirClient, StubMenhirClient
+from archolith_bench.clients.menhir_client import HttpMenhirClient, StubMenhirClient
 
 
 class _FakeResponse:

@@ -11,7 +11,7 @@ import pytest
 from archolith_bench.core.metrics import PRICING_DEFAULTS
 from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
 from archolith_bench.harness.memory_ab import _run_memory_arm
-from archolith_bench.harness.menhir_client import HttpMenhirClient, render_recall_snippets
+from archolith_bench.clients.menhir_client import HttpMenhirClient, render_recall_snippets
 from archolith_bench.staged.config import ArmConfig
 from archolith_bench.staged.pipeline import (
     build_report,
@@ -20,7 +20,7 @@ from archolith_bench.staged.pipeline import (
     run_judge,
     run_search,
 )
-from archolith_bench.staged.rundir import RunDir
+from archolith_bench.core.rundir import RunDir
 
 _ROOT = Path(__file__).resolve().parent
 _GOLDEN = json.loads((_ROOT / "fixtures" / "legacy_recall_render_golden.json").read_text(encoding="utf-8"))

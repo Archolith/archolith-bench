@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from archolith_bench.harness.checkpoint import checkpoint_prompt_tag
 from archolith_bench.harness.memory_ab import VERB_FACET_MAX, _agentic_recall
-from archolith_bench.harness.menhir_client import HttpMenhirClient, format_source_memories
+from archolith_bench.clients.menhir_client import HttpMenhirClient, format_source_memories
 
 
 class _Resp:

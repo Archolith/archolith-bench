@@ -27,7 +27,6 @@ _SHARED = {"core", "clients", "progress", "procindex", "prompts"}
 
 # Allowlist: (importer unit, importee unit) -> reason. Today's couplings; may only shrink.
 ALLOWLIST: dict[tuple[str, str], str] = {
-    ("engineering_evidence", "longmemeval"): "campaign.py uses staged.rundir; step 2: core/rundir.py",
     ("intent", "oracle"): "intent reuses oracle's combiner, executor and scorer; needs a shared ranking core",
     ("longmemeval", "scalar_state_view"): "dashboard.py renders the scalar viewer; hidden until the top-level lookup fix, step 4; settle when the dashboard moves with LME",
 }
@@ -64,7 +63,7 @@ def _unit_for_file(rel: str) -> str | None:
     if "/" not in rest:
         return SINGLE_UNITS.get(first.removesuffix(".py"), "scalar_research")
     if first == "harness":
-        return "clients" if rest == "harness/menhir_client.py" else "longmemeval"
+        return "longmemeval"
     if first in AREAS:
         parts = rest.split("/")
         return parts[1] if len(parts) > 2 else first
@@ -79,8 +78,6 @@ def _unit_for_module(modname: str) -> str | None:
         return None
     first = rest.split(".")[0]
     if first == "harness":
-        if rest == "harness.menhir_client" or rest.startswith("harness.menhir_client."):
-            return "clients"
         return "longmemeval"
     if first in AREAS:
         parts = rest.split(".")
