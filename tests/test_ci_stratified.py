@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from archolith_bench.ci import stratified
+from archolith_bench.memory_qa.longmemeval.ci import stratified
 
 
 def test_slice_types_match_official_cached_dataset() -> None:

@@ -7,8 +7,8 @@ basis="counted" advisory verdicts move: after the memories, outside ``limit``, c
 
 from __future__ import annotations
 
-from archolith_bench.harness.checkpoint import checkpoint_prompt_tag
-from archolith_bench.harness.memory_ab import _agentic_recall, _merge_within_limit
+from archolith_bench.memory_qa.longmemeval.checkpoint import checkpoint_prompt_tag
+from archolith_bench.memory_qa.longmemeval.memory_ab import _agentic_recall, _merge_within_limit
 from archolith_bench.clients.menhir_client import (
     COUNTED_AUTHORITY_MAX,
     HttpMenhirClient,

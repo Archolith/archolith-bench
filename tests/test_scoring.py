@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from archolith_bench.harness.scoring import LLMJudgeScorer, _is_abstention, _parse_yes
+from archolith_bench.memory_qa.longmemeval.scoring import LLMJudgeScorer, _is_abstention, _parse_yes
 
 
 def test_parse_yes_variants():

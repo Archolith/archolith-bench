@@ -10,7 +10,7 @@ import yaml
 
 from .config import run_id
 from .pipeline import accuracy_summary
-from ..core.rundir import RunDir
+from ....core.rundir import RunDir
 
 RERUN_STAGES = ("answer", "judge")
 

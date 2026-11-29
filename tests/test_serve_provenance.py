@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from archolith_bench.build import pipeline
-from archolith_bench.build.config import apply_env_overrides, resolve_yaml, resolved_record
-from archolith_bench.staged import __main__ as cli
-from archolith_bench.staged.config import resolve, run_id
-from archolith_bench.staged.serve import graph_record
+from archolith_bench.memory_qa.longmemeval.build import pipeline
+from archolith_bench.memory_qa.longmemeval.build.config import apply_env_overrides, resolve_yaml, resolved_record
+from archolith_bench.memory_qa.longmemeval.staged import __main__ as cli
+from archolith_bench.memory_qa.longmemeval.staged.config import resolve, run_id
+from archolith_bench.memory_qa.longmemeval.staged.serve import graph_record
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_BUILD = REPO / "builds" / "default.yaml"
@@ -67,7 +67,7 @@ def test_graph_record_unknown_build_is_none_not_guessed(tmp_path, setup) -> None
 
 
 def _resolved(**kw):
-    from archolith_bench.staged.config import load_arm
+    from archolith_bench.memory_qa.longmemeval.staged.config import load_arm
     return resolve(load_arm(ARM), benchmark_id="lme", fixture_path="f.json", fixture_sha256="0" * 64,
                    prompt_fingerprint="p", renderer_sha256="r", menhir_commit="serve", namespace_template="t",
                    model="m", judge={}, **kw)

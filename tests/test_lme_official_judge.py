@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from archolith_bench.harness.checkpoint import checkpoint_prompt_tag
-from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
-from archolith_bench.harness.scoring import (
+from archolith_bench.memory_qa.longmemeval.checkpoint import checkpoint_prompt_tag
+from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
+from archolith_bench.memory_qa.longmemeval.scoring import (
     _JUDGE_SYSTEM,
     _UNOFFICIAL_JUDGE_SYSTEM,
     LLMJudgeScorer,

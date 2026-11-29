@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.core import serve as core_serve
-from archolith_bench.staged import __main__ as cli
-from archolith_bench.staged import serve
+from archolith_bench.memory_qa.longmemeval.staged import __main__ as cli
+from archolith_bench.memory_qa.longmemeval.staged import serve
 
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_BUILD = REPO / "builds" / "default.yaml"

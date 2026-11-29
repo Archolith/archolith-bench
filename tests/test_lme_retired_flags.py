@@ -87,7 +87,7 @@ def test_reads_the_registry_without_importing_menhir(tmp_path: Path) -> None:
 
 def test_build_checks_with_the_full_menhir_env_and_before_serving(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from archolith_bench.build import pipeline
+    from archolith_bench.memory_qa.longmemeval.build import pipeline
 
     from .test_build_pipeline import run_build
 

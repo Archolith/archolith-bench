@@ -162,12 +162,12 @@ verified run before relying on the gate.
 
 ## Module layout
 
-- `archolith_bench/ci/budget_proxy.py` — reverse proxy with caps
-- `archolith_bench/ci/stratified.py` — runs the harness 6× (one per type)
-- `archolith_bench/ci/compare.py` — gate logic (PASS/WARN/FAIL)
-- `archolith_bench/ci/card.py` — PR comment markdown renderer
-- `archolith_bench/ci/orchestrator.py` — end-to-end
-- `archolith_bench/ci/__main__.py` — CLI entry (`python -m archolith_bench.ci`)
+- `archolith_bench/memory_qa/longmemeval/ci/budget_proxy.py` — reverse proxy with caps
+- `archolith_bench/memory_qa/longmemeval/ci/stratified.py` — runs the harness 6× (one per type)
+- `archolith_bench/memory_qa/longmemeval/ci/compare.py` — gate logic (PASS/WARN/FAIL)
+- `archolith_bench/memory_qa/longmemeval/ci/card.py` — PR comment markdown renderer
+- `archolith_bench/memory_qa/longmemeval/ci/orchestrator.py` — end-to-end
+- `archolith_bench/memory_qa/longmemeval/ci/__main__.py` — CLI entry (`python -m archolith_bench.ci`)
 - `scripts/bench-pr.ps1` — PowerShell wrapper
 - `benchmarks/longmemeval-baseline.json` — pinned baseline (STUB)
 - `tests/test_ci_compare.py` — gate logic tests

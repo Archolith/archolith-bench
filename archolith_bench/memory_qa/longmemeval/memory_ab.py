@@ -26,17 +26,17 @@ import httpx
 if TYPE_CHECKING:
     from .checkpoint import MemoryCheckpoint
 
-from ..core.api import API_KEY, MODEL, PROXY_URL, send_chat, send_with_tools
-from ..core.metrics import PricingModel, compute_arm_cost
-from ..core.ab import ABResult, ArmResult, TaskResult, _compute_deltas, _pick_pricing, _usage_tokens
+from ...core.api import API_KEY, MODEL, PROXY_URL, send_chat, send_with_tools
+from ...core.metrics import PricingModel, compute_arm_cost
+from ...core.ab import ABResult, ArmResult, TaskResult, _compute_deltas, _pick_pricing, _usage_tokens
 from .drill_down import (
     DRILL_DOWN_TOOL,
     drill_down_view_ids,
     make_drill_down_runner,
     with_drill_down_instruction,
 )
-from ..clients.menhir_client import COUNTED_AUTHORITY_MAX, VERB_FACET_MAX, HttpMenhirClient
-from ..core.targets import PROD_NAME_MARKERS
+from ...clients.menhir_client import COUNTED_AUTHORITY_MAX, VERB_FACET_MAX, HttpMenhirClient
+from ...core.targets import PROD_NAME_MARKERS
 from .value_nodes import ValueGraph
 
 # Arms: a no-memory floor vs memory-recall arms.

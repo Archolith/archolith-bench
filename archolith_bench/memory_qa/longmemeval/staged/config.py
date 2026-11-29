@@ -96,7 +96,7 @@ def load_arm(path: str | Path) -> ArmConfig:
 
 def renderer_sha256() -> str:
     """Hash of the legacy renderer's module (CRLF normalised)."""
-    from ..clients import menhir_client
+    from ....clients import menhir_client
 
     raw = Path(menhir_client.__file__).read_bytes().replace(b"\r\n", b"\n")
     return hashlib.sha256(raw).hexdigest()

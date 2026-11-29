@@ -27,8 +27,8 @@ import re
 import string
 from pathlib import Path
 
-from .. import prompts as _prompts
-from ..core.ab import Task
+from ... import prompts as _prompts
+from ...core.ab import Task
 from .scoring import is_lme_abstention
 
 _SYSTEM_PROMPT = (

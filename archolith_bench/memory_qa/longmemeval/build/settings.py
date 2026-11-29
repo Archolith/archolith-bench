@@ -13,10 +13,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from ..core.neo4j import DEFAULT_PASSWORD
+from ....core.neo4j import DEFAULT_PASSWORD
 from .pipeline import expand
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[4]
 CANONICAL_CONTAINER = "menhir-lme-neo4j"
 
 # (name, config.sh expression), in config.sh order. The YAML sets most of these already; the

@@ -16,7 +16,7 @@ import pytest
 
 from archolith_bench.core import api
 from archolith_bench.core.api import ChatCallFailed, send_responses_with_tools, send_with_tools
-from archolith_bench.harness.drill_down import DRILL_DOWN_TOOL
+from archolith_bench.memory_qa.longmemeval.drill_down import DRILL_DOWN_TOOL
 
 OPENAI = "https://api.openai.com/v1"
 MSGS = [{"role": "system", "content": "sys"}, {"role": "user", "content": "q"}]
@@ -230,7 +230,7 @@ def test_send_with_tools_picks_the_loop(model, base_url, path) -> None:
 
 
 def test_memory_harness_uses_the_switch_by_default() -> None:
-    from archolith_bench.harness.memory_ab import _run_memory_arm, run_memory_ab
+    from archolith_bench.memory_qa.longmemeval.memory_ab import _run_memory_arm, run_memory_ab
 
     for fn in (run_memory_ab, _run_memory_arm):
         assert inspect.signature(fn).parameters["tool_send_fn"].default is send_with_tools

@@ -7,12 +7,12 @@ import json
 import pytest
 
 from archolith_bench.core.ab import TaskResult
-from archolith_bench.harness.checkpoint import (
+from archolith_bench.memory_qa.longmemeval.checkpoint import (
     MemoryCheckpoint,
     checkpoint_path_for,
     checkpoint_prompt_tag,
 )
-from archolith_bench.harness.memory_ab import SINGLE_RECALL, _run_memory_arm
+from archolith_bench.memory_qa.longmemeval.memory_ab import SINGLE_RECALL, _run_memory_arm
 from archolith_bench.clients.menhir_client import HttpMenhirClient
 from archolith_bench.core.metrics import PRICING_DEFAULTS
 

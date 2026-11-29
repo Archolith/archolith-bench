@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from archolith_bench.harness.memory_ab import _agentic_recall
+from archolith_bench.memory_qa.longmemeval.memory_ab import _agentic_recall
 from archolith_bench.clients.menhir_client import (
     COUNTED_AUTHORITY_MAX,
     HttpMenhirClient,

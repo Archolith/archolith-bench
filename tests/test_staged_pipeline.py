@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.core.metrics import PRICING_DEFAULTS
-from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
-from archolith_bench.harness.memory_ab import _run_memory_arm
+from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
+from archolith_bench.memory_qa.longmemeval.memory_ab import _run_memory_arm
 from archolith_bench.clients.menhir_client import HttpMenhirClient, render_recall_snippets
-from archolith_bench.staged.config import ArmConfig
-from archolith_bench.staged.pipeline import (
+from archolith_bench.memory_qa.longmemeval.staged.config import ArmConfig
+from archolith_bench.memory_qa.longmemeval.staged.pipeline import (
     build_report,
     render_context,
     run_answer,

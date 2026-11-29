@@ -15,7 +15,7 @@ import pytest
 
 from archolith_bench.core import api
 from archolith_bench.core.api import ChatCallFailed, send_chat_with_tools
-from archolith_bench.harness.drill_down import (
+from archolith_bench.memory_qa.longmemeval.drill_down import (
     DRILL_DOWN_INSTRUCTION,
     DRILL_DOWN_TOOL,
     drill_down_view_ids,
@@ -233,7 +233,7 @@ class _RecallClient(_ItemsClient):
 
 def _run(**kwargs):  # noqa: ANN003
     from archolith_bench.harness import run_memory_ab
-    from archolith_bench.harness.longmemeval import LongMemEvalMemoryAdapter
+    from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     return run_memory_ab(
         LongMemEvalMemoryAdapter(), arms=("menhir_recall",), fixture_path=LME_FIXTURE, limit=2,

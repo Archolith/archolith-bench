@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.build import __main__ as build_cli
-from archolith_bench.build import pipeline
+from archolith_bench.memory_qa.longmemeval.build import __main__ as build_cli
+from archolith_bench.memory_qa.longmemeval.build import pipeline
 from archolith_bench.core import neo4j as core_neo4j
 from archolith_bench.core import serve as core_serve
 from archolith_bench.memory_qa.longmemeval.lib import retry_failed as rf

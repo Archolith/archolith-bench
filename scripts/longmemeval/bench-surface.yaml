@@ -138,14 +138,14 @@ stages:
       - repo: bench
         glob: "scripts/longmemeval/analysis/brief_ab.py"
       - repo: bench
-        glob: "archolith_bench/harness/longmemeval.py"
+        glob: "archolith_bench/memory_qa/longmemeval/longmemeval.py"
       - repo: bench
         glob: "archolith_bench/clients/menhir_client.py"
       - repo: bench
-        glob: "archolith_bench/harness/scoring.py"
+        glob: "archolith_bench/memory_qa/longmemeval/scoring.py"
       # Staged pipeline (python -m archolith_bench.staged): search/answer/judge stages and arm YAMLs.
       - repo: bench
-        glob: "archolith_bench/staged/*.py"
+        glob: "archolith_bench/memory_qa/longmemeval/staged/*.py"
       - repo: bench
         glob: "archolith_bench/core/rundir.py"
       - repo: bench
@@ -154,7 +154,7 @@ stages:
       - repo: bench
         glob: "builds/*.yaml"
       - repo: bench
-        glob: "archolith_bench/build/*.py"
+        glob: "archolith_bench/memory_qa/longmemeval/build/*.py"
 
   harness:
     description: >

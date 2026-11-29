@@ -125,7 +125,7 @@ def test_current_scalar_buildout_wrapper_is_fail_closed() -> None:
 
 
 def test_build_graph_wires_same_namespace_window_into_menhir_workers() -> None:
-    from archolith_bench.build import pipeline
+    from archolith_bench.memory_qa.longmemeval.build import pipeline
 
     assert ("MENHIR_INGEST_CONCURRENCY", "${LME_INGEST_CONCURRENCY}") in pipeline.MENHIR_ENV
     assert ("ingest_target_items", "${INGEST_TARGET}", "int") in pipeline.ATTEMPT_RECORD
@@ -143,7 +143,7 @@ def test_build_graph_wires_same_namespace_window_into_menhir_workers() -> None:
 
 def test_build_graph_supports_explicit_local_extraction_provider() -> None:
     config = (ROOT / "scripts" / "longmemeval" / "config.sh").read_text(encoding="utf-8")
-    from archolith_bench.build import pipeline
+    from archolith_bench.memory_qa.longmemeval.build import pipeline
 
     script = Path(pipeline.__file__).read_text(encoding="utf-8")
 
@@ -221,7 +221,7 @@ def test_provenance_is_appended_never_overwritten(tmp_path, monkeypatch) -> None
     buildout = (
         ROOT / "scripts" / "longmemeval" / "run_knowledge_update_buildout.sh"
     ).read_text(encoding="utf-8")
-    from archolith_bench.build import pipeline
+    from archolith_bench.memory_qa.longmemeval.build import pipeline
 
     from .test_build_pipeline import run_build
 
@@ -1345,7 +1345,7 @@ def test_consolidation_rejects_disabled_failed_partial_or_unmeasured_lanes(chang
     (str(i & 1), str((i >> 1) & 1), str((i >> 2) & 1)) for i in range(8)
 ])
 def test_build_script_passes_selected_lanes_to_server_and_ingest(scalar, counter, event):
-    from archolith_bench.build import pipeline
+    from archolith_bench.memory_qa.longmemeval.build import pipeline
 
     s = {
         "LIMIT": "1", "MENHIR_URL": "http://unused", "LME_MANIFEST_PATH": "unused",
@@ -1375,7 +1375,7 @@ def test_build_binding_mode_selection_and_early_validation(selection, inherited,
     import shutil
     import subprocess
 
-    from archolith_bench.build import pipeline
+    from archolith_bench.memory_qa.longmemeval.build import pipeline
 
     from .test_build_pipeline import make_settings
 

@@ -70,7 +70,7 @@ class TestPresetArms:
     """
 
     def test_memory_preset_arms_are_real(self):
-        from archolith_bench.harness.memory_ab import VALID_MEMORY_ARMS
+        from archolith_bench.memory_qa.longmemeval.memory_ab import VALID_MEMORY_ARMS
         for name, preset in PRESETS.items():
             arms = preset.overrides.get("arms")
             if not arms or not preset.benchmark_id.endswith("-menhir"):
@@ -83,7 +83,7 @@ class TestPresetArms:
 
     def test_no_preset_uses_a_constant_name_as_an_arm(self):
         """A guard against repeating the exact mistake, for every arm constant."""
-        from archolith_bench.harness import memory_ab
+        from archolith_bench.memory_qa.longmemeval import memory_ab
         offenders = []
         for name, preset in PRESETS.items():
             arms = preset.overrides.get("arms", "")
@@ -97,7 +97,7 @@ class TestPresetArms:
 
     def test_the_guard_would_catch_the_original_bug(self):
         """Pin the guard itself: single_recall is a name, menhir_recall is the value."""
-        from archolith_bench.harness.memory_ab import SINGLE_RECALL, VALID_MEMORY_ARMS
+        from archolith_bench.memory_qa.longmemeval.memory_ab import SINGLE_RECALL, VALID_MEMORY_ARMS
         assert SINGLE_RECALL == "menhir_recall"
         assert "single_recall" not in VALID_MEMORY_ARMS
 

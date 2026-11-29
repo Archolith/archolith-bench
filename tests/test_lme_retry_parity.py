@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.build import pipeline
+from archolith_bench.memory_qa.longmemeval.build import pipeline
 from archolith_bench.memory_qa.longmemeval.lib import run_provenance as provenance
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from archolith_bench.staged.release_tree import (
+from archolith_bench.memory_qa.longmemeval.staged.release_tree import (
     LEAN_PROFILE_FILE,
     READY_MARKER,
     ReleaseError,

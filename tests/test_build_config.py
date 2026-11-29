@@ -8,15 +8,15 @@ from pathlib import Path
 import pytest
 import yaml
 
-from archolith_bench.build import __main__ as build_cli
-from archolith_bench.build import config as bc
+from archolith_bench.memory_qa.longmemeval.build import __main__ as build_cli
+from archolith_bench.memory_qa.longmemeval.build import config as bc
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILDS = ROOT / "builds"
 LME_DIR = ROOT / "scripts" / "longmemeval"
 CONFIG_SH = (LME_DIR / "config.sh").read_text(encoding="utf-8")
 BUILD_SH = (LME_DIR / "build_graph.sh").read_text(encoding="utf-8")
-PIPELINE_SRC = (ROOT / "archolith_bench" / "build" / "pipeline.py").read_text(encoding="utf-8")
+PIPELINE_SRC = (ROOT / "archolith_bench" / "memory_qa" / "longmemeval" / "build" / "pipeline.py").read_text(encoding="utf-8")
 
 _DEFAULT_RE = re.compile(r'^(LME_[A-Z0-9_]+)="\$\{\1:-(.*?)\}"', re.MULTILINE)
 SH_DEFAULTS = dict(_DEFAULT_RE.findall(CONFIG_SH))
@@ -223,7 +223,7 @@ def test_run_control_flags_set_env_without_changing_build_id(monkeypatch, tmp_pa
     assert rc == 7
     rid1 = yaml.safe_load((tmp_path / "r" / "build.resolved.yaml").read_text(encoding="utf-8"))["build_id"]
     cmd, env, _ = run1.calls[0]
-    assert cmd[-1] == "30" and cmd[-2].endswith("archolith_bench/build/pipeline.py")
+    assert cmd[-1] == "30" and cmd[-2].endswith("archolith_bench/memory_qa/longmemeval/build/pipeline.py")
     assert env["LME_RESULTS_DIR"] == (tmp_path / "r").resolve().as_posix()
     assert "LME_RESUME" not in env
 

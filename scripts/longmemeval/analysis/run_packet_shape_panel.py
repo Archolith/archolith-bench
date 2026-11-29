@@ -32,7 +32,7 @@ from archolith_bench.harness import (  # noqa: E402
     get_adapter,
     run_memory_ab,
 )
-from archolith_bench.harness.memory_ab import SINGLE_RECALL  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.memory_ab import SINGLE_RECALL  # noqa: E402
 from archolith_bench.clients.menhir_client import HttpMenhirClient  # noqa: E402
 from menhir.explorer.recall_packet_prototype import (  # noqa: E402
     build_query_filtered_recall_packet,

@@ -9,8 +9,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from ..clients.menhir_client import effective_counted_verdict_limit
-from ..core.targets import assert_not_production
+from ....clients.menhir_client import effective_counted_verdict_limit
+from ....core.targets import assert_not_production
 
 _TERMINAL = {"READY", "FAILED"}
 
