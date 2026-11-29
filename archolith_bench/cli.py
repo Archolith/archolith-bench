@@ -578,7 +578,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.suite == "ports":
         _run_ports(args)
     elif args.suite == "menhir":
-        _run_menhir(args)
+        _run_menhir(args, harness_defaults=harness_p.parse_args([]))
     elif args.suite == "report":
         _run_report(args)
     elif args.suite in ("agent-repo-qa", "beacon-eval"):
@@ -1573,7 +1573,7 @@ def _run_ports(args: argparse.Namespace) -> None:
         print(render(entries, show_all=args.show_all))
 
 
-def _run_menhir(args: argparse.Namespace) -> None:
+def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespace) -> None:
     from .core.capabilities import render_capabilities_markdown
     from .core.targets import assert_not_production
     from . import menhir_ladders as menhir_suite
@@ -1613,10 +1613,13 @@ def _run_menhir(args: argparse.Namespace) -> None:
             sys.exit(2)
         return
     if cmd == "longmemeval":
-        harness_args = argparse.Namespace(
+        # Start from the harness parser's defaults so options added to `harness` later
+        # are never missing here (#111). arms=None selects the memory adapter's defaults.
+        harness_args = argparse.Namespace(**vars(harness_defaults))
+        vars(harness_args).update(
             benchmark_id="longmemeval-menhir",
             list_adapters=False,
-            arms="direct,proxy_only,proxy_plus_filter",
+            arms=None,
             subset=args.subset,
             limit=args.limit,
             model=args.model,
