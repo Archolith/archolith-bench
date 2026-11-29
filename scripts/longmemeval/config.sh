@@ -137,7 +137,7 @@ LME_EMBED_BACKFILL="${LME_EMBED_BACKFILL:-1}"
 # produced 2,649 log lines that did not contain the answer: the typed-scalar extract drop reasons
 # (`by_reason`), the per-claim vote distributions, and the gate verdicts are emitted to telemetry
 # `lifecycle_events` by consolidation_audit, which was OFF because only
-# run_knowledge_update_buildout.sh set it. The run reported "scalar ingest validation: PASS" while
+# the KU buildout driver (now archolith-fixtures scripts/ku/run_ku.sh) set it. The run reported "scalar ingest validation: PASS" while
 # writing zero assertions, and the cause (hedged_value, then interpretation scatter) was invisible
 # until the pass was re-run with the audit on.
 #

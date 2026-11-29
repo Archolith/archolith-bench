@@ -7,7 +7,6 @@ up later as an unexplained recall miss.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -227,7 +226,7 @@ ASSISTANT_DURABLE = [
     "I'll remember that you prefer aisle seats.",
 ]
 
-# Verbatim from fixtures/longmemeval/knowledge_update_subset.json assistant turns.
+# Verbatim from the KU fixture's assistant turns (now in archolith-fixtures, archolith_fixtures/ku/).
 ASSISTANT_ADVICE_PROSE = [
     # Bare participles with no subject binding: 51 of the 58 measured matches.
     "Once you've completed that, focus on Task 1 (Finish project report).",
@@ -270,31 +269,6 @@ def test_bare_complete_is_not_a_terminal_state() -> None:
     that finished. Accepting the adjective reintroduced a measured false positive."""
     assert segmenter.is_memory_bearing_assistant_output("Your profile is complete.") is False
     assert segmenter.is_memory_bearing_assistant_output("Your order is completed.") is True
-
-
-def test_no_assistant_turn_in_the_ku_fixture_matches_the_gate() -> None:
-    """Whole-corpus precision check: 58 matches before this narrowing, 0 after.
-
-    If a future edit widens the gate, this is where it shows up -- as a count, against real
-    advice prose, rather than as a judgement call about one example.
-    """
-    fixture = (
-        Path(__file__).resolve().parents[1]
-        / "fixtures" / "longmemeval" / "knowledge_update_subset.json"
-    )
-    items = json.loads(fixture.read_text(encoding="utf-8"))
-    matched = [
-        turn["content"]
-        for item in items
-        for session in item["haystack_sessions"]
-        for turn in session
-        if turn.get("role") == "assistant"
-        and segmenter.is_memory_bearing_assistant_output(turn.get("content") or "")
-    ]
-    assert matched == [], (
-        f"{len(matched)} assistant turn(s) now match the durable gate; "
-        f"first: {matched[0][:160]!r}"
-    )
 
 
 @pytest.mark.parametrize(

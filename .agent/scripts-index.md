@@ -53,18 +53,19 @@ policy panel. Report SHA256: JSON
 
 ## Recall-packet evaluation instruments
 
-`scripts/longmemeval/analysis/run_typed_recall_packet_rescore.py` is a noncanonical,
+`archolith_fixtures/ku/analysis/run_typed_recall_packet_rescore.py` (archolith-fixtures; moved out of
+the bench) is a noncanonical,
 recall-only comparison of Menhir Recall Lab's full or query-filtered typed packet against the
 canonical KU78 recall checkpoint. It reuses an existing graph, performs no ingest or graph writes,
 rejects incomplete answer/judge evidence, records code and fixture provenance, and writes task
 transitions plus token totals under a new run directory. It requires a live read-only Recall Lab
 endpoint and explicit answer/judge provider credentials.
 
-`scripts/longmemeval/analysis/run_packet_shape_panel.py` is the paired preregistered held-out packet
+`archolith_fixtures/ku/analysis/run_packet_shape_panel.py` (archolith-fixtures) is the paired preregistered held-out packet
 shape panel. It excludes the five development cases, reuses the same production retrieval results
 for both shapes, scores ten fixed strata, and labels every result noncanonical and recall-only. It
 may make paid answer/judge calls and writes its registration, fixture, checkpoints, results, and
-provenance under `results/lme-ku-buildout/`.
+provenance under archolith-fixtures `results/ku/`.
 
 ## menhir ScalarStateView instruments (live here, documented in menhir)
 

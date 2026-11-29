@@ -170,26 +170,3 @@ def test_tokens_are_summed_per_arm(tmp_path: Path) -> None:
     arm = score_extract.extract(run)["arms"]["menhir_recall"]
     assert arm["input_tokens"] == 300
     assert arm["output_tokens"] == 30
-
-
-# ---------------------------------------------------------------------------
-# Reproduces the hand-typed history
-# ---------------------------------------------------------------------------
-
-CANONICAL = ROOT / "results" / "lme-ku-buildout" / "scalar-canonical-ku78-v1-20260806"
-
-
-@pytest.mark.skipif(not score_extract.find_checkpoints(CANONICAL),
-                    reason="canonical run checkpoints not on disk")
-def test_reproduces_the_canonical_runs_recorded_score() -> None:
-    """LEDGER.md records 0.872 for this run, with the note "68/78 recall vs 6/78 (0.077)".
-
-    If extraction ever drifts from the number the ledger cites, this is where it shows up.
-    """
-    payload = score_extract.extract(CANONICAL)
-    recall = payload["arms"]["menhir_recall"]
-    assert (recall["correct"], recall["n"]) == (68, 78)
-    assert recall["score"] == pytest.approx(0.872, abs=0.0005)
-    baseline = payload["arms"]["no_memory"]
-    assert (baseline["correct"], baseline["n"]) == (6, 78)
-    assert baseline["score"] == pytest.approx(0.077, abs=0.0005)

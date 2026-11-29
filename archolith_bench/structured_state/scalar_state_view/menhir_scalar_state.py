@@ -1,7 +1,7 @@
 """Menhir ScalarStateView (Piece C) end-to-end / acceptance benchmark.
 
-This is the successor to the CLOSED lexical typed-value sidecar line (`scripts/longmemeval/analysis/
-TYPED-VALUE-ARM.md`), whose terminal finding was: *"Further progress requires integration with Menhir's
+This is the successor to the CLOSED lexical typed-value sidecar line (`TYPED-VALUE-ARM.md`,
+now in archolith-fixtures `archolith_fixtures/ku/`), whose terminal finding was: *"Further progress requires integration with Menhir's
 entity and View layers, not more sidecar tuning."* Piece C IS that integration -- real entity-resolved
 typed scalars in Menhir's View layer -- so this harness exercises the REAL path end to end:
 

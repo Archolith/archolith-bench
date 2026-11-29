@@ -12,16 +12,19 @@ End-to-end workflow for running a canonical scalar evidence benchmark with immut
 ## Canonical Run
 
 ```bash
-cd archolith-bench/scripts/longmemeval
+# The KU driver lives in archolith-fixtures and runs over this bench's public interface.
+cd archolith-fixtures
 
 # 1. Preflight (no spend)
-LME_KU_RUN_ID=scalar-<arm>-<date> LME_KU_ARM=<baseline|candidate> \
-  ./run_knowledge_update_buildout.sh --preflight-only
+BENCH_DIR=<archolith-bench checkout> \
+  LME_KU_RUN_ID=scalar-<arm>-<date> LME_KU_ARM=<baseline|candidate> \
+  scripts/ku/run_ku.sh --preflight-only
 
 # 2. Build with checkpoint (optional: inspect after first 2 items)
-LME_KU_RUN_ID=scalar-<arm>-<date> LME_KU_ARM=<baseline|candidate> \
+BENCH_DIR=<archolith-bench checkout> \
+  LME_KU_RUN_ID=scalar-<arm>-<date> LME_KU_ARM=<baseline|candidate> \
   LME_KU_CHECKPOINT_ITEMS=2 \
-  ./run_knowledge_update_buildout.sh
+  scripts/ku/run_ku.sh
 
 # 3. Validate the run
 # (same LME_* environment as the buildout, so --check finds its results dir and manifest)
@@ -78,9 +81,9 @@ When `MENHIR_PERSONAL_MEMORY_SCALAR_HISTORY_ENABLED=1`:
 For iterative development where code changes between resumes:
 
 ```bash
-LME_NONCANONICAL=1 LME_KU_ALLOW_DIRTY=1 \
+BENCH_DIR=<archolith-bench checkout> LME_NONCANONICAL=1 LME_KU_ALLOW_DIRTY=1 \
   LME_KU_RUN_ID=dev-probe-<date> LME_KU_ARM=candidate \
-  ./run_knowledge_update_buildout.sh
+  scripts/ku/run_ku.sh
 ```
 
 All output is labelled `noncanonical`. These runs are NOT canonical benchmark evidence.

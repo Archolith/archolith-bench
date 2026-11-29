@@ -33,7 +33,7 @@ SHARED_NAMES = {
         "checkpoint_path_for", "get_adapter", "run_memory_ab", "write_harness_evidence",
     ),
     "archolith_bench.memory_qa.longmemeval.memory_ab": ("NO_MEMORY", "SINGLE_RECALL"),
-    "archolith_bench.clients.menhir_client": ("HttpMenhirClient",),
+    "archolith_bench.clients.menhir_client": ("HttpMenhirClient", "VERB_FACET_MAX"),
     "archolith_bench.memory_qa.longmemeval.lib.claim_segmenter": ("is_memory_bearing_assistant_output",),
     "archolith_bench.core.api": ("acall_with_flex_retry", "openai_chat_kwargs"),
     "archolith_bench.core.pricing": ("RATES_PER_1M",),

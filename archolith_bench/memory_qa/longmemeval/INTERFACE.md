@@ -38,10 +38,10 @@ Invoked as modules, never by path:
 `python -m archolith_bench.memory_qa.longmemeval.lib.<tool>` with `<tool>` one of
 `run_provenance`, `bench_surface`, `summarize_llm_usage`, `score_extract`, `ledger`.
 
-Each module and its by-path invocation resolve the same files. `ledger` takes `--results`
-(its KU default goes away when the KU data leaves the bench; pass it explicitly); `--csv` and
-`--markdown` default to `ledger.csv` and `LEDGER.md` inside `--results`, and the exclusion list
-is read from `<results>/ledger-excluded.txt`.
+Each module and its by-path invocation resolve the same files. `ledger` requires `--results`
+on every verb (the bench ships no ledger of its own; the KU ledger lives in archolith-fixtures
+`results/ku/`); `--csv` and `--markdown` default to `ledger.csv` and `LEDGER.md` inside
+`--results`, and the exclusion list is read from `<results>/ledger-excluded.txt`.
 
 ## 4. Recall rendering helpers
 
@@ -62,7 +62,7 @@ archolith-fixtures change.
 |---|---|
 | `archolith_bench.harness` | `ABResult`, `ArmResult`, `TaskResult`, `LLMJudgeScorer`, `MemoryCheckpoint`, `ab_result_to_dict`, `checkpoint_path_for`, `get_adapter`, `run_memory_ab`, `write_harness_evidence` |
 | `archolith_bench.memory_qa.longmemeval.memory_ab` | `NO_MEMORY`, `SINGLE_RECALL` |
-| `archolith_bench.clients.menhir_client` | `HttpMenhirClient` |
+| `archolith_bench.clients.menhir_client` | `HttpMenhirClient`, `VERB_FACET_MAX` |
 | `archolith_bench.memory_qa.longmemeval.lib.claim_segmenter` | `is_memory_bearing_assistant_output` |
 | `archolith_bench.core.api` | `acall_with_flex_retry`, `openai_chat_kwargs` |
 | `archolith_bench.core.pricing` | `RATES_PER_1M` |

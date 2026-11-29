@@ -4,7 +4,7 @@ How to run the `menhir-scalar-state` harness against a **throwaway** menhir + re
 Menhir's REAL typed-scalar path end to end: `/api/memory` ingest -> background consolidation scheduler
 (`enable_scalar_state=True`) -> `TypedScalarPerceptionService` -> `:TypedAssertion` log -> materialized
 `scalar_state` Views, verified over bolt. Successor to the CLOSED lexical sidecar line
-(`scripts/longmemeval/analysis/TYPED-VALUE-ARM.md`).
+(`TYPED-VALUE-ARM.md`, now in archolith-fixtures `archolith_fixtures/ku/analysis/`).
 
 ## Why this differs from the phase3 runbook
 

@@ -9,14 +9,6 @@
 /results/**
 # Staged-pipeline run dirs (python -m archolith_bench.staged run --runs-dir runs).
 /runs/
-!/results/lme-ku-buildout/
-!/results/lme-ku-buildout/LEDGER.md
-!/results/lme-ku-buildout/ledger.csv
-!/results/lme-ku-buildout/ledger-excluded.txt
-# Run directories are re-included only so git descends into them; their contents stay ignored
-# by the rule above except for the one file named here.
-!/results/lme-ku-buildout/*/
-!/results/lme-ku-buildout/*/score.json
 fixtures/local/
 # Mined from the production graph: never commit, wherever the miner writes it.
 r1_dummy_gold*.json

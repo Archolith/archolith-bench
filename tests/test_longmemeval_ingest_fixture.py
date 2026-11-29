@@ -89,41 +89,6 @@ def test_ingest_parser_accepts_scalar_consolidation_controls() -> None:
     assert args.consolidation_call_budget == 40
 
 
-def test_current_scalar_buildout_wrapper_is_fail_closed() -> None:
-    script = (
-        ROOT / "scripts" / "longmemeval" / "run_knowledge_update_buildout.sh"
-    ).read_text(encoding="utf-8")
-
-    assert 'LME_KU_RUN_ID is required' in script
-    assert "LME_KU_ARM must be exactly 'baseline' or 'candidate'" in script
-    assert 'export LME_REQUIRE_FRESH="1"' in script
-    assert 'export LME_SCALAR_STATE_ENABLED="1"' in script
-    assert 'export LME_SCALAR_HISTORY_ENABLED="1"' in script
-    assert '[ "${LME_SCALAR_HISTORY_ENABLED}" = "1" ]' in script
-    assert 'export LME_REQUIRE_TURN_EVIDENCE="1"' in script
-    assert 'LME_KU_ALLOW_DIRTY' in script
-    assert 'status --porcelain --untracked-files=no' in script
-    assert '"fixture_sha256": "${FIXTURE_SHA256}"' in script
-    assert 'FIXTURE_SHA256="${FIXTURE_SHA256//$\'\\r\'/}"' in script
-    assert '"consolidation_audit_enabled": ${LME_CONSOLIDATION_AUDIT_ENABLED}' in script
-    assert '"recall_audit_enabled": ${LME_RECALL_AUDIT_ENABLED}' in script
-    assert 'LME_KU_INGEST_CONCURRENCY:-2' in script
-    assert 'LME_KU_CHECKPOINT_ITEMS:-0' in script
-    assert 'while [ ! -f "${CHECKPOINT_CONTINUE}" ]' in script
-    assert '"ingest_concurrency": ${LME_INGEST_CONCURRENCY}' in script
-    assert '"checkpoint_items": ${LME_KU_CHECKPOINT_ITEMS}' in script
-    # View authority is always on (Menhir #168); the wrapper no longer exports its retired flag (#55).
-    assert "MENHIR_PERSONAL_MEMORY_SCALAR_VIEW_AUTHORITY_ENABLED" not in script
-    assert (
-        'MENHIR_PERSONAL_MEMORY_SCALAR_HISTORY_ENABLED="${LME_SCALAR_HISTORY_ENABLED}"'
-        in script
-    )
-    assert 'scalar_history=${LME_SCALAR_HISTORY_ENABLED}' in script
-    assert '--preflight-only' in script
-    assert '[ "${LME_NONCANONICAL}" = "1" ] && PROVENANCE_BEGIN_ARGS+=("--noncanonical")' in script
-    assert '"${PROVENANCE_BEGIN_ARGS[@]}"' in script
-
-
 def test_build_graph_wires_same_namespace_window_into_menhir_workers() -> None:
     from archolith_bench.memory_qa.longmemeval.build import pipeline
 
@@ -174,7 +139,6 @@ def test_longmemeval_container_guards_do_not_use_pipefail_sensitive_grep() -> No
 
     for relative_path in (
         "build_graph.sh",
-        "run_knowledge_update_buildout.sh",
         "run_suburbs_fixture.sh",
     ):
         script = (ROOT / "scripts" / "longmemeval" / relative_path).read_text(
@@ -184,50 +148,12 @@ def test_longmemeval_container_guards_do_not_use_pipefail_sensitive_grep() -> No
         assert "docker ps -a --format '{{.Names}}' | grep -" not in script
 
 
-def test_buildout_wrapper_records_every_phase_with_effective_settings() -> None:
-    """Provenance must describe the phases that ran, not the intent captured at preflight."""
-    script = (
-        ROOT / "scripts" / "longmemeval" / "run_knowledge_update_buildout.sh"
-    ).read_text(encoding="utf-8")
-
-    for phase in ("build-graph", "build-graph-checkpoint-continuation", "recall-qa"):
-        assert f"record_phase_start {phase}" in script
-        assert f"record_phase_end {phase}" in script
-
-    # The continuation flips both of these, so a single preflight snapshot describes neither
-    # build phase. They are read again per phase.
-    assert "require_fresh=%s" in script
-    assert "ingest_stop_after_items=%s" in script
-    # An arm is not defined by its threshold alone.
-    for setting in (
-        "segmentation=%s",
-        "strict_failure_policy=%s",
-        "scalar_consolidation_k=%s",
-        "scalar_consolidation_call_budget=%s",
-        "scalar_reconcile_attribute=%s",
-        "scalar_history_enabled=%s",
-        "event_history_enabled=%s",
-        "event_history_authority_enabled=%s",
-        "consolidation_audit_enabled=%s",
-        "turn_evidence_required=%s",
-    ):
-        assert setting in script
-    # Each phase records the manifest it inherited.
-    assert '--manifest "${LME_MANIFEST_PATH}"' in script
-
-
 def test_provenance_is_appended_never_overwritten(tmp_path, monkeypatch) -> None:
     """Neither wrapper may `cat >` its provenance file: a resume would erase the real history."""
-    buildout = (
-        ROOT / "scripts" / "longmemeval" / "run_knowledge_update_buildout.sh"
-    ).read_text(encoding="utf-8")
     from archolith_bench.memory_qa.longmemeval.build import pipeline
 
     from .test_build_pipeline import run_build
 
-    assert 'cat > "${LME_RESULTS_DIR}/run_provenance.json"' not in buildout
-    assert "run_provenance.py" in buildout
-    assert "begin" in buildout
     assert "run_provenance.py" in Path(pipeline.__file__).read_text(encoding="utf-8")
     build = run_build(tmp_path, monkeypatch)
     assert build.error is None

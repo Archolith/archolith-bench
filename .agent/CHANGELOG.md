@@ -1,5 +1,21 @@
 # archolith-bench Changelog
 
+## 2026-11-28 - KU extraction P3: the KU buildout leaves the bench
+
+The knowledge-update buildout now lives in archolith-fixtures (`archolith_fixtures/ku/`,
+`scripts/ku/run_ku.sh`, `results/ku/`).
+- Removed `run_knowledge_update_buildout.sh`, the five KU analysis scripts and `TYPED-VALUE-ARM.md`,
+  `fixtures/longmemeval/knowledge_update_subset.json`, `results/lme-ku-buildout/` and
+  `tests/test_typed_recall_packet_rescore.py`; the `.gitignore` allow-list for the KU results went
+  with them.
+- Tests whose subject moved were deleted (KU fixture gate check, KU wrapper checks, rescore-client
+  facet rows, the canonical-run score test, the checked-in-ledger tests); no surviving assertion changed.
+- `lib/ledger.py`: `--results` is now required on every verb; the `DEFAULT_*` KU paths are gone and
+  the functions take their paths explicitly. `--csv`/`--markdown` still resolve inside `--results`.
+- `INTERFACE.md` and `test_lme_public_interface.py`: `VERB_FACET_MAX` joins the guaranteed
+  `menhir_client` names.
+- CI no longer runs `ledger validate`; only the surface fingerprint report remains.
+
 ## 2026-11-28 - Reorg step 5: orphans and retired items archived
 
 Owner-approved lists, removed from main; tag `archive/reorg-step5-2026-11-28` (at 6657a90) keeps them.

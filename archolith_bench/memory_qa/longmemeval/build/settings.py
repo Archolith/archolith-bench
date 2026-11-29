@@ -4,8 +4,8 @@
 every LME_*/MENHIR_*/BENCH_* variable to pipeline.py. The CLI now resolves the same settings here
 and starts pipeline.py itself. DEFAULTS restates the config.sh lines whose names pipeline.py reads,
 with the same expressions and in the same order; tests/test_build_settings.py sources config.sh and
-checks the two agree. config.sh and build_graph.sh stay for the KU buildout, the smokes and the
-research tools.
+checks the two agree. config.sh and build_graph.sh stay for the date/suburbs smokes and the
+research tools (the KU buildout driver lives in archolith-fixtures).
 """
 
 from __future__ import annotations
