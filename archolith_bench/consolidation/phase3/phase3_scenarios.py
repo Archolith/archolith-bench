@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # annotation only; a runtime import cycles through the harness facade
-    from archolith_bench.harness.menhir_client import Phase3MenhirClient
+    from archolith_bench.clients.menhir_client import Phase3MenhirClient
 from .menhir_phase3 import (
     _find_value_in_snapshots,
     _match_view,

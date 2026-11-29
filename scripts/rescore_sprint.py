@@ -36,7 +36,7 @@ from archolith_bench.agent_tasks.engineering_evidence.sprint import (  # noqa: E
     score_execution,
 )
 from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import ChainView, build_verdict_report  # noqa: E402
-from archolith_bench.staged.rundir import StageFile  # noqa: E402
+from archolith_bench.core.rundir import StageFile  # noqa: E402
 
 
 class RescoreTargetExists(RuntimeError):

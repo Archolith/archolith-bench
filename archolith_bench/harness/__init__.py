@@ -42,7 +42,7 @@ from .memory_ab import (
     MenhirClient,
     run_memory_ab,
 )
-from .menhir_client import (
+from ..clients.menhir_client import (
     HttpMenhirClient,
     Phase3MenhirClient,
     StubMenhirClient,

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.harness.menhir_client import (
+from archolith_bench.clients.menhir_client import (
     HttpMenhirClient,
     effective_counted_verdict_limit,
     render_recall_snippets,

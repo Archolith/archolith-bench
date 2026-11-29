@@ -53,7 +53,7 @@ from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import (
     efficiency_verdict,
     ranges_overlap,
 )
-from archolith_bench.staged.rundir import RunConfigMismatch
+from archolith_bench.core.rundir import RunConfigMismatch
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_PATH = ROOT / "fixtures" / "sprint_simonw_llm_764dc386.json"

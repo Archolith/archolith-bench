@@ -23,7 +23,7 @@ LME = ROOT / "scripts" / "longmemeval"
 
 
 from archolith_bench.build import pipeline  # noqa: E402
-from archolith_bench.harness.menhir_client import HttpMenhirClient  # noqa: E402
+from archolith_bench.clients.menhir_client import HttpMenhirClient  # noqa: E402
 
 QUESTION = "Thanks! What do you think?"
 FACT = "I moved to Portland last month."

@@ -16,7 +16,7 @@ import sys
 import time
 
 from archolith_bench.core.targets import assert_not_production
-from archolith_bench.harness.menhir_client import HttpMenhirClient
+from archolith_bench.clients.menhir_client import HttpMenhirClient
 from archolith_bench.core.targets import assert_not_prod
 from archolith_bench.structured_state.scalar_state_view.scalar_phase_d import (
     PhaseDBoltReader,

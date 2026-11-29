@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # annotation only; a runtime import cycles through the harness facade
-    from archolith_bench.harness.menhir_client import Phase3MenhirClient
+    from archolith_bench.clients.menhir_client import Phase3MenhirClient
 
 # ---------------------------------------------------------------------------- fixtures
 

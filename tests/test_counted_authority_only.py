@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from archolith_bench.harness.checkpoint import checkpoint_prompt_tag
 from archolith_bench.harness.memory_ab import _agentic_recall, _merge_within_limit
-from archolith_bench.harness.menhir_client import (
+from archolith_bench.clients.menhir_client import (
     COUNTED_AUTHORITY_MAX,
     HttpMenhirClient,
     _format_authority_record,

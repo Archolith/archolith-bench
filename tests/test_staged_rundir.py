@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from archolith_bench.staged.rundir import RunConfigMismatch, RunDir
+from archolith_bench.core.rundir import RunConfigMismatch, RunDir
 
 
 def test_append_done_ids_records(tmp_path) -> None:

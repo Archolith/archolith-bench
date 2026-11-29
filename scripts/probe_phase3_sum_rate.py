@@ -38,7 +38,7 @@ from pathlib import Path
 # Allow running as a plain script (python scripts/probe_phase3_sum_rate.py) without an editable install.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from archolith_bench.harness.menhir_client import Phase3MenhirClient  # noqa: E402
+from archolith_bench.clients.menhir_client import Phase3MenhirClient  # noqa: E402
 
 # (fixture name) -> (list of (text, triage_reason), expected SUM value, subject-noun needle)
 _SUM_TURNS = [

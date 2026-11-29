@@ -8,7 +8,7 @@ Reuses the bench's existing pieces rather than a second implementation:
 * ``core.opencode.process._cancel_scope`` / ``_kill_live_children``: the interrupt handling of
   ``_run_parallel``, at chain level (its unit of work is one task run, so it cannot be called
   directly: a sprint chain is sequential and stateful).
-* ``staged.rundir.RunDir`` / ``StageFile``: append-only JSONL rows, ``config.resolved.yaml``
+* ``core.rundir.RunDir`` / ``StageFile``: append-only JSONL rows, ``config.resolved.yaml``
   and the config-mismatch refusal.
 """
 
@@ -45,7 +45,7 @@ from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import (
     ChainView,
     build_verdict_report,
 )
-from archolith_bench.staged.rundir import RunConfigMismatch, RunDir, StageFile
+from archolith_bench.core.rundir import RunConfigMismatch, RunDir, StageFile
 
 PROGRESS_SCRIPT = Path.home() / ".claude" / "tools" / "progress.py"
 SESSIONS_FILE = "sessions.jsonl"

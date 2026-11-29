@@ -34,7 +34,7 @@ from archolith_bench.harness import (  # noqa: E402
     write_harness_evidence,
 )
 from archolith_bench.harness.memory_ab import SINGLE_RECALL  # noqa: E402
-from archolith_bench.harness.menhir_client import HttpMenhirClient  # noqa: E402
+from archolith_bench.clients.menhir_client import HttpMenhirClient  # noqa: E402
 
 SOURCE_RUN_ID = "scalar-canonical-ku78-v1-20260806"
 DEFAULT_RUN_ID = f"{SOURCE_RUN_ID}-typed-packet-v1-rescore"

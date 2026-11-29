@@ -278,7 +278,7 @@ INDUSTRY_BENCHMARKS: tuple[IndustryBenchmark, ...] = (
         ),
         local_coverage=(
             "Adapter WIRED: `harness/longmemeval.py` LongMemEvalMemoryAdapter + `harness/memory_ab.py` "
-            "run_memory_ab driver (ingest -> recall -> answer) + `harness/menhir_client.py` (Stub for offline, "
+            "run_memory_ab driver (ingest -> recall -> answer) + `clients/menhir_client.py` (Stub for offline, "
             "Http for real). Offline-runnable now with StubMenhirClient (no Neo4j). A real run needs a throwaway "
             "menhir (`--menhir-url`, prod-guarded) + Neo4j and per-item group_id isolation (menhir backend: "
             "`recall(...)` / `ingest_document(...)` with group_id). Awaiting tracked run. Plan: "

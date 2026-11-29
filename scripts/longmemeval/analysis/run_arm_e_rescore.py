@@ -44,7 +44,7 @@ from archolith_bench.harness import (  # noqa: E402
     write_harness_evidence,
 )
 from archolith_bench.harness.memory_ab import NO_MEMORY, SINGLE_RECALL  # noqa: E402
-from archolith_bench.harness.menhir_client import (  # noqa: E402
+from archolith_bench.clients.menhir_client import (  # noqa: E402
     HttpMenhirClient,
     _format_authority_record,
     _recall_item_text,

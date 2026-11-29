@@ -13,7 +13,7 @@ from archolith_bench.harness.checkpoint import (
     checkpoint_prompt_tag,
 )
 from archolith_bench.harness.memory_ab import SINGLE_RECALL, _run_memory_arm
-from archolith_bench.harness.menhir_client import HttpMenhirClient
+from archolith_bench.clients.menhir_client import HttpMenhirClient
 from archolith_bench.core.metrics import PRICING_DEFAULTS
 
 RESPONSE = {

@@ -23,14 +23,15 @@ import yaml
 from .. import prompts
 from ..core.api import API_KEY, DIRECT_URL, MODEL, send_chat
 from ..harness.longmemeval import LongMemEvalMemoryAdapter
+from ..core.rundir import RunDir
+from ..core.serve import served_tree
 from ..core.targets import assert_not_production
 from ..harness.scoring import LLMJudgeScorer, UnofficialJudgeScorer
 from .config import arm_from_resolved, load_arm, renderer_sha256, resolve, run_id
 from .menhir_system import MenhirSystem, load_backend_client
 from .ops import RERUN_STAGES, compare_runs, derive_run, format_compare, load_resolved
 from .pipeline import build_report, run_answer, run_judge, run_search
-from .rundir import RunDir
-from .serve import ServeError, graph_record, graph_settings, served_menhir
+from .serve import ServeError, graph_record, graph_settings
 
 
 def _add_judge_args(p: argparse.ArgumentParser) -> None:
@@ -191,9 +192,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 print(f"ERROR: --graph {args.graph}: {exc}", file=sys.stderr)
                 return 2
             try:
-                with served_menhir(Path(args.menhir_root), port=args.serve_port, graph=graph,
-                                   openai_key=os.getenv("OPENAI_API_KEY", ""), out_dir=rundir.path,
-                                   menhir_bin=args.menhir_bin) as url:
+                with served_tree(Path(args.menhir_root), port=args.serve_port, graph=graph,
+                                 openai_key=os.getenv("OPENAI_API_KEY", ""), out_dir=rundir.path,
+                                 menhir_bin=args.menhir_bin) as url:
                     _search(rundir, arm, items, adapter, args, url)
             except ServeError as exc:
                 print(f"ERROR: {exc}", file=sys.stderr)

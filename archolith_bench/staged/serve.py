@@ -8,15 +8,11 @@ stopped when the run ends.
 from __future__ import annotations
 
 import json
-import os
-from collections.abc import Iterator
-from contextlib import contextmanager
 from pathlib import Path
 
 from ..build.config import apply_env_overrides, resolve_yaml, resolved_record
 from ..core import neo4j as core_neo4j
-from ..core import serve as core_serve
-from ..core.serve import Launch, ServeError, http_ok, serve_bin  # noqa: F401 - re-exported for callers
+from ..core.serve import ServeError, http_ok, serve_bin  # noqa: F401 - re-exported for callers
 
 
 def graph_settings(build_yaml: str | Path, environ: dict[str, str]) -> dict[str, str]:
@@ -58,70 +54,3 @@ def graph_record(build_yaml: str | Path, environ: dict[str, str], results_dir: s
     for key in GRAPH_BUILD_KEYS:
         record[f"build_{key}"] = ident.get(key) or None
     return record
-
-
-def serve_env(
-    tree: Path,
-    *,
-    port: int,
-    graph: dict[str, str],
-    openai_key: str,
-    log_dir: Path,
-    telemetry_db: Path,
-    env_file: Path,
-    base: dict[str, str],
-) -> dict[str, str]:
-    """The recall serve's environment: recall_ab.sh's exports, read path only."""
-    env = {
-        **base,
-        **core_serve.bench_env(port=port, bolt_uri=f"bolt://localhost:{graph['bolt']}",
-                               neo4j_password=graph["neo4j_password"], log_dir=log_dir,
-                               telemetry_db=telemetry_db),
-    }
-    env.update({
-        "PYTHONPATH": str(tree / "src"),
-        "ENV_FILE": str(env_file),
-        "MENHIR_OPENAI_SERVICE_TIER": graph["service_tier"],
-        # Recall embeds the query, so it needs the embedder the graph was built with.
-        "GRAPHITI_EMBED_PROVIDER": "openai",
-        "MEMORY_GRAPHITI_EMBED_PROVIDER": "openai",
-        "OPENAI_API_KEY": openai_key,
-        "OPENAI_EMBED_MODEL": graph["embed_model"],
-    })
-    return env
-
-
-@contextmanager
-def served_menhir(
-    tree: Path,
-    *,
-    port: int,
-    graph: dict[str, str],
-    openai_key: str,
-    out_dir: Path,
-    menhir_bin: str | None,
-    base: dict[str, str] | None = None,
-    health_tries: int = 90,
-    env_overrides: dict[str, str] | None = None,
-) -> Iterator[str]:
-    """Serve ``tree`` on 127.0.0.1:``port`` over ``graph``; yields the URL, stops on exit.
-
-    ``env_overrides`` is applied after :func:`serve_env`, for callers that need the write
-    path (e.g. the sprint bench turns MENHIR_BENCHMARK_MODE off so enrichment maintenance runs).
-    """
-    tree = Path(tree)
-    if not (tree / "src" / "menhir").is_dir():
-        raise ServeError(f"no src/menhir under {tree}")
-    if not openai_key:
-        raise ServeError("serving needs OPENAI_API_KEY (recall embeds the query)")
-    log_dir = out_dir / "menhir-logs"
-    log_dir.mkdir(parents=True, exist_ok=True)
-    # core.serve overrides ENV_FILE with its own fresh empty file; this value is never used.
-    env = serve_env(tree, port=port, graph=graph, openai_key=openai_key, log_dir=log_dir,
-                    telemetry_db=out_dir / "mcp_telemetry.db", env_file=Path(os.devnull),
-                    base=dict(os.environ if base is None else base))
-    env.update(env_overrides or {})
-    launch = Launch.tree(tree, port=port, fallback_bin=menhir_bin)
-    with core_serve.served_menhir(launch, port=port, env=env, health_s=health_tries * 2,
-                                  bolt_uri=f"bolt://localhost:{graph['bolt']}") as served:
-        yield served.url

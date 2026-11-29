@@ -22,7 +22,7 @@ from archolith_bench.staged.pipeline import (
     run_judge,
     run_search,
 )
-from archolith_bench.staged.rundir import RunDir
+from archolith_bench.core.rundir import RunDir
 
 _ROOT = Path(__file__).resolve().parent
 _ITEMS = json.loads((_ROOT.parent / "fixtures" / "longmemeval_sample.json").read_text(encoding="utf-8"))

@@ -51,7 +51,7 @@ from archolith_bench.agent_tasks.engineering_evidence.sprint import (  # noqa: E
     run_longitudinal_sprint,
 )
 from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import RUBRIC_VERSION  # noqa: E402
-from archolith_bench.staged.rundir import RunConfigMismatch  # noqa: E402
+from archolith_bench.core.rundir import RunConfigMismatch  # noqa: E402
 from archolith_bench.staged.serve import graph_settings  # noqa: E402
 
 DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "sprint_simonw_llm_764dc386.json"
@@ -265,10 +265,10 @@ def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
             mcp_url = args.menhir_mcp_url
             telemetry_db = Path(args.telemetry_db) if args.telemetry_db else None
             if args.serve:
-                from archolith_bench.staged.serve import served_menhir
+                from archolith_bench.core.serve import served_tree
 
                 url = stack.enter_context(
-                    served_menhir(
+                    served_tree(
                         Path(args.serve).resolve(), port=args.serve_port,
                         graph=graph_settings(args.graph, dict(os.environ)),
                         openai_key=os.getenv("OPENAI_API_KEY", ""), out_dir=rd.path,
@@ -406,7 +406,7 @@ def main(argv: list[str] | None = None) -> int:
     v2.add_argument("--server-rates", default="", help="input,cached_input,output in $/1M (Menhir server LLM).")
     v2.add_argument("--telemetry-db", default="", help="MENHIR_MCP_TELEMETRY_DB sqlite (when not using --serve).")
     v2.add_argument("--serve", default=None, metavar="MENHIR_TREE",
-                    help="serve this Menhir tree (staged.serve.served_menhir) over --graph's Neo4j; "
+                    help="serve this Menhir tree (core.serve.served_tree) over --graph's Neo4j; "
                          "overrides --menhir-release (for unreleased branches).")
     v2.add_argument("--menhir-release", default="latest", metavar="latest|vX.Y.Z",
                     help="with --graph and no --serve/--menhir-mcp-url, serve this Menhir release from "

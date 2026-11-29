@@ -9,8 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from archolith_bench.build import pipeline
-from archolith_bench.core.serve import bench_env
-from archolith_bench.staged.serve import serve_env
+from archolith_bench.core.serve import bench_env, serve_env
 
 BENCH_KEYS = {
     "MENHIR_LOG_DIR", "MENHIR_BENCHMARK_MODE", "MENHIR_API_HOST", "MENHIR_API_PORT", "MENHIR_MCP_TELEMETRY_DB",

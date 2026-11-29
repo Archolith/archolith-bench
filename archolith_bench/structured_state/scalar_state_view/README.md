@@ -9,7 +9,7 @@
 - `scalar_viewer`: the read-only data model behind the dashboard's one-task scalar-state explorer (evidence -> assertions -> Views).
 
 **Entry points.**
-- `archolith-bench harness menhir-scalar-state --offline-fixture stub`: full driver, invariants and report against a deterministic in-memory stub (`StubScalarStateClient`, which lives in `harness/menhir_client.py`). No Menhir, Neo4j or network. It guards the harness, not Menhir.
+- `archolith-bench harness menhir-scalar-state --offline-fixture stub`: full driver, invariants and report against a deterministic in-memory stub (`StubScalarStateClient`, which lives in `clients/menhir_client.py`). No Menhir, Neo4j or network. It guards the harness, not Menhir.
 - `archolith-bench harness menhir-scalar-state --menhir-url <throwaway> --neo4j-uri <throwaway> --confirm-menhir-reset`: live mode. Launch profile in `benchmarks/RUNBOOK-scalar-state-e2e.md`; `bash scripts/run_scalar_state_e2e.sh` runs and tears down.
 - `python scripts/scalar_state_coverage.py`, `python scripts/scalar_phase_d.py`: coverage matrix and Phase D runner (see `.agent/scripts-index.md`).
 - The dashboard imports `scalar_viewer` for its scalar-state explorer.
