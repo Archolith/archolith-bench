@@ -94,6 +94,6 @@ MCP server disabled (a port of cth.harness `createStrippedConfig`); B adds Beaco
 answers in `tasks/<repo>/<task>.json` (only owner-`reviewed` tasks run unless
 `--include-unreviewed`). Paid: token use is summed from OpenCode events; the matrix stops before a
 `--budget-tokens` cap (default 20M) and at the first rate-limit error, never retrying. Plan:
-`IdeaProjects/.agent/plans/beacon-p3-agent-task-evaluation-plan-2026-09-23.md`. Offline tests:
+`IdeaProjects/.agent/archive/plans/beacon-p3-agent-task-evaluation-plan-2026-09-23.md`. Offline tests:
 `tests/test_beacon_eval.py` (a stub replaces OpenCode).
 
