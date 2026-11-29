@@ -2,14 +2,8 @@
 
 from __future__ import annotations
 
-from archolith_bench.retrieval.oracle.models import (
-    CandidateMemory,
-    OracleMemory,
-    OraclePolarity,
-    OracleTarget,
-    QueryContext,
-)
-from archolith_bench.retrieval.oracle.oracles import (
+from archolith_bench.core.ranking.models import CandidateMemory, OraclePolarity, OracleTarget, QueryContext
+from archolith_bench.core.ranking.oracles import (
     EvidenceOracle,
     ScopeOracle,
     SemanticOracle,
@@ -17,6 +11,7 @@ from archolith_bench.retrieval.oracle.oracles import (
     TemporalOracle,
     default_oracles,
 )
+from archolith_bench.retrieval.oracle.models import OracleMemory
 
 
 def _cand(**kw) -> "object":

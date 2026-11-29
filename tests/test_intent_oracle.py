@@ -26,7 +26,7 @@ from archolith_bench.retrieval.intent.models import IntentFixture
 from archolith_bench.retrieval.intent.oracle import IntentOracle
 from archolith_bench.retrieval.intent.roles import ContentRole, derive_content_role
 from archolith_bench.retrieval.intent.runner import IntentBenchmarkRunner
-from archolith_bench.retrieval.oracle.models import CandidateMemory, OraclePolarity, QueryContext
+from archolith_bench.core.ranking.models import CandidateMemory, OraclePolarity, QueryContext
 
 FIXTURE = Path(__file__).resolve().parent.parent / "archolith_bench" / "retrieval" / "intent" / "fixtures" / "intent_floor_corpus.json"
 

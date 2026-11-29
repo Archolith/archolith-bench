@@ -20,10 +20,10 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 
-from archolith_bench.retrieval.oracle.combiner import LogSpaceOracleCombiner
-from archolith_bench.retrieval.oracle.executor import OracleExecutor
-from archolith_bench.retrieval.oracle.models import QueryContext
-from archolith_bench.retrieval.oracle.oracles import SemanticOracle, SemanticScorer, default_oracles
+from archolith_bench.core.ranking.combiner import LogSpaceOracleCombiner
+from archolith_bench.core.ranking.executor import OracleExecutor
+from archolith_bench.core.ranking.models import QueryContext
+from archolith_bench.core.ranking.oracles import SemanticOracle, SemanticScorer, default_oracles
 
 from . import metrics as M
 from .classifier import TaskIntent, classify_intent, primary_intent
