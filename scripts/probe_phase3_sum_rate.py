@@ -191,6 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"probe fold-SUM/count-spend against {args.menhir_url}  fixture={args.fixture}{extra}  "
           f"auth={'bearer set' if key else 'no key (auth-disabled instance)'}")
     client = Phase3MenhirClient(args.menhir_url, api_key=key)
+    raised = True
+    rc: int | None = None
+    ns_pattern: str | None = None
     try:
         if args.fixture == "sum":
             rc = run_sum(client, args.n, args.label, args.k, args.variant)
@@ -198,23 +201,30 @@ def main(argv: list[str] | None = None) -> int:
         else:
             rc = run_count_spend(client, args.n, args.label, args.k)
             ns_pattern = f"cvs-{args.label}-*"
+        raised = False
+        return rc
+    finally:
         from archolith_bench.core.evidence import served_menhir_provenance
         from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
         from archolith_bench.core.ingest_manifest_paths import manifest_path_for
 
+        # Only the inputs exist when the run raised early; outputs need the try body to have completed.
+        sections: dict[str, dict] = {
+            "inputs": {"menhir_url": args.menhir_url, "fixture": args.fixture,
+                       "variant": args.variant, "n": args.n, "k": args.k,
+                       "label": args.label},
+        }
+        if not raised:
+            sections["outputs"] = {"exit_code": rc}
         # Fresh namespaces per iteration are never reset, so the graph is kept.
         write_ingest_manifest_safely(
             manifest_path_for(None, args.ingest_manifest, area="consolidation", benchmark="phase3_sum_rate"),
             kind="phase3-sum-rate-probe",
             graph={"kept": True, "namespaces": [ns_pattern]},
             menhir=served_menhir_provenance(menhir_url=args.menhir_url),
-            sections={"inputs": {"menhir_url": args.menhir_url, "fixture": args.fixture,
-                                 "variant": args.variant, "n": args.n, "k": args.k,
-                                 "label": args.label},
-                      "outputs": {"exit_code": rc}},
+            sections=sections,
+            status="failed" if raised else "completed",
         )
-        return rc
-    finally:
         close = getattr(client, "close", None)
         if callable(close):
             close()

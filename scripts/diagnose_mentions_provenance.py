@@ -93,6 +93,10 @@ def main() -> None:
     ap.add_argument("--clock-wait-s", type=float, default=90.0)
     ap.add_argument("--ingest-manifest", default=None,
                     help="ingestion manifest path (default: ingestion-manifest.json in a fresh run dir)")
+    ap.add_argument("--graph-ephemeral", action="store_true",
+                    help="the caller deletes the graph after this run (manifest graph.kept=false)")
+    ap.add_argument("--neo4j-container", default=None,
+                    help="Neo4j container name; recorded in the manifest and read for a graph census")
     args = ap.parse_args()
 
     assert_not_prod(args.neo4j_uri)
@@ -102,6 +106,8 @@ def main() -> None:
 
     client = HttpMenhirClient(args.menhir_url)
     driver = GraphDatabase.driver(args.neo4j_uri, auth=(args.neo4j_user, args.neo4j_password))
+    outputs: dict = {}
+    status = "failed"
     try:
         client.reset(ns)
         for i, stmt in enumerate(STATEMENTS, 1):
@@ -140,22 +146,36 @@ def main() -> None:
         else:
             print(f"    (no clock_time scalar_state View within {args.clock_wait_s}s)")
 
-        from archolith_bench.core.evidence import served_menhir_provenance
-        from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
-        from archolith_bench.core.ingest_manifest_paths import manifest_path_for
-
-        # The diagnostic namespace is left in place (no teardown), so the graph is kept.
-        write_ingest_manifest_safely(
-            manifest_path_for(None, args.ingest_manifest, area="diagnostics", benchmark="mentions_provenance"),
-            kind="diagnose-mentions-provenance",
-            graph={"kept": True, "namespaces": [ns], "neo4j_uri": args.neo4j_uri},
-            menhir=served_menhir_provenance(menhir_url=args.menhir_url),
-            sections={"inputs": {"menhir_url": args.menhir_url, "statements": list(STATEMENTS)},
-                      "outputs": {"clock_time_views": len(rows)}},
-        )
+        outputs["clock_time_views"] = len(rows)
+        status = "completed"
     finally:
+        _write_manifest(args, ns, status, outputs)
         client.close()
         driver.close()
+
+
+def _write_manifest(args, ns, status, outputs) -> None:  # noqa: ANN001
+    import os
+
+    from archolith_bench.core.evidence import served_menhir_provenance
+    from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+    from archolith_bench.core.ingest_manifest_paths import manifest_path_for
+
+    # kept is False when the caller (--graph-ephemeral) deletes the graph after this run.
+    graph = {"kept": not args.graph_ephemeral, "namespaces": [ns], "neo4j_uri": args.neo4j_uri}
+    if args.neo4j_container:
+        graph["neo4j_container"] = args.neo4j_container
+    write_ingest_manifest_safely(
+        manifest_path_for(None, args.ingest_manifest, area="diagnostics", benchmark="mentions_provenance"),
+        kind="diagnose-mentions-provenance",
+        status=status,
+        graph=graph,
+        census=bool(args.neo4j_container),
+        env={**os.environ, "LME_NEO4J_PW": args.neo4j_password},
+        menhir=served_menhir_provenance(menhir_url=args.menhir_url),
+        sections={"inputs": {"menhir_url": args.menhir_url, "statements": list(STATEMENTS)},
+                  "outputs": outputs},
+    )
 
 
 if __name__ == "__main__":

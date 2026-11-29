@@ -61,9 +61,18 @@ def test_memory_harness_writes_manifest(monkeypatch, tmp_path: Path, calls) -> N
         arms: dict = {}
         deltas: dict = {}
 
+    def fake_run_memory_ab(*a, **kw):  # noqa: ANN002, ANN003, ANN202
+        # Records what run_memory_ab records (test_ingest_ledger_paths drives the real one).
+        ledger = kw["ledger"]
+        if ledger is not None:
+            ledger.wrote("g1")
+            if kw["reset_confirmed"] and not kw["dry_run_reset"]:
+                ledger.removed("g1", True)
+        return AB()
+
     monkeypatch.setattr("archolith_bench.harness.HttpMenhirClient", FakeClient)
     monkeypatch.setattr("archolith_bench.core.targets.assert_not_production", lambda url: None)
-    monkeypatch.setattr("archolith_bench.harness.run_memory_ab", lambda *a, **kw: AB())
+    monkeypatch.setattr("archolith_bench.harness.run_memory_ab", fake_run_memory_ab)
     monkeypatch.setattr("archolith_bench.harness.write_harness_evidence",
                         lambda ab, p, output_format="markdown": Path(p).write_text("{}", encoding="utf-8"))
     monkeypatch.setattr("archolith_bench.harness.ab_result_to_dict", lambda *a, **kw: {})
@@ -84,15 +93,21 @@ def test_memory_harness_writes_manifest(monkeypatch, tmp_path: Path, calls) -> N
     run(keep, reset=False, recall_only=False)
     doc = _manifest(keep.parent / "ev.ingestion-manifest.json")
     assert doc["kind"] == "memory-harness"
+    assert doc["status"] == "completed"
     assert doc["graph"]["kept"] is True
+    assert doc["graph"]["namespaces"] == ["g1"]
     assert doc["code"]["menhir"]["url"] == URL
     assert doc["inputs"]["limit"] == 3
+    assert doc["inputs"]["resume"] is False
+    assert doc["inputs"]["record_turn_evidence"] is True
     assert len(calls) == 1
 
     reset = tmp_path / "reset" / "ev.json"
     reset.parent.mkdir()
     run(reset, reset=True, recall_only=False)
-    assert _manifest(reset.parent / "ev.ingestion-manifest.json")["graph"]["kept"] is False
+    graph = _manifest(reset.parent / "ev.ingestion-manifest.json")["graph"]
+    assert graph["kept"] is False
+    assert graph["reset_confirmed"] == ["g1"]
 
     recall = tmp_path / "recall" / "ev.json"
     recall.parent.mkdir()
@@ -109,7 +124,12 @@ def test_memory_harness_writes_manifest(monkeypatch, tmp_path: Path, calls) -> N
 def test_phase3_harness_writes_manifest(monkeypatch, tmp_path: Path, calls) -> None:
     from archolith_bench.harness import get_adapter
 
-    monkeypatch.setattr("archolith_bench.harness.Phase3MenhirClient", lambda url, api_key="": StubPhase3Client())
+    class ConfirmingPhase3Client(StubPhase3Client):
+        def reset_phase3(self, namespace: str) -> dict:
+            return {**super().reset_phase3(namespace), "ok": True}
+
+    monkeypatch.setattr("archolith_bench.harness.Phase3MenhirClient",
+                        lambda url, api_key="": ConfirmingPhase3Client())
     monkeypatch.setattr("archolith_bench.core.targets.assert_not_production", lambda url: None)
     monkeypatch.setattr(cli_module, "_publish_cli_evidence", lambda *a, **kw: None)
     out = tmp_path / "p3.json"
@@ -123,8 +143,12 @@ def test_phase3_harness_writes_manifest(monkeypatch, tmp_path: Path, calls) -> N
         pass  # gates may fail on the stub; the manifest is written before the exit
     doc = _manifest(tmp_path / "p3.ingestion-manifest.json")
     assert doc["kind"] == "phase3-harness"
+    assert doc["status"] == "completed"
     assert doc["graph"]["kept"] is False
-    assert len(doc["graph"]["namespaces"]) == 1
+    namespaces = doc["graph"]["namespaces"]
+    assert namespaces[0].startswith("phase3-bench-")
+    assert len(namespaces) > 1 and all(ns.startswith("phase3-scn-") for ns in namespaces[1:])
+    assert doc["graph"]["reset_confirmed"] == namespaces
     assert len(calls) == 1
 
 
@@ -132,7 +156,12 @@ def test_phase3_harness_writes_manifest(monkeypatch, tmp_path: Path, calls) -> N
 def test_scalar_state_harness_writes_manifest(monkeypatch, tmp_path: Path, calls, no_cleanup: bool) -> None:
     from archolith_bench.harness import get_adapter
 
-    stub = StubScalarStateClient()
+    class ConfirmingScalarClient(StubScalarStateClient):
+        def reset(self, group_id: str) -> bool:
+            super().reset(group_id)
+            return True
+
+    stub = ConfirmingScalarClient()
     monkeypatch.setattr("archolith_bench.harness.HttpMenhirClient", lambda url, api_key="": stub)
     monkeypatch.setattr(
         "archolith_bench.structured_state.scalar_state_view.scalar_bolt.ScalarBoltReader",
@@ -154,14 +183,19 @@ def test_scalar_state_harness_writes_manifest(monkeypatch, tmp_path: Path, calls
     doc = _manifest(out.parent / "ss.ingestion-manifest.json")
     assert doc["kind"] == "scalar-state-harness"
     assert doc["graph"]["kept"] is no_cleanup
+    assert len(doc["graph"]["namespaces"]) == 1
     assert doc["inputs"]["fixture"] == "default"
     assert len(calls) == 1
 
 
 def test_bootstrap_hygiene_writes_manifest(monkeypatch, tmp_path: Path, calls) -> None:
     monkeypatch.setattr("archolith_bench.core.targets.assert_not_production", lambda url: None)
-    monkeypatch.setattr("archolith_bench.menhir_ladders.run_bootstrap_hygiene",
-                        lambda *a, **kw: {"fixture": "f", "passed": True, "metrics": {}})
+    def fake_bootstrap(*a, ledger, **kw):  # noqa: ANN002, ANN003, ANN202
+        ledger.wrote("bh-a")
+        ledger.removed("bh-a", True)
+        return {"fixture": "f", "passed": True, "metrics": {}}
+
+    monkeypatch.setattr("archolith_bench.menhir_ladders.run_bootstrap_hygiene", fake_bootstrap)
     monkeypatch.setattr("archolith_bench.menhir_ladders.print_summary", lambda *a, **kw: None)
     out = tmp_path / "bh.json"
     cli_module.main(["menhir", "bootstrap-hygiene", "--menhir-url", URL, "--confirm-menhir-reset",
@@ -169,6 +203,7 @@ def test_bootstrap_hygiene_writes_manifest(monkeypatch, tmp_path: Path, calls) -
     doc = _manifest(tmp_path / "bh.ingestion-manifest.json")
     assert doc["kind"] == "bootstrap-hygiene"
     assert doc["graph"]["kept"] is False
+    assert doc["graph"]["namespaces"] == ["bh-a"]
     assert doc["code"]["menhir"]["url"] == URL
     assert len(calls) == 1
 

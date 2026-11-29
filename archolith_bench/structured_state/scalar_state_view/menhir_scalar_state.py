@@ -34,7 +34,10 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
+
+if TYPE_CHECKING:
+    from archolith_bench.core.ingest_manifest import IngestLedger
 
 # The nine typed-scalar ValueKinds Menhir perception proposes (typed_scalar_perception.py schema).
 VALUE_KINDS = (
@@ -217,7 +220,7 @@ class _IngestClient(Protocol):
 
     def record_turn_evidence(self, namespace: str, text: str, **kwargs: Any) -> dict[str, Any]: ...
     def ingest(self, group_id: str, role: str, content: str, **kwargs: Any) -> None: ...
-    def reset(self, group_id: str) -> None: ...
+    def reset(self, group_id: str) -> bool | None: ...
 
 
 class _BoltReader(Protocol):
@@ -407,6 +410,7 @@ def run_scalar_state(
     menhir_url: str = "",
     neo4j_uri: str = "",
     model: str = "",
+    ledger: IngestLedger | None = None,
 ) -> ScalarStateResult:
     """Run the ScalarStateView e2e scenario against a throwaway menhir with the scalar scheduler ON.
 
@@ -418,6 +422,9 @@ def run_scalar_state(
     `MENHIR_BENCHMARK_MODE=0`, `MENHIR_PERSONAL_MEMORY_CONSOLIDATION_ENABLED=1`,
     `MENHIR_PERSONAL_MEMORY_SCALAR_STATE_ENABLED=1`, a short consolidation interval, and a real LLM;
     `bolt` targets the SAME throwaway Neo4j.
+
+    `ledger` (optional) records the namespace as written before the first ingest, and as removed
+    only when the cleanup reset returns True.
     """
     if not reset_confirmed:
         raise ValueError(
@@ -430,6 +437,8 @@ def run_scalar_state(
 
     # 0. isolate: best-effort teardown for a clean slate ----------------------------------------
     client.reset(namespace)
+    if ledger is not None:
+        ledger.wrote(namespace)
 
     # 1. ingest known typed-scalar episodes (real :Episodic, entity-resolved) -------------------
     # Ground each source="user" claim against a recorded :TurnEvidence uuid so admission + entity
@@ -517,7 +526,9 @@ def run_scalar_state(
     }
 
     if cleanup:
-        client.reset(namespace)
+        reset_ok = client.reset(namespace)
+        if ledger is not None:
+            ledger.removed(namespace, reset_ok)
 
     return ScalarStateResult(
         benchmark_id=MenhirScalarStateAdapter.benchmark_id,

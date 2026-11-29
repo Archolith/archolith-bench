@@ -73,7 +73,7 @@ MEMORIES = [
 ]
 
 
-async def main() -> None:
+async def main(manifest: str | None = None) -> None:
     from menhir.config.settings import MemorySettings
     from menhir.infrastructure.graphiti_client import GraphitiClient
 
@@ -85,37 +85,43 @@ async def main() -> None:
 
     print(f"ingesting {len(MEMORIES)} memories via gpt-4.1-nano (inline extraction)...")
     now = datetime.now(timezone.utc)
-    for i, text in enumerate(MEMORIES):
-        await client.add_episode(
-            name=f"probe-{i}",
-            episode_body=text,
-            source_description="rrf_probe",
-            reference_time=now,
-            group_id=GROUP,
-        )
-        print(f"  + ingested {i+1}/{len(MEMORIES)}")
+    raised = True
+    try:
+        for i, text in enumerate(MEMORIES):
+            await client.add_episode(
+                name=f"probe-{i}",
+                episode_body=text,
+                source_description="rrf_probe",
+                reference_time=now,
+                group_id=GROUP,
+            )
+            print(f"  + ingested {i+1}/{len(MEMORIES)}")
 
-    queries = [
-        "what is the similarity floor in recall scoring",
-        "how does RRF reranking combine search results",
-    ]
-    for q in queries:
-        scored = await client.search_scored(q, num_results=50, group_ids=[GROUP])
-        vals = sorted((s for _, _, s in scored), reverse=True)
-        print("\n" + "=" * 72)
-        print(f"QUERY: {q!r}")
-        print(f"  candidates returned: {len(scored)}")
-        if vals:
-            print(f"  RRF score range: max={vals[0]:.4f}  min={vals[-1]:.4f}")
-            print(f"  top scores: {[round(v, 4) for v in vals[:12]]}")
-            below = sum(1 for v in vals if v < 0.15)
-            print(f"  below the 0.15 floor: {below}/{len(vals)} candidates")
-            print(f"  -> floor behaves as a RANK cut: keeps {len(vals)-below}, drops {below}")
-        for uuid, name, s in sorted(scored, key=lambda x: -x[2])[:8]:
-            print(f"      {s:.4f}  {name[:55]}")
+        queries = [
+            "what is the similarity floor in recall scoring",
+            "how does RRF reranking combine search results",
+        ]
+        for q in queries:
+            scored = await client.search_scored(q, num_results=50, group_ids=[GROUP])
+            vals = sorted((s for _, _, s in scored), reverse=True)
+            print("\n" + "=" * 72)
+            print(f"QUERY: {q!r}")
+            print(f"  candidates returned: {len(scored)}")
+            if vals:
+                print(f"  RRF score range: max={vals[0]:.4f}  min={vals[-1]:.4f}")
+                print(f"  top scores: {[round(v, 4) for v in vals[:12]]}")
+                below = sum(1 for v in vals if v < 0.15)
+                print(f"  below the 0.15 floor: {below}/{len(vals)} candidates")
+                print(f"  -> floor behaves as a RANK cut: keeps {len(vals)-below}, drops {below}")
+            for uuid, name, s in sorted(scored, key=lambda x: -x[2])[:8]:
+                print(f"      {s:.4f}  {name[:55]}")
+        raised = False
+    finally:
+        # The ingest is the paid part: record the manifest even when the ingest/search raises.
+        _write_manifest(manifest, status="failed" if raised else "completed")
 
 
-def _write_manifest(manifest: str | None) -> None:
+def _write_manifest(manifest: str | None, status: str = "completed") -> None:
     sys.path.insert(0, str(REPO_ROOT))
     from archolith_bench.core.evidence import menhir_code_provenance
     from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
@@ -124,6 +130,7 @@ def _write_manifest(manifest: str | None) -> None:
     # Graphiti-direct ingest into the throwaway Neo4j; the group is left in place, so it is kept.
     write_ingest_manifest_safely(
         manifest_path_for(None, manifest, area="retrieval", benchmark="rrf_scale_probe"),
+        status=status,
         kind="graphiti-direct",
         graph={"kept": True, "namespaces": [GROUP], "neo4j_uri": os.environ.get("NEO4J_URI")},
         menhir=menhir_code_provenance(),
@@ -140,5 +147,4 @@ if __name__ == "__main__":
                         help="ingestion manifest path (default: ingestion-manifest.json in a fresh run dir)")
     cli_args = parser.parse_args()
     _bootstrap_env()
-    asyncio.run(main())
-    _write_manifest(cli_args.ingest_manifest)
+    asyncio.run(main(cli_args.ingest_manifest))

@@ -158,15 +158,17 @@ def _write_run_ingest_manifest(
     out_path: Path | str,
     *,
     kind: str,
-    kept: bool,
-    namespaces: list[str],
+    graph: dict,
     menhir: dict | None,
     inputs: dict,
     outputs: dict | None = None,
+    status: str = "completed",
 ) -> Path | None:
     """Write ``<out stem>.ingestion-manifest.json`` next to a run's evidence file (never fails the run).
 
     Named after the evidence file so runs sharing a results directory keep separate manifests.
+    *graph* is ``IngestLedger.graph()``: what the run wrote and what its resets confirmed removed.
+    *status* is ``failed`` for a run that raised after it started ingesting.
     """
     from .core.ingest_manifest import write_ingest_manifest_safely
     from .core.ingest_manifest_paths import manifest_path_for
@@ -174,10 +176,17 @@ def _write_run_ingest_manifest(
     return write_ingest_manifest_safely(
         manifest_path_for(out_path, area="", benchmark=""),
         kind=kind,
-        graph={"kept": kept, "namespaces": list(namespaces)},
+        graph=graph,
         menhir=menhir,
         sections={"inputs": inputs, "outputs": outputs or {}},
+        status=status,
     )
+
+
+def _harness_out_path(args: argparse.Namespace, adapter) -> Path:  # noqa: ANN001
+    """The harness evidence path: --out, else ``harness_<id>.<json|md>`` in the run dir."""
+    suffix = "json" if args.format == "json" else "md"
+    return args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
 
 
 def _stamp_served_provenance(out_path: Path, prov: dict, output_format: str) -> None:
@@ -1060,6 +1069,7 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
         scenario_result_to_dict,
         suite_verdict,
     )
+    from .core.ingest_manifest import IngestLedger
     from .harness import Phase3MenhirClient
 
     if not args.menhir_url:
@@ -1077,6 +1087,11 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
     print(f"  auth: {'bearer set' if menhir_key else 'no key (expects an auth-disabled instance)'}")
     client = Phase3MenhirClient(args.menhir_url, api_key=menhir_key)
     source_label = args.menhir_url
+    out_path = _harness_out_path(args, adapter)
+    served_prov = _served_provenance_for(args)
+    ledger = IngestLedger()
+    inputs = {"benchmark_id": adapter.benchmark_id, "menhir_url": source_label}
+    completed = False
     try:
         result = run_phase3(
             client,
@@ -1087,14 +1102,19 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
             # Phase 3 runs the consolidation LLM SERVER-SIDE (menhir's personal-memory model);
             # the harness --model (an upstream chat model) is not the model under test here.
             model="menhir-personal-memory (server-side)",
+            ledger=ledger,
         )
         # Expanded consumer scenarios (ambiguous/negative correction, currency SUM, count-vs-spend,
         # multi-namespace). Gate scenarios fold into the exit code; characterization ones do not.
         scenario_results = run_scenario_suite(
-            client, base_namespace=f"phase3-scn-{result.namespace[-8:]}", k=3,
+            client, base_namespace=f"phase3-scn-{result.namespace[-8:]}", k=3, ledger=ledger,
         )
+        completed = True
     finally:
         client.close()
+        if not completed and ledger.written:  # a run that raised after it started ingesting
+            _write_run_ingest_manifest(out_path, kind="phase3-harness", graph=ledger.graph(),
+                                       menhir=served_prov, inputs=inputs, status="failed")
 
     print(f"\n{adapter.name}: verdict={'PASS' if result.verdict else 'FAIL'}  "
           f"namespace={result.namespace}")
@@ -1122,19 +1142,14 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
         "gate_passed": scenarios_gate_pass,
         "scenarios": [scenario_result_to_dict(sr) for sr in scenario_results],
     }
-    suffix = "json" if args.format == "json" else "md"
-    out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
     write_phase3_evidence(result, out_path, output_format=args.format,
                           scenario_suite=scenario_suite_data)
-    served_prov = _served_provenance_for(args)
     _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
-    # run_phase3 purges its namespace at the end (cleanup defaults on), so the graph is not kept.
     _write_run_ingest_manifest(
-        out_path, kind="phase3-harness", kept=False, namespaces=[result.namespace],
+        out_path, kind="phase3-harness", graph=ledger.graph(),
         menhir=served_prov,
-        inputs={"benchmark_id": adapter.benchmark_id, "menhir_url": source_label,
-                "cases": len(result.cases), "scenarios": len(scenario_results)},
+        inputs={**inputs, "cases": len(result.cases), "scenarios": len(scenario_results)},
         outputs={"verdict": bool(result.verdict), "evidence": str(out_path)},
     )
 
@@ -1183,6 +1198,7 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
         write_scalar_state_evidence,
     )
     from .structured_state.scalar_state_view.scalar_bolt import ScalarBoltReader
+    from .core.ingest_manifest import IngestLedger
 
     fixture_name = getattr(args, "scalar_fixture", "default")
     cases = SCALAR_FIXTURE_SETS[fixture_name]()
@@ -1210,6 +1226,12 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
     )
     source_label = args.menhir_url
     neo4j_label = args.neo4j_uri
+    out_path = _harness_out_path(args, adapter)
+    served_prov = _served_provenance_for(args)
+    ledger = IngestLedger()
+    inputs = {"benchmark_id": adapter.benchmark_id, "menhir_url": source_label,
+              "neo4j_uri": neo4j_label, "fixture": fixture_name, "cases": len(cases)}
+    completed = False
 
     try:
         print(f"  fixture: {fixture_name} ({len(cases)} cases)")
@@ -1226,10 +1248,15 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
             # Perception runs the consolidation LLM SERVER-SIDE (menhir's personal-memory model);
             # the harness --model is not the model under test here.
             model="menhir-personal-memory (server-side)",
+            ledger=ledger,
         )
+        completed = True
     finally:
         client.close()
         bolt.close()
+        if not completed and ledger.written:  # a run that raised after it started ingesting
+            _write_run_ingest_manifest(out_path, kind="scalar-state-harness", graph=ledger.graph(),
+                                       menhir=served_prov, inputs=inputs, status="failed")
 
     print(f"\n{adapter.name}: verdict={'PASS' if result.verdict else 'FAIL'}  "
           f"namespace={result.namespace}")
@@ -1248,19 +1275,12 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
     for w in result.warnings:
         print(f"  ! {w}")
 
-    suffix = "json" if args.format == "json" else "md"
-    out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
     write_scalar_state_evidence(result, out_path, output_format=args.format)
-    served_prov = _served_provenance_for(args)
     _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
-    # The seeded namespace is purged unless --scalar-no-cleanup keeps it.
     _write_run_ingest_manifest(
-        out_path, kind="scalar-state-harness",
-        kept=bool(getattr(args, "scalar_no_cleanup", False)), namespaces=[result.namespace],
-        menhir=served_prov,
-        inputs={"benchmark_id": adapter.benchmark_id, "menhir_url": source_label,
-                "neo4j_uri": neo4j_label, "fixture": fixture_name, "cases": len(cases)},
+        out_path, kind="scalar-state-harness", graph=ledger.graph(),
+        menhir=served_prov, inputs=inputs,
         outputs={"verdict": bool(result.verdict), "evidence": str(out_path)},
     )
 
@@ -1418,31 +1438,53 @@ def _run_harness(args: argparse.Namespace) -> None:
                     model=args.judge_model,
                 )
                 print("  [scorer] unofficial substance judge on official-wrong items (reported separately)")
-        ab = run_memory_ab(
-            adapter,
-            arms=mem_arms,
-            subset=args.subset,
-            limit=args.limit,
-            model=args.model,
-            client=client,
-            send_fn=send_fn,
-            recall_limit=args.recall_limit,
-            # Mode B answers the question directly from recalled memory; the answer
-            # model talks straight to the upstream, NOT the archolith-context proxy
-            # (which need not be running for memory benchmarks). Default chat_base_url
-            # is PROXY_URL, which would send every answer call to a dead port.
-            chat_base_url=DIRECT_URL,
-            api_key=API_KEY,
-            reset_confirmed=args.confirm_menhir_reset,
-            dry_run_reset=args.dry_run_menhir_reset,
-            recall_only=getattr(args, "recall_only", False),
-            namespace_template=getattr(args, "namespace_template", "lme-{question_id}"),
-            checkpoint=checkpoint,
-            score_fn=score_fn,
-            record_turn_evidence=not getattr(args, "no_record_turn_evidence", False),
-            drill_down=getattr(args, "drill_down", False),
-            unofficial_score_fn=unofficial_score_fn,
-        )
+        from .core.ingest_manifest import IngestLedger
+
+        # Recall-only reads a pre-built graph and ingests nothing, so it records no manifest.
+        ledger = None if getattr(args, "recall_only", False) else IngestLedger()
+        mem_out_path = _harness_out_path(args, adapter)
+        served_prov = _served_provenance_for(args)
+        mem_inputs = {
+            "benchmark_id": adapter.benchmark_id, "menhir_url": args.menhir_url,
+            "subset": args.subset, "limit": args.limit, "model": args.model,
+            "arms": list(mem_arms),
+            "namespace_template": getattr(args, "namespace_template", "lme-{question_id}"),
+            "resume": bool(getattr(args, "resume", False)),
+            "record_turn_evidence": not getattr(args, "no_record_turn_evidence", False),
+        }
+        completed = False
+        try:
+            ab = run_memory_ab(
+                adapter,
+                arms=mem_arms,
+                subset=args.subset,
+                limit=args.limit,
+                model=args.model,
+                client=client,
+                send_fn=send_fn,
+                recall_limit=args.recall_limit,
+                # Mode B answers the question directly from recalled memory; the answer
+                # model talks straight to the upstream, NOT the archolith-context proxy
+                # (which need not be running for memory benchmarks). Default chat_base_url
+                # is PROXY_URL, which would send every answer call to a dead port.
+                chat_base_url=DIRECT_URL,
+                api_key=API_KEY,
+                reset_confirmed=args.confirm_menhir_reset,
+                dry_run_reset=args.dry_run_menhir_reset,
+                recall_only=getattr(args, "recall_only", False),
+                namespace_template=getattr(args, "namespace_template", "lme-{question_id}"),
+                checkpoint=checkpoint,
+                score_fn=score_fn,
+                record_turn_evidence=not getattr(args, "no_record_turn_evidence", False),
+                drill_down=getattr(args, "drill_down", False),
+                unofficial_score_fn=unofficial_score_fn,
+                ledger=ledger,
+            )
+            completed = True
+        finally:
+            if ledger is not None and ledger.written and not completed:
+                _write_run_ingest_manifest(mem_out_path, kind="memory-harness", graph=ledger.graph(),
+                                           menhir=served_prov, inputs=mem_inputs, status="failed")
     elif is_external(adapter):
         results_fixtures = (
             {arm: args.offline_fixture for arm in arms} if offline else None
@@ -1478,24 +1520,18 @@ def _run_harness(args: argparse.Namespace) -> None:
               f"input reduction {d['input_token_reduction_pct']:+.1f}%, "
               f"cost reduction {d['cost_reduction_pct']:+.1f}%")
 
-    suffix = "json" if args.format == "json" else "md"
-    out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
+    out_path = _harness_out_path(args, adapter)
     write_harness_evidence(ab, out_path, output_format=args.format)
-    served_prov = _served_provenance_for(args) if is_memory(adapter) else None
+    if not is_memory(adapter):
+        served_prov = None
+        ledger = None
     if served_prov is not None:
         _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
-    if is_memory(adapter) and not getattr(args, "recall_only", False):
+    if ledger is not None:
         _write_run_ingest_manifest(
-            out_path, kind="memory-harness",
-            # A dry-run reset only prints, so the graph survives it.
-            kept=bool(getattr(args, "dry_run_menhir_reset", False)) or not args.confirm_menhir_reset,
-            namespaces=[getattr(args, "namespace_template", "lme-{question_id}")],
-            menhir=served_prov,
-            inputs={"benchmark_id": adapter.benchmark_id, "menhir_url": args.menhir_url,
-                    "subset": args.subset, "limit": args.limit, "model": args.model,
-                    "arms": list(mem_arms), "namespace_template": getattr(
-                        args, "namespace_template", "lme-{question_id}")},
+            out_path, kind="memory-harness", graph=ledger.graph(),
+            menhir=served_prov, inputs=mem_inputs,
             outputs={"items_by_arm": {arm: r.n for arm, r in ab.arms.items()},
                      "evidence": str(out_path)},
         )
@@ -1752,21 +1788,36 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
                 file=sys.stderr,
             )
             sys.exit(1)
-        artifact = menhir_suite.run_bootstrap_hygiene(
-            args.fixture,
-            menhir_url=args.menhir_url,
-            api_key=_resolve_menhir_bearer_key(),
-        )
-        artifact["menhir_provenance"] = _served_provenance_for(args)
+        from .core.ingest_manifest import IngestLedger
+
+        ledger = IngestLedger()
+        served_prov = _served_provenance_for(args)
+        completed = False
+        try:
+            artifact = menhir_suite.run_bootstrap_hygiene(
+                args.fixture,
+                menhir_url=args.menhir_url,
+                api_key=_resolve_menhir_bearer_key(),
+                ledger=ledger,
+            )
+            completed = True
+        finally:
+            if not completed and ledger.written:
+                _resolve_default_out(args)
+                _write_run_ingest_manifest(
+                    args.out, kind="bootstrap-hygiene", graph=ledger.graph(), menhir=served_prov,
+                    inputs={"menhir_url": args.menhir_url,
+                            "fixture": str(args.fixture) if args.fixture else None},
+                    status="failed",
+                )
+        artifact["menhir_provenance"] = served_prov
         menhir_suite.print_summary(cmd, artifact)
         _resolve_default_out(args)
         menhir_suite.write_json_artifact(artifact, args.out)
         print(f"\nwrote artifact: {args.out}")
-        # The runner resets its random per-workspace namespaces in a finally before returning,
-        # so the graph is gone and the namespace names are not visible here.
         _write_run_ingest_manifest(
-            args.out, kind="bootstrap-hygiene", kept=False, namespaces=[],
-            menhir=artifact["menhir_provenance"],
+            args.out, kind="bootstrap-hygiene", graph=ledger.graph(),
+            menhir=served_prov,
             inputs={"menhir_url": args.menhir_url, "fixture": artifact.get("fixture")},
             outputs={"passed": bool(artifact.get("passed")), "artifact": str(args.out)},
         )

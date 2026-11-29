@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .core.menhir_source import ensure_menhir_importable
 from .core.evidence import (
@@ -14,6 +14,9 @@ from .core.evidence import (
     menhir_commit_label,
     publish_evidence,
 )
+
+if TYPE_CHECKING:
+    from .core.ingest_manifest import IngestLedger
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -32,8 +35,12 @@ def run_bootstrap_hygiene(
     *,
     menhir_url: str,
     api_key: str = "",
+    ledger: IngestLedger | None = None,
 ) -> dict:
-    """Run the live black-box bootstrap-hygiene probe against a throwaway Menhir."""
+    """Run the live black-box bootstrap-hygiene probe against a throwaway Menhir.
+
+    *ledger* (an optional ``IngestLedger``) records the namespaces the probe writes and resets.
+    """
     from .artifacts.bootstrap_hygiene import DEFAULT_FIXTURE, BootstrapFixture, BootstrapHygieneRunner
 
     fixture = BootstrapFixture.from_file(fixture_path or DEFAULT_FIXTURE)
@@ -48,7 +55,7 @@ def run_bootstrap_hygiene(
 
     print(f"bootstrap-hygiene live target: {menhir_url}")
     with HttpMenhirClient(menhir_url, api_key=api_key) as client:
-        return BootstrapHygieneRunner(fixture, client=client).run()
+        return BootstrapHygieneRunner(fixture, client=client, ledger=ledger).run()
 
 
 def run_r2_facet(

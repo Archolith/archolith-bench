@@ -170,6 +170,10 @@ def main() -> None:
     ap.add_argument("--out", default=None)
     ap.add_argument("--ingest-manifest", default=None,
                     help="ingestion manifest path (default: next to --out, else a fresh run dir)")
+    ap.add_argument("--graph-ephemeral", action="store_true",
+                    help="the caller deletes the graph after this run (manifest graph.kept=false)")
+    ap.add_argument("--neo4j-container", default=None,
+                    help="Neo4j container name; recorded in the manifest and read for a graph census")
     args = ap.parse_args()
 
     # Both targets are written to (reset + seed), so both are guarded at
@@ -183,6 +187,18 @@ def main() -> None:
     print(f"== authority LEADS live [{args.label}] ==\n  menhir={args.menhir_url} bolt={args.neo4j_uri} "
           f"ns={ns}\n")
 
+    outputs: dict = {}
+    status = "failed"
+    try:
+        code = _run(args, ns, client, bolt, outputs)
+        status = "completed"
+    finally:
+        _write_manifest(args, ns, status, outputs)
+        bolt.close()
+    sys.exit(code)
+
+
+def _run(args, ns, client, bolt, outputs) -> int:  # noqa: ANN001
     def _ingest(body: str) -> None:
         # declarant defaults to 'user' -> the G14 discovery reads it, grounds the assertion to the
         # :TurnEvidence anchor, and draws FOUNDS (the declarant foundation the gate needs).
@@ -271,24 +287,35 @@ def main() -> None:
             json.dump(result, fh, indent=2)
         print(f"  wrote {args.out}")
 
+    outputs.update(materialized=materialized, leads_proven=leads_proven,
+                   wrongful_authority=wrongful_authority)
+    return _measurement_exit_code(materialized, leads_proven, wrongful_authority)
+
+
+def _write_manifest(args, ns, status, outputs) -> None:  # noqa: ANN001
+    import os
+
     from archolith_bench.core.evidence import served_menhir_provenance
     from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
     from archolith_bench.core.ingest_manifest_paths import manifest_path_for
 
-    # The seeded namespace is left in place (no teardown), so the graph is kept.
+    # kept is False when the caller (--graph-ephemeral) deletes the graph after this run.
+    graph = {"kept": not args.graph_ephemeral, "namespaces": [ns], "neo4j_uri": args.neo4j_uri}
+    if args.neo4j_container:
+        graph["neo4j_container"] = args.neo4j_container
     write_ingest_manifest_safely(
         manifest_path_for(args.out, args.ingest_manifest,
                           area="structured_state", benchmark="scalar_leads_authority_live"),
         kind="scalar-leads-authority-live",
-        graph={"kept": True, "namespaces": [ns], "neo4j_uri": args.neo4j_uri},
+        status=status,
+        graph=graph,
+        census=bool(args.neo4j_container),
+        env={**os.environ, "LME_NEO4J_PW": args.neo4j_password},
         menhir=served_menhir_provenance(menhir_url=args.menhir_url),
         sections={"inputs": {"label": args.label, "menhir_url": args.menhir_url,
                              "slots": [s.attribute for s in SLOTS]},
-                  "outputs": {"materialized": materialized, "leads_proven": leads_proven,
-                              "wrongful_authority": wrongful_authority}},
+                  "outputs": outputs},
     )
-    bolt.close()
-    sys.exit(_measurement_exit_code(materialized, leads_proven, wrongful_authority))
 
 
 if __name__ == "__main__":

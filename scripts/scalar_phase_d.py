@@ -47,6 +47,10 @@ def main() -> None:
     ap.add_argument("--out", default=None, help="write the full JSON result here")
     ap.add_argument("--ingest-manifest", default=None,
                     help="ingestion manifest path (default: next to --out, else a fresh run dir)")
+    ap.add_argument("--graph-ephemeral", action="store_true",
+                    help="the caller deletes the graph after this run (manifest graph.kept=false)")
+    ap.add_argument("--neo4j-container", default=None,
+                    help="Neo4j container name; recorded in the manifest and read for a graph census")
     args = ap.parse_args()
 
     # Both targets are written to (reset + seed), so both are guarded at
@@ -61,6 +65,19 @@ def main() -> None:
 
     print(f"== Phase D counterfactual recall ==\n  menhir={args.menhir_url}  bolt={args.neo4j_uri}  ns={ns}\n")
 
+    outputs: dict = {}
+    status = "failed"
+    try:
+        code = _run(args, ns, cases, client, bolt, outputs)
+        status = "completed"
+    finally:
+        _write_manifest(args, ns, cases, status, outputs)
+        bolt.close()
+    # exit non-zero if a control was violated (a real Phase D failure), else 0
+    sys.exit(code)
+
+
+def _run(args, ns, cases, client, bolt, outputs) -> int:  # noqa: ANN001
     # 0. clean slate + 1. seed stale->current episodes -----------------------------------------
     client.reset(ns)
     for body in _seed_prompts(cases):
@@ -121,32 +138,41 @@ def main() -> None:
         print(f"   {k:24} {c[k]}/{c['total_questions']}")
     print(f"\n-- CONTROLS -- clean={m['controls_clean']} violations={m['control_violations']}")
     if result.warnings:
-        print(f"\n-- warnings --\n   " + "\n   ".join(result.warnings))
+        print("\n-- warnings --\n   " + "\n   ".join(result.warnings))
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(phase_d_result_to_dict(result), f, indent=2, ensure_ascii=False)
         print(f"\nfull result -> {args.out}")
 
+    outputs.update(views_materialized=len(views), controls_clean=m["controls_clean"])
+    return 1 if not m["controls_clean"] else 0
+
+
+def _write_manifest(args, ns, cases, status, outputs) -> None:  # noqa: ANN001
+    import os
+
     from archolith_bench.core.evidence import served_menhir_provenance
     from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
     from archolith_bench.core.ingest_manifest_paths import manifest_path_for
 
-    # The seeded namespace is left in place (no teardown), so the graph is kept.
+    # kept is False when the caller (--graph-ephemeral) deletes the graph after this run.
+    graph = {"kept": not args.graph_ephemeral, "namespaces": [ns], "neo4j_uri": args.neo4j_uri}
+    if args.neo4j_container:
+        graph["neo4j_container"] = args.neo4j_container
     write_ingest_manifest_safely(
         manifest_path_for(args.out, args.ingest_manifest,
                           area="structured_state", benchmark="scalar_phase_d"),
         kind="scalar-phase-d",
-        graph={"kept": True, "namespaces": [ns], "neo4j_uri": args.neo4j_uri},
+        status=status,
+        graph=graph,
+        census=bool(args.neo4j_container),
+        env={**os.environ, "LME_NEO4J_PW": args.neo4j_password},
         menhir=served_menhir_provenance(menhir_url=args.menhir_url),
         sections={"inputs": {"menhir_url": args.menhir_url, "cases": len(cases),
                              "episodes_seeded": len(_seed_prompts(cases))},
-                  "outputs": {"views_materialized": len(views),
-                              "controls_clean": m["controls_clean"]}},
+                  "outputs": outputs},
     )
-    bolt.close()
-    # exit non-zero if a control was violated (a real Phase D failure), else 0
-    sys.exit(1 if not m["controls_clean"] else 0)
 
 
 if __name__ == "__main__":

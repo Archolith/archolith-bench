@@ -211,3 +211,27 @@ def test_rewrite_keeps_snapshots_only_for_the_same_graph(tmp_path: Path, capsys)
     core.write_ingest_manifest(out, kind="lme-build", graph={**graph, "neo4j_container": "menhir-lme-b"})
     assert core.read_json(out)["snapshots"] == []  # another graph must not inherit them
     assert "different graph" in capsys.readouterr().err
+
+
+def test_ledger_kept_follows_confirmed_resets_only() -> None:
+    ledger = core.IngestLedger()
+    assert ledger.kept is False and ledger.graph()["namespaces"] == []
+    for namespace in ("a", "b", "a"):
+        ledger.wrote(namespace)
+    assert ledger.written == ["a", "b"] and ledger.kept is True
+    ledger.removed("a", True)
+    ledger.removed("b", None)  # a reset that reports nothing is not a confirmed removal
+    assert ledger.kept is True
+    ledger.removed("b", False)
+    assert ledger.kept is True
+    ledger.removed("b", True)
+    assert ledger.kept is False
+    assert ledger.graph(neo4j_container="c") == {
+        "kept": False, "namespaces": ["a", "b"], "reset_confirmed": ["a", "b"], "neo4j_container": "c"}
+
+
+def test_status_is_recorded_and_checked() -> None:
+    assert core.build_manifest(kind="x", graph={"kept": True})["status"] == "completed"
+    assert core.build_manifest(kind="x", graph={"kept": True}, status="failed")["status"] == "failed"
+    with pytest.raises(ValueError, match="status"):
+        core.build_manifest(kind="x", graph={"kept": True}, status="partial")

@@ -123,12 +123,17 @@ log "starting throwaway menhir on ${MENHIR_URL} (scheduler ON, scalar flag ON, i
 ( cd "${MENHIR_MAIN}" && "${MENHIR_MAIN_BIN}" serve --port "${SS_PORT}" --host 127.0.0.1 ) & MENHIR_PID=$!
 for _ in $(seq 1 90); do curl -sf "${MENHIR_URL}/api/health" >/dev/null 2>&1 && break; sleep 2; done
 curl -sf "${MENHIR_URL}/api/health" >/dev/null 2>&1 || die "menhir not healthy"
+# Manifest facts for the four ingest scripts: the container is read for a census while it is up,
+# and the graph is recorded as not kept unless --keep leaves it for reuse.
+MANIFEST_ARGS=(--neo4j-container "${SS_NEO4J_NAME}")
+[ "${KEEP}" = "true" ] || MANIFEST_ARGS+=(--graph-ephemeral)
 if [ "${SS_DIAG:-0}" = "1" ]; then
   # Bounded provenance root-cause pass: per-call MENTIONS capture instead of the harness.
   log "menhir healthy. running the MENTIONS provenance diagnostic..."
   "${BENCH_PY}" "$(dirname "${BASH_SOURCE[0]}")/diagnose_mentions_provenance.py" \
     --menhir-url "${MENHIR_URL}" \
     --neo4j-uri "${BOLT_URI}" --neo4j-password "${SS_NEO4J_PW}" \
+    "${MANIFEST_ARGS[@]}" \
     "${EXTRA_ARGS[@]}"
   RC=$?
 elif [ "${SS_LEADS:-0}" = "1" ]; then
@@ -141,6 +146,7 @@ elif [ "${SS_LEADS:-0}" = "1" ]; then
     --neo4j-uri "${BOLT_URI}" --neo4j-password "${SS_NEO4J_PW}" \
     --label "flag-${VIEW_AUTHORITY_LABEL}" \
     --max-wait-s "${SS_MAX_WAIT_S}" --out "${SS_OUT%.md}-leads-${VIEW_AUTHORITY_LABEL}.json" \
+    "${MANIFEST_ARGS[@]}" \
     "${EXTRA_ARGS[@]}"
   RC=$?
 elif [ "${SS_VIEW_AUTHORITY_AB:-0}" = "1" ]; then
@@ -151,6 +157,7 @@ elif [ "${SS_VIEW_AUTHORITY_AB:-0}" = "1" ]; then
     --neo4j-uri "${BOLT_URI}" --neo4j-password "${SS_NEO4J_PW}" \
     --label "flag-${VIEW_AUTHORITY_LABEL}" \
     --max-wait-s "${SS_MAX_WAIT_S}" --out "${SS_OUT%.md}-view-authority-${VIEW_AUTHORITY_LABEL}.json" \
+    "${MANIFEST_ARGS[@]}" \
     "${EXTRA_ARGS[@]}"
   RC=$?
 elif [ "${SS_PHASE_D:-0}" = "1" ]; then
@@ -160,6 +167,7 @@ elif [ "${SS_PHASE_D:-0}" = "1" ]; then
     --menhir-url "${MENHIR_URL}" \
     --neo4j-uri "${BOLT_URI}" --neo4j-password "${SS_NEO4J_PW}" \
     --max-wait-s "${SS_MAX_WAIT_S}" --out "${SS_OUT%.md}-phase-d.json" \
+    "${MANIFEST_ARGS[@]}" \
     "${EXTRA_ARGS[@]}"
   RC=$?
 else

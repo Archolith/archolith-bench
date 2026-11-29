@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # annotation only; a runtime import cycles through the harness facade
     from archolith_bench.clients.menhir_client import Phase3MenhirClient
+    from archolith_bench.core.ingest_manifest import IngestLedger
 from .menhir_phase3 import (
     _find_value_in_snapshots,
     _match_view,
@@ -170,13 +171,17 @@ def _eval_assertion(a: Assertion, snapshots: list[dict[str, Any]]) -> AssertionR
 
 
 def _run_phases_in_namespace(
-    client: Phase3MenhirClient, scenario: Scenario, namespace: str, *, k: int
+    client: Phase3MenhirClient, scenario: Scenario, namespace: str, *, k: int,
+    ledger: IngestLedger | None = None,
 ) -> list[dict[str, Any]]:
     """Reset, then for each phase post its evidence (namespace-scoped turn_key) and consolidate.
 
-    Returns the accumulated View snapshots (one per phase, after its consolidation).
+    Returns the accumulated View snapshots (one per phase, after its consolidation). The
+    pre-run reset precedes the write, so it is not recorded as a removal in *ledger*.
     """
     client.reset_phase3(namespace)
+    if ledger is not None:
+        ledger.wrote(namespace)
     snapshots: list[dict[str, Any]] = []
     for phase in scenario.phases:
         for post in phase:
@@ -196,21 +201,26 @@ def run_scenario(
     base_namespace: str,
     k: int = 3,
     cleanup: bool = True,
+    ledger: IngestLedger | None = None,
 ) -> ScenarioResult:
-    """Run one scripted scenario (single- or multi-namespace) and evaluate its assertions."""
+    """Run one scripted scenario (single- or multi-namespace) and evaluate its assertions.
+
+    `ledger` (optional) records each namespace written and each cleanup reset that reports ``ok``.
+    """
     notes = ""
     if scenario.namespaces <= 1:
         ns = f"{base_namespace}-{scenario.scenario_id}"
         namespaces_used = [ns]
-        snapshots = _run_phases_in_namespace(client, scenario, ns, k=k)
+        snapshots = _run_phases_in_namespace(client, scenario, ns, k=k, ledger=ledger)
         results = [_eval_assertion(a, snapshots) for a in scenario.assertions]
         if cleanup:
-            client.reset_phase3(ns)
+            _cleanup_reset(client, ns, ledger)
     else:
         # Multi-namespace: run the SAME phases independently in N namespaces, assert each passes,
         # then cross-check independence (each namespace's current-View count is self-contained).
         namespaces_used = [f"{base_namespace}-{scenario.scenario_id}-{i}" for i in range(scenario.namespaces)]
-        per_ns_snapshots = [_run_phases_in_namespace(client, scenario, ns, k=k) for ns in namespaces_used]
+        per_ns_snapshots = [_run_phases_in_namespace(client, scenario, ns, k=k, ledger=ledger)
+                            for ns in namespaces_used]
         results = []
         for i, snaps in enumerate(per_ns_snapshots):
             for a in scenario.assertions:
@@ -228,7 +238,7 @@ def run_scenario(
         notes = f"per-namespace current-View counts: {counts}"
         if cleanup:
             for ns in namespaces_used:
-                client.reset_phase3(ns)
+                _cleanup_reset(client, ns, ledger)
 
     passed = all(r.passed for r in results)
     return ScenarioResult(
@@ -249,11 +259,18 @@ def run_scenario_suite(
     base_namespace: str,
     k: int = 3,
     cleanup: bool = True,
+    ledger: IngestLedger | None = None,
 ) -> list[ScenarioResult]:
     """Run every scenario and return per-scenario results (gate scenarios drive the suite verdict)."""
     scenarios = scenarios if scenarios is not None else default_scenarios()
-    return [run_scenario(client, s, base_namespace=base_namespace, k=k, cleanup=cleanup)
+    return [run_scenario(client, s, base_namespace=base_namespace, k=k, cleanup=cleanup, ledger=ledger)
             for s in scenarios]
+
+
+def _cleanup_reset(client: Phase3MenhirClient, namespace: str, ledger: IngestLedger | None) -> None:
+    result = client.reset_phase3(namespace)
+    if ledger is not None:
+        ledger.removed(namespace, (result or {}).get("ok"))
 
 
 def suite_verdict(results: list[ScenarioResult]) -> bool:

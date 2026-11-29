@@ -2,6 +2,16 @@
 
 Entries older than the 10 kept in `.agent/CHANGELOG.md`, newest first.
 
+## 2026-11-28 - Reorg step 6a: shared ranking core
+
+The oracle framework that the intent benchmark reused moved to `archolith_bench/core/ranking/`
+(`models`, `oracles`, `executor`, `combiner`), so neither benchmark imports the other.
+- `retrieval/oracle/models.py` keeps only the fixture model (`OracleMemory`, `OracleQuery`,
+  `OracleFixture`, `DEFAULT_FIXTURE`); the interface objects and constants moved to
+  `core/ranking/models.py`. `retrieval/oracle/__init__` now exports only oracle-benchmark names.
+- No shims. Tests changed only in import paths; the `("intent", "oracle")` boundary allowlist entry is gone.
+- `menhir oracle` and `menhir intent` outputs match main (oracle differs only in timing fields).
+
 ## 2026-11-28 - KU extraction P3: the KU buildout leaves the bench
 
 The knowledge-update buildout now lives in archolith-fixtures (`archolith_fixtures/ku/`,

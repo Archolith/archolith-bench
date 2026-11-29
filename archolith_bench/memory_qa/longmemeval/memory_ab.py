@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 import httpx
 
 if TYPE_CHECKING:
+    from ...core.ingest_manifest import IngestLedger
     from .checkpoint import MemoryCheckpoint
 
 from ...core.api import API_KEY, MODEL, PROXY_URL, send_chat, send_with_tools
@@ -259,8 +260,8 @@ class MenhirClient(Protocol):
         """Return recalled memory snippets for the query, scoped to group_id."""
         ...
 
-    def reset(self, group_id: str) -> None:
-        """Clear all memory for a group (best-effort cleanup)."""
+    def reset(self, group_id: str) -> bool | None:
+        """Clear all memory for a group (best-effort cleanup); True when confirmed removed."""
         ...
 
 
@@ -302,6 +303,7 @@ def _run_memory_arm(
     drill_down: bool = False,
     tool_send_fn=send_with_tools,  # noqa: ANN001
     unofficial_score_fn=None,  # noqa: ANN001
+    ledger: "IngestLedger | None" = None,
 ) -> ArmResult:
     results: list[TaskResult] = []
     turn_dicts: list[dict] = []
@@ -333,6 +335,8 @@ def _run_memory_arm(
             )
         else:
             group_id = client.new_group()
+            if ledger is not None:
+                ledger.wrote(group_id)
             try:
                 for session_idx, session in enumerate(adapter.sessions(item)):
                     for turn_idx, turn in enumerate(session):
@@ -366,12 +370,14 @@ def _run_memory_arm(
                     )
             finally:
                 if reset_memory:
-                    _reset_memory_group(
+                    reset_result = _reset_memory_group(
                         client,
                         group_id,
                         reset_confirmed=reset_confirmed,
                         dry_run_reset=dry_run_reset,
                     )
+                    if ledger is not None:
+                        ledger.removed(group_id, reset_result)
         # An adapter may supply the question's date for the answer prompt; others keep the 2-arg call.
         date_fn = getattr(adapter, "question_date", None)
         question_date = date_fn(item) if callable(date_fn) else None
@@ -484,6 +490,7 @@ def run_memory_ab(
     drill_down: bool = False,
     tool_send_fn=send_with_tools,  # noqa: ANN001
     unofficial_score_fn=None,  # noqa: ANN001
+    ledger: "IngestLedger | None" = None,
 ) -> ABResult:
     """Run an ingest-then-recall memory benchmark across arms.
 
@@ -508,6 +515,9 @@ def run_memory_ab(
     `drill_down`: give the answer model the get_scalar_view_items tool for collapsed scalar
     Views (the client must render their drill-down lines). Recall-only, because otherwise the
     namespace is reset before the answer call and there is nothing left to drill into.
+
+    `ledger`: optional IngestLedger; each group ingested into is recorded as written, and as
+    removed only when its reset returned True (a dry-run or failed reset leaves it kept).
     """
     assert_known_arms(arms)
     if drill_down and not recall_only:
@@ -564,6 +574,7 @@ def run_memory_ab(
                         record_turn_evidence=record_turn_evidence,
                         drill_down=drill_down,
                         tool_send_fn=tool_send_fn,
+                        ledger=ledger,
                     )
     finally:
         if score_fn is not None and hasattr(score_fn, "close"):
@@ -595,14 +606,17 @@ def _reset_memory_group(
     *,
     reset_confirmed: bool,
     dry_run_reset: bool,
-) -> None:
-    """Reset a memory group with explicit safety for real HTTP Menhir clients."""
+) -> bool | None:
+    """Reset a memory group with explicit safety for real HTTP Menhir clients.
+
+    Returns None for a dry-run, else what ``client.reset`` returned (True when confirmed).
+    """
     if dry_run_reset:
         print(f"  [memory] dry-run: would reset group {group_id}")
-        return
+        return None
     if isinstance(client, HttpMenhirClient) and not reset_confirmed:
         raise RuntimeError(
             "Refusing to reset a real Menhir group without confirmation. "
             "Pass --confirm-menhir-reset for cleanup or --dry-run-menhir-reset to inspect."
         )
-    client.reset(group_id)
+    return client.reset(group_id)

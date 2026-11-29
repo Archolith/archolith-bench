@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .models import BootstrapFixture, BootstrapRecord
+
+if TYPE_CHECKING:
+    from ...core.ingest_manifest import IngestLedger
 
 
 def _tokens(value: str) -> set[str]:
@@ -28,13 +31,19 @@ def _contains(items: list[dict[str, Any]], record: BootstrapRecord) -> bool:
 class BootstrapHygieneRunner:
     """Run the bootstrap-hygiene gate against a live (throwaway) Menhir through a black-box client."""
 
-    def __init__(self, fixture: BootstrapFixture, client: Any) -> None:
+    def __init__(self, fixture: BootstrapFixture, client: Any, ledger: IngestLedger | None = None) -> None:
         self.fixture = fixture
         self.client = client
+        self.ledger = ledger
 
     def run(self) -> dict[str, Any]:
         client = self.client
-        namespaces = {workspace: client.new_group() for workspace in self.fixture.workspaces}
+        ledger = self.ledger
+        namespaces: dict[str, str] = {}
+        for workspace in self.fixture.workspaces:
+            namespaces[workspace] = client.new_group()
+            if ledger is not None:
+                ledger.wrote(namespaces[workspace])
         reader_ids = {workspace: f"bootstrap-hygiene-{namespaces[workspace]}" for workspace in namespaces}
         print(f"bootstrap-hygiene throwaway namespaces: {namespaces}")
         try:
@@ -77,7 +86,9 @@ class BootstrapHygieneRunner:
             )
         finally:
             for namespace in namespaces.values():
-                client.reset(namespace)
+                reset_ok = client.reset(namespace)
+                if ledger is not None:
+                    ledger.removed(namespace, reset_ok)
 
 
 def score_bootstrap_responses(

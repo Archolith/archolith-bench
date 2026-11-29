@@ -1,5 +1,19 @@
 # archolith-bench Changelog
 
+## 2026-11-29 - Ingestion manifests record what happened (composition audit CF-001..CF-008, CF-013)
+
+- `core.ingest_manifest.IngestLedger`: ingest code records each namespace it writes and each reset's
+  own result; `graph.kept` is true when any written namespace was not confirmed removed. Manifests
+  gain `status` (`completed`, or `failed` for a run that raised after it started ingesting).
+- `HttpMenhirClient.reset` returns whether the delete succeeded; `reset_phase3` adds `ok`. The memory,
+  phase3 (with scenario namespaces), scalar-state and bootstrap-hygiene paths take a ledger, and cli
+  writes their manifest in a `finally`. Memory inputs record `resume` and `record_turn_evidence`.
+- `run_scalar_state_e2e.sh` passes `--neo4j-container` and, unless `--keep`, `--graph-ephemeral` to its
+  four scripts, so they record `kept: false` and take a census; every live ingest script writes its
+  manifest when it fails.
+- `tests/test_ingest_manifest_rule.py` checks through the AST that a named writer really calls the
+  manifest writer. Register: `IdeaProjects/.agent/reviews/archolith-bench-confirmed-findings-register.md`.
+
 ## 2026-11-29 - Every ingest path writes the ingestion manifest
 
 - The manifest moved into `core/ingest_manifest.py` (`build_manifest`, `write_ingest_manifest_safely`,
@@ -134,13 +148,3 @@ Layout rule 6 for the Menhir ladders and their scripts (design:
 - `tests/test_import_boundaries.py`: the allowlist is empty, and a new `test_allowlist_is_empty`
   keeps it so. Any import from one benchmark into another now fails. `harness/__init__.py` stays
   exempt as the public facade archolith-fixtures imports.
-
-## 2026-11-28 - Reorg step 6a: shared ranking core
-
-The oracle framework that the intent benchmark reused moved to `archolith_bench/core/ranking/`
-(`models`, `oracles`, `executor`, `combiner`), so neither benchmark imports the other.
-- `retrieval/oracle/models.py` keeps only the fixture model (`OracleMemory`, `OracleQuery`,
-  `OracleFixture`, `DEFAULT_FIXTURE`); the interface objects and constants moved to
-  `core/ranking/models.py`. `retrieval/oracle/__init__` now exports only oracle-benchmark names.
-- No shims. Tests changed only in import paths; the `("intent", "oracle")` boundary allowlist entry is gone.
-- `menhir oracle` and `menhir intent` outputs match main (oracle differs only in timing fields).

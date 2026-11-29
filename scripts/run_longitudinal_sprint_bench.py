@@ -155,11 +155,12 @@ def preflight_cap_usd(*, sessions: int, est_usd_per_session: float | None, paral
 
 
 def _write_sprint_ingest_manifest(run_path: Path, args: argparse.Namespace, provenance: dict,
-                                  report: dict) -> Path | None:
+                                  report: dict | None = None, status: str = "completed") -> Path | None:
     """The sprint's agents wrote memories into the served Menhir's graph; record that ingest.
 
     Called while the served Menhir (and its named Neo4j container) is still up so the census can
-    read the graph. The graph outlives the run, so it is kept.
+    read the graph. The graph outlives the run, so it is kept. It is also called when the campaign
+    raises, with status "failed".
     """
     from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
 
@@ -171,13 +172,15 @@ def _write_sprint_ingest_manifest(run_path: Path, args: argparse.Namespace, prov
                "bolt": graph["bolt"]},
         menhir=provenance,
         census=True,
+        status=status,
         sections={"inputs": {"fixture": provenance.get("fixture_path"),
                              "fixture_sha256": provenance.get("fixture_sha256"),
                              "arms": args.arms, "repeats": args.repeats, "model": args.model,
                              "server_chat_model": args.server_chat_model,
                              "run_id": provenance.get("run_id")},
-                  "outputs": {"report": str(run_path / "report.json"),
-                              "stopped_early": report["campaign"]["stopped_early"]}},
+                  "outputs": {} if report is None else {
+                      "report": str(run_path / "report.json"),
+                      "stopped_early": report["campaign"]["stopped_early"]}},
     )
 
 
@@ -329,14 +332,18 @@ def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
             parallel=args.parallel, budget=budget, rates=rates, progress=progress,
             resume=args.resume, dry_run=not live,
         )
+        report = None
+        raised = True
         try:
             chains, stop = campaign.run()
             report = campaign.build_report(chains, stop, provenance=provenance, structure_index=structure_index)
             failed = bool(stop)
+            raised = False
         finally:
             progress.finish(failed=failed)
-        if live and args.serve and args.graph:
-            _write_sprint_ingest_manifest(rd.path, args, provenance, report)
+            if live and args.serve and args.graph:
+                _write_sprint_ingest_manifest(rd.path, args, provenance, report,
+                                              status="failed" if raised else "completed")
     (rd.path / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _print_v2(report)
     print(f"\nwrote run dir: {rd.path}")

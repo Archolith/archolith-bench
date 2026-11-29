@@ -215,34 +215,44 @@ def main(argv: list[str] | None = None) -> int:
         print("error: fixture has no queries — author queries + gold labels first", file=sys.stderr)
         return 1
 
-    artifact = asyncio.run(_run(fixture, args.k, args.candidate_k))
-    _print_table(artifact)
-
     from archolith_bench.core.rundir import new_run_dir
 
     out_path = Path(args.out) if args.out else new_run_dir("retrieval", "r1") / "r1_live_run.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as handle:
-        json.dump(artifact, handle, indent=2, sort_keys=True)
-    print(f"\nwrote artifact: {out_path}")
+    artifact = None
+    raised = True
+    try:
+        artifact = asyncio.run(_run(fixture, args.k, args.candidate_k))
+        _print_table(artifact)
 
-    from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
-    from archolith_bench.core.ingest_manifest_paths import manifest_path_for
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as handle:
+            json.dump(artifact, handle, indent=2, sort_keys=True)
+        print(f"\nwrote artifact: {out_path}")
+        raised = False
+    finally:
+        # A run that raised may already have seeded episodes into this group, so the manifest is
+        # written either way: "failed", with the artifact only when one was produced.
+        from archolith_bench.core.evidence import menhir_code_provenance
+        from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+        from archolith_bench.core.ingest_manifest_paths import manifest_path_for
 
-    # Graphiti-direct seed into the throwaway Neo4j; the group is cleared before seeding but
-    # nothing removes it afterwards, so it is kept.
-    write_ingest_manifest_safely(
-        manifest_path_for(args.out, args.ingest_manifest, area="retrieval", benchmark="r1")
-        if args.out or args.ingest_manifest else out_path.parent / "ingestion-manifest.json",
-        kind="graphiti-direct",
-        graph={"kept": True, "namespaces": [GROUP], "neo4j_uri": THROWAWAY_URI},
-        menhir=artifact.get("menhir"),
-        sections={"inputs": {"fixture": fixture.name, "fixture_path": str(fixture_path),
-                             "memories": len(fixture.memories), "queries": len(fixture.queries),
-                             "k": args.k, "candidate_k": args.candidate_k,
-                             "model": os.environ.get("OPENAI_CHAT_MODEL")},
-                  "outputs": {"artifact": str(out_path)}},
-    )
+        outputs: dict[str, object] = {"artifact": str(out_path)} if artifact is not None else {}
+
+        # Graphiti-direct seed into the throwaway Neo4j; the group is cleared before seeding but
+        # nothing removes it afterwards, so it is kept.
+        write_ingest_manifest_safely(
+            manifest_path_for(args.out, args.ingest_manifest, area="retrieval", benchmark="r1")
+            if args.out or args.ingest_manifest else out_path.parent / "ingestion-manifest.json",
+            kind="graphiti-direct",
+            status="failed" if raised else "completed",
+            graph={"kept": True, "namespaces": [GROUP], "neo4j_uri": THROWAWAY_URI},
+            menhir=artifact.get("menhir") if artifact is not None else menhir_code_provenance(),
+            sections={"inputs": {"fixture": fixture.name, "fixture_path": str(fixture_path),
+                                 "memories": len(fixture.memories), "queries": len(fixture.queries),
+                                 "k": args.k, "candidate_k": args.candidate_k,
+                                 "model": os.environ.get("OPENAI_CHAT_MODEL")},
+                      "outputs": outputs},
+        )
     return 0
 
 

@@ -995,17 +995,20 @@ class HttpMenhirClient:
         response.raise_for_status()
         return response.json()
 
-    def reset(self, group_id: str) -> None:
+    def reset(self, group_id: str) -> bool:
         """Best-effort silo teardown via DELETE /api/namespace/{namespace}.
 
-        Swallows any exception (menhir refuses the default namespace with 400).
+        Swallows any exception (menhir refuses the default namespace with 400) and returns
+        True only when the DELETE returned 2xx, so a caller can tell a removed graph from one
+        that may still exist.
         """
         try:
             url = self._base_url.rstrip("/") + "/api/namespace/" + group_id
             response = self._client.delete(url, headers=self._headers)
             response.raise_for_status()
         except Exception:
-            pass
+            return False
+        return True
 
     def close(self) -> None:
         """Close the underlying HTTP client."""
@@ -1109,8 +1112,9 @@ class Phase3MenhirClient(HttpMenhirClient):
     def reset_phase3(self, namespace: str) -> dict[str, Any]:
         """Full teardown: graphiti partition (Views + watermark) and namespace-keyed TurnEvidence.
 
-        Returns ``{namespace, nodes_deleted, turn_evidence_deleted}``. Best-effort: a first-run
-        teardown of a fresh namespace may 400/404, which is fine.
+        Returns ``{namespace, nodes_deleted, turn_evidence_deleted, ok}``; ``ok`` is True only
+        when the reset call succeeded. Best-effort: a first-run teardown of a fresh namespace
+        may 400/404, which is fine (``ok`` is then False).
         """
         url = self._base_url.rstrip("/") + "/api/phase3/reset"
         try:
@@ -1118,6 +1122,10 @@ class Phase3MenhirClient(HttpMenhirClient):
                 url, params={"namespace": namespace}, headers=self._headers
             )
             response.raise_for_status()
-            return response.json()
         except Exception:
-            return {"namespace": namespace, "nodes_deleted": 0, "turn_evidence_deleted": 0}
+            return {"namespace": namespace, "nodes_deleted": 0, "turn_evidence_deleted": 0, "ok": False}
+        try:
+            body = response.json()
+        except ValueError:
+            body = {"namespace": namespace}
+        return {**body, "ok": True} if isinstance(body, dict) else {"result": body, "ok": True}

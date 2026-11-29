@@ -21,6 +21,7 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -70,6 +71,42 @@ CENSUS_QUERIES = {
         "MATCH (n:Entity) WHERE n.name_embedding IS NOT NULL RETURN size(n.name_embedding) LIMIT 1"
     ),
 }
+
+
+STATUSES = ("completed", "failed")
+
+
+@dataclass
+class IngestLedger:
+    """What a run actually wrote and actually removed, recorded as it happens.
+
+    Required because ``kept`` taken from cleanup flags was wrong both ways: a dry-run or failed
+    reset left a graph recorded as gone, and an external teardown removed one recorded as kept.
+    Ingest code calls :meth:`wrote` for each namespace it writes into and :meth:`removed` with the
+    reset's own success result; a run that raises still has the record so far.
+    """
+
+    written: list[str] = field(default_factory=list)
+    reset_confirmed: list[str] = field(default_factory=list)
+
+    def wrote(self, namespace: str) -> None:
+        if namespace not in self.written:
+            self.written.append(namespace)
+
+    def removed(self, namespace: str, ok: object) -> None:
+        """Record a reset; only an explicit ``True`` counts (``None`` or a failure does not)."""
+        if ok is True and namespace not in self.reset_confirmed:
+            self.reset_confirmed.append(namespace)
+
+    @property
+    def kept(self) -> bool:
+        """True when any written namespace was not confirmed removed."""
+        return any(ns not in self.reset_confirmed for ns in self.written)
+
+    def graph(self, **extra: Any) -> dict[str, Any]:
+        """The manifest ``graph`` section for this ledger, plus *extra* keys (container, uri...)."""
+        return {"kept": self.kept, "namespaces": list(self.written),
+                "reset_confirmed": list(self.reset_confirmed), **extra}
 
 
 def _now() -> str:
@@ -211,6 +248,7 @@ def build_manifest(
     llm_usage: Path | str | None = None,
     sections: dict[str, Any] | None = None,
     bench_root: Path | str = BENCH_ROOT,
+    status: str = "completed",
 ) -> dict[str, Any]:
     """The manifest document; see the module docstring for the sections.
 
@@ -218,8 +256,11 @@ def build_manifest(
     whether the graph is ``kept`` for reuse. *menhir* is the run's Menhir provenance
     (``served_menhir_provenance`` or ``menhir_code_provenance``); *menhir_py* (with
     *menhir_root*) is the interpreter that served it, when the run launched it. *census* reads
-    the graph from ``graph["neo4j_container"]``, which must still be up.
+    the graph from ``graph["neo4j_container"]``, which must still be up. *status* is
+    ``completed``, or ``failed`` for a run that raised after it started ingesting.
     """
+    if status not in STATUSES:
+        raise ValueError(f"status must be one of {STATUSES}, not {status!r}")
     if "kept" not in graph:
         raise ValueError("graph['kept'] is required: a reader must know whether the graph can be reused")
     graph = dict(graph)
@@ -236,6 +277,7 @@ def build_manifest(
     document: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "kind": kind,
+        "status": status,
         "generated_at": _now(),
         "references": {"adr": "Menhir ADR 0011 (deterministic, versioned, replayable ingestion), section 7"},
         "code": {

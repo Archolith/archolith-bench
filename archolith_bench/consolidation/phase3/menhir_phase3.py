@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # annotation only; a runtime import cycles through the harness facade
     from archolith_bench.clients.menhir_client import Phase3MenhirClient
+    from archolith_bench.core.ingest_manifest import IngestLedger
 
 # ---------------------------------------------------------------------------- fixtures
 
@@ -363,6 +364,7 @@ def run_phase3(
     cleanup: bool = True,
     menhir_url: str = "",
     model: str = "",
+    ledger: IngestLedger | None = None,
 ) -> Phase3Result:
     """Run the Phase 3 View-consolidation scenario against a throwaway menhir.
 
@@ -376,6 +378,9 @@ def run_phase3(
     `turn_key` derived from the prompt text, so without namespace scoping the same fixture prompt
     re-run under a fresh namespace would bind to the PRIOR run's node and the new namespace would
     capture nothing. Scoping keeps every run's evidence distinct.
+
+    `ledger` (optional) records the namespace as written before the first evidence post, and
+    as removed only when the cleanup reset reports ``ok``.
     """
     if not reset_confirmed:
         raise ValueError(
@@ -397,6 +402,8 @@ def run_phase3(
     # 0. isolate --------------------------------------------------------------------------------
     client.reset_phase3(namespace)
     views_pre = client.fetch_views(namespace)
+    if ledger is not None:
+        ledger.wrote(namespace)
 
     # 1. capture phase A (candidates only; junk is dropped, never posted) -----------------------
     for c in phase_a:
@@ -533,7 +540,9 @@ def run_phase3(
     # Teardown: all state is captured above, so purge the namespace (Views + watermark +
     # TurnEvidence) to leave zero residue and keep re-runs clean.
     if cleanup:
-        client.reset_phase3(namespace)
+        teardown = client.reset_phase3(namespace)
+        if ledger is not None:
+            ledger.removed(namespace, (teardown or {}).get("ok"))
 
     return Phase3Result(
         benchmark_id=MenhirPhase3Adapter.benchmark_id,

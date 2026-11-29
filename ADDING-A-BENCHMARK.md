@@ -36,8 +36,11 @@ A paid ingest is only reusable if the next run can tell what built it. Any path 
 a Menhir graph calls `core.ingest_manifest.write_ingest_manifest_safely(out, kind=..., graph={"kept":
 ..., "namespaces": [...]}, menhir=<its provenance>, sections={...})` once the ingest finishes.
 
-- `graph.kept` says whether the graph outlives the run. Set it from the run's real cleanup, not a
-  guess: a run that resets its namespaces records `False`.
+- `graph.kept` says whether the graph outlives the run. Take it from what cleanup did, never from
+  its flags: record writes and resets in a `core.ingest_manifest.IngestLedger` (`wrote(ns)`,
+  `removed(ns, reset_result)`) and pass `graph=ledger.graph()`. If something else deletes the graph
+  (a shell teardown), that caller must say so (`--graph-ephemeral`).
+- Write the manifest in a `finally` once ingest has started, with `status="failed"` when the run raised.
 - Pass `census=True` with the Neo4j container (`graph.neo4j_container`) when the run serves the
   graph itself; pass `menhir_py`/`menhir_root` when it launched the Menhir tree, so package versions
   are probed. Anything not known is recorded as unavailable with a reason, never guessed.
