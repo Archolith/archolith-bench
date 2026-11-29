@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.r3.structural import (
+from archolith_bench.belief_time.r3.structural import (
     StructuralBenchRunner,
     StructuralFixture,
     evaluate_win_gate,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEMO = REPO_ROOT / "fixtures" / "r3_structural_graph.json"
+DEMO = REPO_ROOT / "archolith_bench" / "belief_time" / "r3" / "fixtures" / "r3_structural_graph.json"
 
 
 def test_unflag_structural_fixture_graduates() -> None:
@@ -41,7 +41,7 @@ def test_pool_stays_bounded() -> None:
 
 
 def test_gate_reports_missing_condition() -> None:
-    from archolith_bench.r3.structural import ConditionResult
+    from archolith_bench.belief_time.r3.structural import ConditionResult
 
     fx = StructuralFixture.from_file(DEMO)
     gate = evaluate_win_gate({"A_semantic_only": ConditionResult("A_semantic_only", {})}, fx)

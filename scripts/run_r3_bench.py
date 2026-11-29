@@ -7,7 +7,7 @@ losing historical context.
 Usage:
     python scripts/run_r3_bench.py [fixture.json] [--out results/r3_run.json]
 
-Defaults to the bundled DEMO fixture (`fixtures/r3_ce_willow.json`). Consumes
+Defaults to the bundled DEMO fixture (`archolith_bench/belief_time/r3/fixtures/r3_ce_willow.json`). Consumes
 menhir's real belief domain — put menhir-frontier/src on PYTHONPATH:
     PYTHONPATH=../menhir-frontier/src python scripts/run_r3_bench.py
 The demo is a harness sanity check; the real fixture families are owed.
@@ -26,10 +26,9 @@ for p in (str(REPO_ROOT), str(MENHIR_FRONTIER_SRC)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from archolith_bench.r3.models import BeliefFixture  # noqa: E402
-from archolith_bench.r3.runner import R3BenchmarkRunner  # noqa: E402
+from archolith_bench.belief_time.r3.models import DEFAULT_FIXTURE, BeliefFixture  # noqa: E402
+from archolith_bench.belief_time.r3.runner import R3BenchmarkRunner  # noqa: E402
 
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "r3_ce_willow.json"
 _KEYS = ("stale_current_assertion_rate", "poisoned_context_injection_rate", "historical_context_preservation", "asserted_count", "surfaced_count")
 
 

@@ -21,9 +21,10 @@ for p in (str(REPO_ROOT), str(MENHIR_FRONTIER_SRC)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from archolith_bench.r3.warden import WardenBenchRunner, WardenFixture  # noqa: E402
+from archolith_bench.belief_time.r3.models import FIXTURES_DIR  # noqa: E402
+from archolith_bench.belief_time.r3.warden import WardenBenchRunner, WardenFixture  # noqa: E402
 
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "r3_warden_chain.json"
+DEFAULT_FIXTURE = FIXTURES_DIR / "r3_warden_chain.json"
 _KEYS = ("refuse_recall", "admit_retention")
 
 

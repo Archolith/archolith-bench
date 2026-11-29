@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.r3.warden import WardenBenchRunner, WardenFixture, evaluate_win_gate
+from archolith_bench.belief_time.r3.warden import WardenBenchRunner, WardenFixture, evaluate_win_gate
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEMO = REPO_ROOT / "fixtures" / "r3_warden_chain.json"
+DEMO = REPO_ROOT / "archolith_bench" / "belief_time" / "r3" / "fixtures" / "r3_warden_chain.json"
 
 
 def _run() -> dict:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.r3.session import (
+from archolith_bench.belief_time.r3.session import (
     ExhaustionSessionRunner,
     SessionFixture,
     SessionItem,
@@ -13,7 +13,7 @@ from archolith_bench.r3.session import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEMO = REPO_ROOT / "fixtures" / "r3_session_loop.json"
+DEMO = REPO_ROOT / "archolith_bench" / "belief_time" / "r3" / "fixtures" / "r3_session_loop.json"
 
 
 def test_demo_session_graduates() -> None:
@@ -62,7 +62,7 @@ def test_exempt_item_never_suppressed_even_when_looping() -> None:
 
 
 def test_gate_reports_missing_condition() -> None:
-    from archolith_bench.r3.session import ConditionResult
+    from archolith_bench.belief_time.r3.session import ConditionResult
 
     gate = evaluate_win_gate({"A_no_penalty": ConditionResult("A_no_penalty", {})})
     assert gate["graduates"] is False

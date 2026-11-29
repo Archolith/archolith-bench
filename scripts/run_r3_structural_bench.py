@@ -21,9 +21,10 @@ for p in (str(REPO_ROOT), str(MENHIR_FRONTIER_SRC)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from archolith_bench.r3.structural import StructuralBenchRunner, StructuralFixture  # noqa: E402
+from archolith_bench.belief_time.r3.models import FIXTURES_DIR  # noqa: E402
+from archolith_bench.belief_time.r3.structural import StructuralBenchRunner, StructuralFixture  # noqa: E402
 
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "r3_structural_graph.json"
+DEFAULT_FIXTURE = FIXTURES_DIR / "r3_structural_graph.json"
 _KEYS = ("structural_neighbor_recall", "hub_kept_out", "pool_size")
 
 

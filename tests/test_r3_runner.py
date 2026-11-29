@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.r3.models import BeliefFixture
-from archolith_bench.r3.runner import R3BenchmarkRunner, evaluate_win_gate
+from archolith_bench.belief_time.r3.models import BeliefFixture
+from archolith_bench.belief_time.r3.runner import R3BenchmarkRunner, evaluate_win_gate
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEMO = REPO_ROOT / "fixtures" / "r3_ce_willow.json"
+DEMO = REPO_ROOT / "archolith_bench" / "belief_time" / "r3" / "fixtures" / "r3_ce_willow.json"
 
 
 def _run() -> dict:
@@ -63,7 +63,7 @@ def test_win_gate_graduates_on_demo() -> None:
 
 
 def test_gate_reports_missing_conditions() -> None:
-    from archolith_bench.r3.runner import ConditionResult
+    from archolith_bench.belief_time.r3.runner import ConditionResult
 
     partial = {"A_assert_all": ConditionResult("A_assert_all", {})}
     gate = evaluate_win_gate(partial)
@@ -74,7 +74,7 @@ def test_gate_reports_missing_conditions() -> None:
 # --- real fixtures grounded in menhir history ------------------------------
 
 def _run_fixture(name: str) -> dict:
-    return R3BenchmarkRunner(BeliefFixture.from_file(REPO_ROOT / "fixtures" / f"{name}.json")).run()
+    return R3BenchmarkRunner(BeliefFixture.from_file(REPO_ROOT / "archolith_bench" / "belief_time" / "r3" / "fixtures" / f"{name}.json")).run()
 
 
 def test_real_floor_retroactive_graduates() -> None:

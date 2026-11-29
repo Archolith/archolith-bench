@@ -21,9 +21,10 @@ for p in (str(REPO_ROOT), str(MENHIR_FRONTIER_SRC)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from archolith_bench.r3.session import ExhaustionSessionRunner, SessionFixture  # noqa: E402
+from archolith_bench.belief_time.r3.models import FIXTURES_DIR  # noqa: E402
+from archolith_bench.belief_time.r3.session import ExhaustionSessionRunner, SessionFixture  # noqa: E402
 
-DEFAULT_FIXTURE = REPO_ROOT / "fixtures" / "r3_session_loop.json"
+DEFAULT_FIXTURE = FIXTURES_DIR / "r3_session_loop.json"
 _KEYS = ("loop_injection_rate", "productive_retention", "exempt_retention")
 
 
