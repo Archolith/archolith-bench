@@ -1435,7 +1435,7 @@ def _offline_send_fn(client, base_url, api_key, messages, model, **kwargs):  # n
 
 
 def _run_dashboard(args: argparse.Namespace) -> None:
-    from .memory_qa.longmemeval.dashboard import run_dashboard, serve_dashboard
+    from .dashboard import run_dashboard, serve_dashboard
 
     try:
         if args.serve:

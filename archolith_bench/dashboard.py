@@ -1217,7 +1217,7 @@ def serve_dashboard(
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import parse_qs, unquote, urlparse
 
-    from ...structured_state.scalar_state_view.scalar_viewer import catalog_with_graph_availability, scoring_rows, task_catalog
+    from .structured_state.scalar_state_view.scalar_viewer import catalog_with_graph_availability, scoring_rows, task_catalog
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # silence access logs
