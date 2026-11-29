@@ -14,7 +14,7 @@ import json
 import re
 from pathlib import Path
 
-from ..core.ab import Task
+from ...core.ab import Task
 
 _CHOICE_KEYS = ("choice_A", "choice_B", "choice_C", "choice_D")
 _LETTERS = ("A", "B", "C", "D")

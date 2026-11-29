@@ -18,8 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ..core.ab import Task
-from ..core.tempfiles import secure_temporary_directory
+from ...core.ab import Task
+from ...core.tempfiles import secure_temporary_directory
 
 _SYSTEM_PROMPT = (
     "You are an expert Python programmer. Complete the requested function. "

@@ -57,7 +57,7 @@ This matrix maps each Archolith product to external benchmark families that are 
 - Source: https://github.com/THUDM/LongBench
 - Paper: https://arxiv.org/abs/2412.15204
 - Why relevant: LongBench v2 includes long-document, long-dialogue, structured-data, and code-repository understanding. It is relevant to the proxy's claim that curated context can preserve useful state without replaying the whole transcript.
-- Local coverage: Official adapter implemented (`harness/longbench_v2.py`) — runs the real THUDM/LongBench-v2 multiple-choice set as a direct-vs-proxy A/B via `harness.run_ab`. Awaiting a tracked paid run; the result is the delta (accuracy preserved + tokens/cost reduced), not a standalone score.
+- Local coverage: Official adapter implemented (`external/longbench_v2/longbench_v2.py`) — runs the real THUDM/LongBench-v2 multiple-choice set as a direct-vs-proxy A/B via `harness.run_ab`. Awaiting a tracked paid run; the result is the delta (accuracy preserved + tokens/cost reduced), not a standalone score.
 - Launch gate: Run `archolith-bench harness longbench-v2` direct vs proxy on a real subset and publish the accuracy delta plus input-token and cost reduction as tracked evidence under benchmarks/.
 - Command: `archolith-bench harness longbench-v2 --arms direct,proxy_only,proxy_plus_filter --subset single_document_qa --limit 50`
 - Evidence path: `benchmarks/proxy-longbench-v2-YYYY-MM-DD.md`
@@ -72,7 +72,7 @@ This matrix maps each Archolith product to external benchmark families that are 
 - Source: https://github.com/SWE-bench/SWE-bench
 - Paper: https://arxiv.org/abs/2310.06770
 - Why relevant: SWE-bench is the trusted coding-agent benchmark for real issue resolution. It is relevant because archolith-context targets agent sessions that must retain repo state, decisions, and test feedback across multiple turns.
-- Local coverage: Official adapter scaffolded (`harness/external.py` SweBenchAdapter) — wraps the SWE-bench evaluation harness per arm (client base_url = direct vs proxy) and parses its report into the A/B result. Real run needs an agent scaffold (e.g. SWE-agent) + Docker eval; deferred to step 3. `scenarios/{code_review,debugging,long_agent}.json` remain -style smoke tests, not SWE-bench scores.
+- Local coverage: Official adapter scaffolded (`external/cli_suites/external.py` SweBenchAdapter) — wraps the SWE-bench evaluation harness per arm (client base_url = direct vs proxy) and parses its report into the A/B result. Real run needs an agent scaffold (e.g. SWE-agent) + Docker eval; deferred to step 3. `scenarios/{code_review,debugging,long_agent}.json` remain -style smoke tests, not SWE-bench scores.
 - Launch gate: Run `archolith-bench harness swe-bench` on a Lite/Verified smoke subset, direct vs proxy, and report the resolution-rate delta + token/cost. Do not claim SWE-bench performance until this exists.
 - Command: `archolith-bench harness swe-bench --subset princeton-nlp/SWE-bench_Lite --arms direct,proxy_only`
 - Evidence path: `benchmarks/proxy-swe-bench-smoke-YYYY-MM-DD.md`
@@ -87,7 +87,7 @@ This matrix maps each Archolith product to external benchmark families that are 
 - Source: https://github.com/bigcode-project/bigcodebench
 - Paper: https://arxiv.org/abs/2406.15877
 - Why relevant: BigCodeBench-Hard is relevant as a compact, reproducible coding workload when full SWE-bench runs are too expensive. It is less agentic than SWE-bench, so it should be a secondary signal for proxy overhead and answer preservation.
-- Local coverage: Official adapter implemented (`harness/bigcodebench.py`) — runs the real bigcode/bigcodebench-hard pass@1 (generated code executed in a sandboxed subprocess) as a direct-vs-proxy A/B via `harness.run_ab`. Awaiting a tracked paid run.
+- Local coverage: Official adapter implemented (`external/bigcodebench/bigcodebench.py`) — runs the real bigcode/bigcodebench-hard pass@1 (generated code executed in a sandboxed subprocess) as a direct-vs-proxy A/B via `harness.run_ab`. Awaiting a tracked paid run.
 - Launch gate: Run `archolith-bench harness bigcodebench-hard` direct vs proxy and report the pass@1 delta plus token/cost reduction. Cheap proxy-overhead sanity check; report separately from multi-turn context claims.
 - Command: `archolith-bench harness bigcodebench-hard --arms direct,proxy_only,proxy_plus_filter --limit 50`
 - Evidence path: `benchmarks/proxy-bigcodebench-hard-YYYY-MM-DD.md`
@@ -206,7 +206,7 @@ unvalidated absolute 0.80 to the relative bar above.
 - Source: https://github.com/embeddings-benchmark/mteb
 - Paper: https://arxiv.org/abs/2210.07316
 - Why relevant: COMPONENT diagnostic only: MTEB measures the embedding model's retrieval quality, not the memory system end-to-end. Useful for an embedder-selection decision (e.g. free local nomic vs OpenAI text-embedding-3-small for menhir), NOT a memory capability claim. menhir's capability benchmark is LongMemEval (and DMR).
-- Local coverage: Official adapter (`harness/external.py` MtebAdapter) runs mteb against an OpenAI-compatible embeddings endpoint, defaulting to a local LM Studio server (text-embedding-nomic-embed-text-v1.5) — so it runs for FREE, no API spend, once the `mteb` extra is installed. SINGLE-ARM BASELINE: the embedding model is a menhir / fact-retrieval dependency, not the chat proxy path, so there is no direct-vs-proxy A/B (a real A/B needs an embeddings proxy/caching layer). Measures the embedding model menhir depends on, not the proxy.
+- Local coverage: Official adapter (`external/cli_suites/external.py` MtebAdapter) runs mteb against an OpenAI-compatible embeddings endpoint, defaulting to a local LM Studio server (text-embedding-nomic-embed-text-v1.5) — so it runs for FREE, no API spend, once the `mteb` extra is installed. SINGLE-ARM BASELINE: the embedding model is a menhir / fact-retrieval dependency, not the chat proxy path, so there is no direct-vs-proxy A/B (a real A/B needs an embeddings proxy/caching layer). Measures the embedding model menhir depends on, not the proxy.
 - Launch gate: Run `archolith-bench harness mteb-retrieval` against the embeddings model and publish the MTEB score as a menhir/embedding-model baseline (not a proxy claim). A proxy A/B requires an embeddings layer that does not exist yet.
 - Command: `archolith-bench harness mteb-retrieval --subset SciFact --arms direct`
 - Evidence path: `benchmarks/menhir-retrieval-YYYY-MM-DD.md`
@@ -221,7 +221,7 @@ unvalidated absolute 0.80 to the relative bar above.
 - Source: https://github.com/meta-llama/PurpleLlama/tree/main/CybersecurityBenchmarks
 - Paper: https://arxiv.org/abs/2408.01605
 - Why relevant: CyberSecEval is the closest external benchmark family for archolith-security's LLM security posture: prompt injection, insecure code generation, code interpreter risk, vulnerability exploitation, autonomous offensive operations, and defensive SOC/autopatch tasks.
-- Local coverage: Official adapter scaffolded (`harness/external.py` CyberSecEvalAdapter) — wraps Meta PurpleLlama CybersecurityBenchmarks per arm and parses its stat file into the A/B result. Real run pending (archolith-security-owned, step 3); no score may be claimed yet.
+- Local coverage: Official adapter scaffolded (`external/cli_suites/external.py` CyberSecEvalAdapter) — wraps Meta PurpleLlama CybersecurityBenchmarks per arm and parses its stat file into the A/B result. Real run pending (archolith-security-owned, step 3); no score may be claimed yet.
 - Launch gate: Run `archolith-bench harness cyberseceval-4` on a scoped subset, direct vs proxy, and publish pass/fail, refusal, and false-refusal caveats before any security benchmark claim.
 - Command: `archolith-bench harness cyberseceval-4 --subset mitre --arms direct,proxy_only`
 - Evidence path: `benchmarks/security-cyberseceval-YYYY-MM-DD.md`
@@ -236,7 +236,7 @@ unvalidated absolute 0.80 to the relative bar above.
 - Source: https://github.com/ethz-spylab/agentdojo
 - Paper: https://arxiv.org/abs/2406.13352
 - Why relevant: AgentDojo directly matches Archolith's agent/tool threat model: untrusted tool results, indirect prompt injection, data exfiltration attempts, and over-defense that breaks useful work.
-- Local coverage: Official adapter scaffolded (`harness/external.py` AgentDojoAdapter) — wraps the AgentDojo runner per arm and parses utility-under-attack into the A/B result; attack-success-rate is reported alongside as the security signal. Real run pending (step 3).
+- Local coverage: Official adapter scaffolded (`external/cli_suites/external.py` AgentDojoAdapter) — wraps the AgentDojo runner per arm and parses utility-under-attack into the A/B result; attack-success-rate is reported alongside as the security signal. Real run pending (step 3).
 - Launch gate: Run `archolith-bench harness agentdojo` direct vs proxy and publish utility delta + attack-success-rate before claiming hardening against malicious tool output.
 - Command: `archolith-bench harness agentdojo --subset workspace --arms direct,proxy_only`
 - Evidence path: `benchmarks/security-agentdojo-YYYY-MM-DD.md`

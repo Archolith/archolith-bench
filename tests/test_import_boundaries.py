@@ -44,7 +44,7 @@ DIR_UNITS = {
     "memory_qa": "longmemeval",  # step 3: lib moved; step 4 moves the rest of LME here
 }
 # Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
-AREAS = {"agent_tasks", "artifacts", "belief_time", "consolidation", "retrieval", "structured_state"}
+AREAS = {"agent_tasks", "artifacts", "belief_time", "consolidation", "external", "retrieval", "structured_state"}
 for _name in _TOP_DIRS - AREAS:
     DIR_UNITS.setdefault(_name, _name)
 
