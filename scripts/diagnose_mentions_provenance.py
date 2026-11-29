@@ -91,6 +91,8 @@ def main() -> None:
     ap.add_argument("--neo4j-password", default="scalarthrowaway")
     ap.add_argument("--neo4j-user", default="neo4j")
     ap.add_argument("--clock-wait-s", type=float, default=90.0)
+    ap.add_argument("--ingest-manifest", default=None,
+                    help="ingestion manifest path (default: ingestion-manifest.json in a fresh run dir)")
     args = ap.parse_args()
 
     assert_not_prod(args.neo4j_uri)
@@ -137,6 +139,20 @@ def main() -> None:
                       f"ss_display={r['ss_display']!r} view_value={r['view_value']!r}")
         else:
             print(f"    (no clock_time scalar_state View within {args.clock_wait_s}s)")
+
+        from archolith_bench.core.evidence import served_menhir_provenance
+        from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+        from archolith_bench.core.ingest_manifest_paths import manifest_path_for
+
+        # The diagnostic namespace is left in place (no teardown), so the graph is kept.
+        write_ingest_manifest_safely(
+            manifest_path_for(None, args.ingest_manifest, area="diagnostics", benchmark="mentions_provenance"),
+            kind="diagnose-mentions-provenance",
+            graph={"kept": True, "namespaces": [ns], "neo4j_uri": args.neo4j_uri},
+            menhir=served_menhir_provenance(menhir_url=args.menhir_url),
+            sections={"inputs": {"menhir_url": args.menhir_url, "statements": list(STATEMENTS)},
+                      "outputs": {"clock_time_views": len(rows)}},
+        )
     finally:
         client.close()
         driver.close()

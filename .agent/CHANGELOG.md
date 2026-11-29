@@ -1,5 +1,22 @@
 # archolith-bench Changelog
 
+## 2026-11-29 - Every ingest path writes the ingestion manifest
+
+- The manifest moved into `core/ingest_manifest.py` (`build_manifest`, `write_ingest_manifest_safely`,
+  `add_snapshot`), with a `kind` and a `graph` section whose `kept` says whether the graph outlives
+  the run. `lib/ingest_manifest.py` is now the LME build's wrapper over it.
+- Wired into the build's `retry-failed`, the cli memory, phase3, scalar-state and bootstrap-hygiene
+  harnesses, sprint v2 (with a census of its served graph), and the live ingest scripts
+  (`scalar_*_live`, `scalar_phase_d`, `diagnose_mentions_provenance`, `probe_phase3_sum_rate`,
+  `probe_rrf_scale`, `run_r1_live`). Scripts take `--ingest-manifest`; the default is
+  `<out stem>.ingestion-manifest.json` (`core/ingest_manifest_paths.py`).
+- `tests/test_ingest_manifest_rule.py` fails on any file that ingests and names no manifest writer
+  or exemption. `ADDING-A-BENCHMARK.md` states the rule; `INTERFACE.md` lists the core names.
+- Not run live: the census and the five scripts that need a live Menhir or Graphiti
+  (`scalar_view_authority_live`, `scalar_leads_authority_live`, `diagnose_mentions_provenance`,
+  `probe_rrf_scale`, `run_r1_live`) are checked only by ruff. Sprint v2's writer is tested
+  directly; the full `_run_v2` was not driven.
+
 ## 2026-11-29 - Ingestion manifest on every LME build (Menhir ADR 0011)
 
 - New `lib/ingest_manifest.py` (`ingest-manifest/1`): one record per built graph with code
@@ -127,20 +144,3 @@ The oracle framework that the intent benchmark reused moved to `archolith_bench/
   `core/ranking/models.py`. `retrieval/oracle/__init__` now exports only oracle-benchmark names.
 - No shims. Tests changed only in import paths; the `("intent", "oracle")` boundary allowlist entry is gone.
 - `menhir oracle` and `menhir intent` outputs match main (oracle differs only in timing fields).
-
-## 2026-11-28 - KU extraction P3: the KU buildout leaves the bench
-
-The knowledge-update buildout now lives in archolith-fixtures (`archolith_fixtures/ku/`,
-`scripts/ku/run_ku.sh`, `results/ku/`).
-- Removed `run_knowledge_update_buildout.sh`, the five KU analysis scripts and `TYPED-VALUE-ARM.md`,
-  `fixtures/longmemeval/knowledge_update_subset.json`, `results/lme-ku-buildout/` and
-  `tests/test_typed_recall_packet_rescore.py`; the `.gitignore` allow-list for the KU results went
-  with them.
-- Tests whose subject moved were deleted (KU fixture gate check, KU wrapper checks, rescore-client
-  facet rows, the canonical-run score test, the checked-in-ledger tests); no surviving assertion changed.
-- `lib/ledger.py`: `--results` is now required on every verb; the `DEFAULT_*` KU paths are gone and
-  the functions take their paths explicitly. `--csv`/`--markdown` still resolve inside `--results`.
-- `INTERFACE.md` and `test_lme_public_interface.py`: `VERB_FACET_MAX` joins the guaranteed
-  `menhir_client` names.
-- CI no longer runs `ledger validate`; only the surface fingerprint report remains.
-

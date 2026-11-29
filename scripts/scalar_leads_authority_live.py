@@ -168,6 +168,8 @@ def main() -> None:
     ap.add_argument("--max-wait-s", type=float, default=180.0)
     ap.add_argument("--settle-s", type=float, default=8.0)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--ingest-manifest", default=None,
+                    help="ingestion manifest path (default: next to --out, else a fresh run dir)")
     args = ap.parse_args()
 
     # Both targets are written to (reset + seed), so both are guarded at
@@ -268,6 +270,23 @@ def main() -> None:
         with open(args.out, "w", encoding="utf-8") as fh:
             json.dump(result, fh, indent=2)
         print(f"  wrote {args.out}")
+
+    from archolith_bench.core.evidence import served_menhir_provenance
+    from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+    from archolith_bench.core.ingest_manifest_paths import manifest_path_for
+
+    # The seeded namespace is left in place (no teardown), so the graph is kept.
+    write_ingest_manifest_safely(
+        manifest_path_for(args.out, args.ingest_manifest,
+                          area="structured_state", benchmark="scalar_leads_authority_live"),
+        kind="scalar-leads-authority-live",
+        graph={"kept": True, "namespaces": [ns], "neo4j_uri": args.neo4j_uri},
+        menhir=served_menhir_provenance(menhir_url=args.menhir_url),
+        sections={"inputs": {"label": args.label, "menhir_url": args.menhir_url,
+                             "slots": [s.attribute for s in SLOTS]},
+                  "outputs": {"materialized": materialized, "leads_proven": leads_proven,
+                              "wrongful_authority": wrongful_authority}},
+    )
     bolt.close()
     sys.exit(_measurement_exit_code(materialized, leads_proven, wrongful_authority))
 

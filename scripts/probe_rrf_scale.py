@@ -115,6 +115,30 @@ async def main() -> None:
             print(f"      {s:.4f}  {name[:55]}")
 
 
+def _write_manifest(manifest: str | None) -> None:
+    sys.path.insert(0, str(REPO_ROOT))
+    from archolith_bench.core.evidence import menhir_code_provenance
+    from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+    from archolith_bench.core.ingest_manifest_paths import manifest_path_for
+
+    # Graphiti-direct ingest into the throwaway Neo4j; the group is left in place, so it is kept.
+    write_ingest_manifest_safely(
+        manifest_path_for(None, manifest, area="retrieval", benchmark="rrf_scale_probe"),
+        kind="graphiti-direct",
+        graph={"kept": True, "namespaces": [GROUP], "neo4j_uri": os.environ.get("NEO4J_URI")},
+        menhir=menhir_code_provenance(),
+        sections={"inputs": {"memories": len(MEMORIES), "model": os.environ.get("OPENAI_CHAT_MODEL")},
+                  "outputs": {"group": GROUP}},
+    )
+
+
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Confirm menhir's recall score scale live.")
+    parser.add_argument("--ingest-manifest", default=None,
+                        help="ingestion manifest path (default: ingestion-manifest.json in a fresh run dir)")
+    cli_args = parser.parse_args()
     _bootstrap_env()
     asyncio.run(main())
+    _write_manifest(cli_args.ingest_manifest)

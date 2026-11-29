@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from archolith_bench.core import ingest_manifest as core
 from archolith_bench.memory_qa.longmemeval.lib import ingest_manifest as im
 from tests.test_build_pipeline import run_build
 
@@ -64,8 +65,8 @@ def test_rows_and_provenance_parts(tmp_path: Path) -> None:
 
 def test_missing_inputs_are_recorded_unavailable(tmp_path: Path) -> None:
     assert im.rows_part(tmp_path / "nope.json")["available"] is False
-    assert im.usage_part(None)["available"] is False
-    usage = im.usage_part(tmp_path / "run_llm_usage.json")
+    assert core.usage_part(None)["available"] is False
+    usage = core.usage_part(tmp_path / "run_llm_usage.json")
     assert usage["available"] is False and "not written" in usage["reason"]
 
 
@@ -81,11 +82,11 @@ def test_census_parses_plain_cypher_output(monkeypatch: pytest.MonkeyPatch) -> N
 
     def fake_run(cmd, env=None, **kwargs):  # noqa: ANN001, ANN003
         seen.append(env)
-        key = next(k for k, q in im.CENSUS_QUERIES.items() if cmd[-1] == q)
+        key = next(k for k, q in core.CENSUS_QUERIES.items() if cmd[-1] == q)
         return SimpleNamespace(returncode=0, stdout=answers[key])
 
-    monkeypatch.setattr(im.subprocess, "run", fake_run)
-    census = im.graph_census("menhir-lme-x", {"LME_NEO4J_PW": "secret"})
+    monkeypatch.setattr(core.subprocess, "run", fake_run)
+    census = core.graph_census("menhir-lme-x", {"LME_NEO4J_PW": "secret"})
     assert census["nodes_total"] == 67924 and census["relationships_total"] == 117224
     assert census["nodes_by_label"] == {"Entity": 12929, "Episodic": 28450}
     assert census["relationships_by_type"] == {"RELATES_TO": 18332}
@@ -94,40 +95,40 @@ def test_census_parses_plain_cypher_output(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def test_census_failure_is_unavailable_not_zero(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(im.subprocess, "run", lambda cmd, **kw: SimpleNamespace(returncode=1, stdout=""))
-    census = im.graph_census("menhir-lme-x", {})
+    monkeypatch.setattr(core.subprocess, "run", lambda cmd, **kw: SimpleNamespace(returncode=1, stdout=""))
+    census = core.graph_census("menhir-lme-x", {})
     assert census["available"] is False and "nodes_total" in census["reason"]
 
 
 def test_package_records_name_their_commit_source(tmp_path: Path) -> None:
     tree = _repo(tmp_path / "graphiti")
-    editable = im._package_record({"installed": True, "version": "0.31.2.post3", "direct_url": {
+    editable = core.package_record({"installed": True, "version": "0.31.2.post3", "direct_url": {
         "url": tree.resolve().as_uri(), "dir_info": {"editable": True}}})
     assert editable["install"] == "editable" and editable["commit"] == _git(tree, "rev-parse", "HEAD")
 
-    vcs = im._package_record({"installed": True, "version": "1", "direct_url": {
+    vcs = core.package_record({"installed": True, "version": "1", "direct_url": {
         "url": "https://github.com/x/y", "vcs_info": {"vcs": "git", "commit_id": "f" * 40}}})
     assert vcs["commit"] == "f" * 40
 
-    wheel = im._package_record({"installed": True, "version": "0.3.12", "direct_url": None,
+    wheel = core.package_record({"installed": True, "version": "0.3.12", "direct_url": None,
                                 "record_sha256": "a" * 64})
     assert wheel["install"] == "index-or-wheel" and wheel["commit"].startswith("unavailable")
     assert wheel["record_sha256"] == "a" * 64  # the content identity a wheel install still has
-    assert im._package_record({"installed": False}) == {"installed": False}
+    assert core.package_record({"installed": False}) == {"installed": False}
 
 
 def test_package_versions_runs_the_serving_interpreter(tmp_path: Path) -> None:
     import sys
 
-    found = im.package_versions(sys.executable, tmp_path)
+    found = core.package_versions(sys.executable, tmp_path)
     # Whatever this interpreter has installed, every package gets a record and nothing raises.
-    assert set(found) == set(im.PACKAGES)
-    assert im.package_versions(str(tmp_path / "no-python.exe"), tmp_path)["available"] is False
+    assert set(found) == set(core.PACKAGES)
+    assert core.package_versions(str(tmp_path / "no-python.exe"), tmp_path)["available"] is False
 
 
 def test_write_then_snapshot_then_rewrite_keeps_snapshots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(im, "graph_census", lambda container, env: {"available": True, "nodes_total": 1})
-    monkeypatch.setattr(im, "package_versions", lambda py, root: {"archolith-menhir": {"installed": False}})
+    monkeypatch.setattr(core, "graph_census", lambda container, env: {"available": True, "nodes_total": 1})
+    monkeypatch.setattr(core, "package_versions", lambda py, root: {"archolith-menhir": {"installed": False}})
     menhir, bench = _repo(tmp_path / "menhir"), _repo(tmp_path / "bench")
     out = tmp_path / "ingestion-manifest-c.json"
     argv = ["write", "--out", str(out), "--provenance", str(_provenance(tmp_path / "graph-provenance-c.json")),
@@ -136,10 +137,14 @@ def test_write_then_snapshot_then_rewrite_keeps_snapshots(tmp_path: Path, monkey
             "--neo4j-image", "neo4j:5.26-community", "--embed-model", "text-embedding-3-small"]
     assert im.main(argv) == 0
     doc = json.loads(out.read_text(encoding="utf-8"))
-    assert doc["schema_version"] == im.SCHEMA_VERSION
-    assert doc["code"]["menhir_checkout"]["commit"] == _git(menhir, "rev-parse", "HEAD")
+    assert doc["schema_version"] == core.SCHEMA_VERSION and doc["kind"] == "lme-build"
+    assert doc["code"]["menhir"]["commit"] == _git(menhir, "rev-parse", "HEAD")
+    assert doc["code"]["menhir"]["source"] == "checkout"
+    assert doc["graph"]["kept"] is True and doc["graph"]["census"]["nodes_total"] == 1
+    assert doc["graph"]["namespaces"] == ["lme-q1", "lme-q2"]
+    assert doc["ingest"]["item_count"] == 2 and doc["graph_provenance"]["attempt_count"] == 2
     assert doc["llm_usage"]["available"] is False
-    assert set(doc["unavailable"]) == set(im.UNAVAILABLE)
+    assert set(doc["unavailable"]) == set(core.UNAVAILABLE)
 
     archive = tmp_path / "snap.tar.gz"
     archive.write_bytes(b"graph")
@@ -164,3 +169,45 @@ def test_build_writes_the_manifest_after_phase_end(tmp_path: Path, monkeypatch: 
 def test_manifest_failure_does_not_fail_a_finished_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     b = run_build(tmp_path, monkeypatch, failing="ingest_manifest.py")
     assert b.error is None and b.result == 0
+
+
+def test_core_requires_kept_and_protects_shared_sections(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="kept"):
+        core.build_manifest(kind="x", graph={})
+    with pytest.raises(ValueError, match="shared"):
+        core.build_manifest(kind="x", graph={"kept": False}, sections={"graph": {}})
+    doc = core.build_manifest(kind="memory-harness", graph={"kept": False, "namespaces": ["a"]},
+                              sections={"inputs": {"limit": 1}})
+    assert doc["code"]["packages"]["available"] is False  # Menhir not launched by this run
+    assert doc["code"]["menhir"]["available"] is False and doc["inputs"] == {"limit": 1}
+
+
+def test_safe_writer_warns_instead_of_raising(tmp_path: Path, capsys) -> None:
+    assert core.write_ingest_manifest_safely(tmp_path / "m.json", kind="x", graph={}) is None
+    assert "ingestion manifest not written" in capsys.readouterr().err
+
+
+def test_retry_failed_rewrites_the_manifest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.test_lme_retry_failed import run_retry
+
+    b = run_retry(tmp_path, monkeypatch)
+    assert b.error is None and b.result == 0
+    phase_end = max(i for i, e in enumerate(b.order) if "phase-end" in e and "retry-failed" in e)
+    manifest = next(i for i, e in enumerate(b.order) if "ingest_manifest.py write" in e)
+    assert phase_end < manifest
+
+
+def test_rewrite_keeps_snapshots_only_for_the_same_graph(tmp_path: Path, capsys) -> None:
+    out = tmp_path / "m.json"
+    graph = {"kept": True, "neo4j_container": "menhir-lme-a", "volume": "v"}
+    core.write_ingest_manifest(out, kind="lme-build", graph=dict(graph))
+    archive = tmp_path / "snap.tar.gz"
+    archive.write_bytes(b"g")
+    core.add_snapshot(out, archive, "base")
+
+    core.write_ingest_manifest(out, kind="lme-build", graph=dict(graph))  # resume: same graph
+    assert [s["label"] for s in core.read_json(out)["snapshots"]] == ["base"]
+
+    core.write_ingest_manifest(out, kind="lme-build", graph={**graph, "neo4j_container": "menhir-lme-b"})
+    assert core.read_json(out)["snapshots"] == []  # another graph must not inherit them
+    assert "different graph" in capsys.readouterr().err

@@ -196,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--candidate-k", type=int, default=50)
     parser.add_argument("--out", default=None,
                         help="where to write the JSON artifact (default: results/retrieval/r1/<run_id>/r1_live_run.json)")
+    parser.add_argument("--ingest-manifest", default=None,
+                        help="ingestion manifest path (default: next to --out, else beside the artifact)")
     args = parser.parse_args(argv)
 
     fixture_path = Path(args.fixture)
@@ -223,6 +225,24 @@ def main(argv: list[str] | None = None) -> int:
     with open(out_path, "w", encoding="utf-8") as handle:
         json.dump(artifact, handle, indent=2, sort_keys=True)
     print(f"\nwrote artifact: {out_path}")
+
+    from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+    from archolith_bench.core.ingest_manifest_paths import manifest_path_for
+
+    # Graphiti-direct seed into the throwaway Neo4j; the group is cleared before seeding but
+    # nothing removes it afterwards, so it is kept.
+    write_ingest_manifest_safely(
+        manifest_path_for(args.out, args.ingest_manifest, area="retrieval", benchmark="r1")
+        if args.out or args.ingest_manifest else out_path.parent / "ingestion-manifest.json",
+        kind="graphiti-direct",
+        graph={"kept": True, "namespaces": [GROUP], "neo4j_uri": THROWAWAY_URI},
+        menhir=artifact.get("menhir"),
+        sections={"inputs": {"fixture": fixture.name, "fixture_path": str(fixture_path),
+                             "memories": len(fixture.memories), "queries": len(fixture.queries),
+                             "k": args.k, "candidate_k": args.candidate_k,
+                             "model": os.environ.get("OPENAI_CHAT_MODEL")},
+                  "outputs": {"artifact": str(out_path)}},
+    )
     return 0
 
 

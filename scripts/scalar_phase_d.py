@@ -45,6 +45,8 @@ def main() -> None:
                     help="once target is reached OR growth stalls, wait this long with NO new View "
                          "before scoring, so a slot that materializes late is never read as absent")
     ap.add_argument("--out", default=None, help="write the full JSON result here")
+    ap.add_argument("--ingest-manifest", default=None,
+                    help="ingestion manifest path (default: next to --out, else a fresh run dir)")
     args = ap.parse_args()
 
     # Both targets are written to (reset + seed), so both are guarded at
@@ -126,6 +128,22 @@ def main() -> None:
             json.dump(phase_d_result_to_dict(result), f, indent=2, ensure_ascii=False)
         print(f"\nfull result -> {args.out}")
 
+    from archolith_bench.core.evidence import served_menhir_provenance
+    from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+    from archolith_bench.core.ingest_manifest_paths import manifest_path_for
+
+    # The seeded namespace is left in place (no teardown), so the graph is kept.
+    write_ingest_manifest_safely(
+        manifest_path_for(args.out, args.ingest_manifest,
+                          area="structured_state", benchmark="scalar_phase_d"),
+        kind="scalar-phase-d",
+        graph={"kept": True, "namespaces": [ns], "neo4j_uri": args.neo4j_uri},
+        menhir=served_menhir_provenance(menhir_url=args.menhir_url),
+        sections={"inputs": {"menhir_url": args.menhir_url, "cases": len(cases),
+                             "episodes_seeded": len(_seed_prompts(cases))},
+                  "outputs": {"views_materialized": len(views),
+                              "controls_clean": m["controls_clean"]}},
+    )
     bolt.close()
     # exit non-zero if a control was violated (a real Phase D failure), else 0
     sys.exit(1 if not m["controls_clean"] else 0)

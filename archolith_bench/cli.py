@@ -154,6 +154,32 @@ def _served_provenance_for(args: argparse.Namespace) -> dict:
     return prov
 
 
+def _write_run_ingest_manifest(
+    out_path: Path | str,
+    *,
+    kind: str,
+    kept: bool,
+    namespaces: list[str],
+    menhir: dict | None,
+    inputs: dict,
+    outputs: dict | None = None,
+) -> Path | None:
+    """Write ``<out stem>.ingestion-manifest.json`` next to a run's evidence file (never fails the run).
+
+    Named after the evidence file so runs sharing a results directory keep separate manifests.
+    """
+    from .core.ingest_manifest import write_ingest_manifest_safely
+    from .core.ingest_manifest_paths import manifest_path_for
+
+    return write_ingest_manifest_safely(
+        manifest_path_for(out_path, area="", benchmark=""),
+        kind=kind,
+        graph={"kept": kept, "namespaces": list(namespaces)},
+        menhir=menhir,
+        sections={"inputs": inputs, "outputs": outputs or {}},
+    )
+
+
 def _stamp_served_provenance(out_path: Path, prov: dict, output_format: str) -> None:
     """Add ``menhir_provenance`` to an already-written evidence file (JSON key / markdown section)."""
     out_path = Path(out_path)
@@ -1103,6 +1129,14 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
     served_prov = _served_provenance_for(args)
     _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
+    # run_phase3 purges its namespace at the end (cleanup defaults on), so the graph is not kept.
+    _write_run_ingest_manifest(
+        out_path, kind="phase3-harness", kept=False, namespaces=[result.namespace],
+        menhir=served_prov,
+        inputs={"benchmark_id": adapter.benchmark_id, "menhir_url": source_label,
+                "cases": len(result.cases), "scenarios": len(scenario_results)},
+        outputs={"verdict": bool(result.verdict), "evidence": str(out_path)},
+    )
 
     result_data = phase3_result_to_dict(result, scenario_suite_data)
     result_data["menhir_provenance"] = served_prov
@@ -1220,6 +1254,15 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
     served_prov = _served_provenance_for(args)
     _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
+    # The seeded namespace is purged unless --scalar-no-cleanup keeps it.
+    _write_run_ingest_manifest(
+        out_path, kind="scalar-state-harness",
+        kept=bool(getattr(args, "scalar_no_cleanup", False)), namespaces=[result.namespace],
+        menhir=served_prov,
+        inputs={"benchmark_id": adapter.benchmark_id, "menhir_url": source_label,
+                "neo4j_uri": neo4j_label, "fixture": fixture_name, "cases": len(cases)},
+        outputs={"verdict": bool(result.verdict), "evidence": str(out_path)},
+    )
 
     result_data = scalar_state_result_to_dict(result)
     result_data["menhir_provenance"] = served_prov
@@ -1442,6 +1485,20 @@ def _run_harness(args: argparse.Namespace) -> None:
     if served_prov is not None:
         _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
+    if is_memory(adapter) and not getattr(args, "recall_only", False):
+        _write_run_ingest_manifest(
+            out_path, kind="memory-harness",
+            # A dry-run reset only prints, so the graph survives it.
+            kept=bool(getattr(args, "dry_run_menhir_reset", False)) or not args.confirm_menhir_reset,
+            namespaces=[getattr(args, "namespace_template", "lme-{question_id}")],
+            menhir=served_prov,
+            inputs={"benchmark_id": adapter.benchmark_id, "menhir_url": args.menhir_url,
+                    "subset": args.subset, "limit": args.limit, "model": args.model,
+                    "arms": list(mem_arms), "namespace_template": getattr(
+                        args, "namespace_template", "lme-{question_id}")},
+            outputs={"items_by_arm": {arm: r.n for arm, r in ab.arms.items()},
+                     "evidence": str(out_path)},
+        )
     ab_data = ab_result_to_dict(ab)
     if served_prov is not None:
         ab_data["menhir_provenance"] = served_prov
@@ -1705,6 +1762,14 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
         _resolve_default_out(args)
         menhir_suite.write_json_artifact(artifact, args.out)
         print(f"\nwrote artifact: {args.out}")
+        # The runner resets its random per-workspace namespaces in a finally before returning,
+        # so the graph is gone and the namespace names are not visible here.
+        _write_run_ingest_manifest(
+            args.out, kind="bootstrap-hygiene", kept=False, namespaces=[],
+            menhir=artifact["menhir_provenance"],
+            inputs={"menhir_url": args.menhir_url, "fixture": artifact.get("fixture")},
+            outputs={"passed": bool(artifact.get("passed")), "artifact": str(args.out)},
+        )
         if not artifact.get("passed"):
             sys.exit(2)
         return

@@ -285,17 +285,20 @@ attempt's `begin` marks it `interrupted`. That is a fact worth seeing, not an er
 
 ## Ingestion manifest (Menhir ADR 0011)
 
-After a successful ingest, while Neo4j still serves the graph, the build writes
-`$LME_RESULTS_DIR/ingestion-manifest-<container>.json` (`lib/ingest_manifest.py`, schema
-`ingest-manifest/1`). It is the per-graph record ADR 0011 section 7 asks for:
+After a successful ingest, and again after `retry-failed`, while Neo4j still serves the graph,
+the build writes `$LME_RESULTS_DIR/ingestion-manifest-<container>.json` (`lib/ingest_manifest.py`,
+schema `ingest-manifest/1`, `kind: lme-build`). It is the per-graph record ADR 0011 section 7 asks
+for. The shared parts come from `archolith_bench/core/ingest_manifest.py`, which every bench and
+fixtures ingest path calls (see "Every ingest writes a manifest" in `ADDING-A-BENCHMARK.md`); the
+build adds `services`, `graph_provenance` and `ingest`:
 
 | Part | Contents |
 |---|---|
 | `code` | Menhir and bench checkout commit and dirty flag; `archolith-menhir` and `archolith-graphiti-core` versions from the serving venv, their commit when pip recorded one (VCS or editable install), and a `record_sha256` of each package's installed-file list, which pins a wheel install that has no commit |
-| `services` | Neo4j container and image, embedding model, reranker provider |
+| `graph` | `kept` (does the graph outlive the run), Neo4j container, image and volume, namespaces, and `census`: whole-graph node counts by label, relationship counts by type, Entity embedding size (read-only `cypher-shell`) |
+| `services` | embedding model, reranker provider |
 | `graph_provenance` | path and sha256 of `graph-provenance-<container>.json`, its identity, latest attempt and ingest phase |
 | `ingest` | per-question manifest: item count, question types, namespaces, and totals (turns, episodes, TurnEvidence, TypedAssertion, Views, LLM tasks) |
-| `graph_census` | whole-graph node counts by label, relationship counts by type, Entity embedding size (read-only `cypher-shell`) |
 | `llm_usage` | `run_llm_usage.json` (calls, tokens, cost), when the build wrote one |
 | `snapshots` | preserved archives, added with `ingest_manifest.py add-snapshot <manifest> <archive> --label L` |
 | `unavailable` | what ADR 0011 asks for that Menhir does not capture (raw extraction payloads, per-call sampling settings, `system_fingerprint`, rejected merge candidates) |

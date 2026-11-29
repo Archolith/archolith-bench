@@ -649,6 +649,8 @@ def retry_failed(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
               "--drain-timeout", timeout], env=env)
         # Success path only: a failed retry leaves the phase `started`, which the next begin marks interrupted.
         _run([py, tool, "phase-end", provenance, "--phase", "retry-failed", "--status", "completed"], env=env)
+        # A retry re-enriches (and pays for) part of the graph, so the manifest is rewritten.
+        write_ingest_manifest(s, env, provenance)
     log("retry pass complete.")
     return 0
 
@@ -787,7 +789,7 @@ def post_ingest(s: dict[str, str], env: dict[str, str], provenance: str) -> None
 
 
 def write_ingest_manifest(s: dict[str, str], env: dict[str, str], provenance: str) -> None:
-    """ADR 0011 ingestion manifest, while Neo4j still serves the graph (its census reads it).
+    """ADR 0011 ingestion manifest (core.ingest_manifest), while Neo4j still serves the graph.
 
     A warning, not a failure: the ingest has already completed and been paid for.
     """
@@ -798,7 +800,8 @@ def write_ingest_manifest(s: dict[str, str], env: dict[str, str], provenance: st
            "--provenance", provenance, "--rows", s["LME_MANIFEST_PATH"],
            "--menhir-py", s["MENHIR_FRONTIER_PY"], "--menhir-root", s["MENHIR_FRONTIER"],
            "--bench-root", s["BENCH_DIR"], "--neo4j-container", s["LME_NEO4J_NAME"],
-           "--neo4j-image", s["LME_NEO4J_IMAGE"], "--embed-model", s.get("LME_EMBED_MODEL", ""),
+           "--neo4j-image", s["LME_NEO4J_IMAGE"], "--neo4j-volume", s.get("LME_NEO4J_VOL", ""),
+           "--menhir-url", s.get("MENHIR_URL", ""), "--embed-model", s.get("LME_EMBED_MODEL", ""),
            "--reranker-provider", env.get("GRAPHITI_RERANKER_PROVIDER", "")]
     if usage.is_file():
         cmd += ["--llm-usage", usage.as_posix()]

@@ -30,6 +30,23 @@ archolith-mcp-audit, or whatever the result is credited to.
   shaping settings are in run provenance, the README says the score is product plus shaping, and
   a shaping-off arm exists (`builds/no-shaping.yaml`).
 
+## Every ingest writes a manifest (Menhir ADR 0011)
+
+A paid ingest is only reusable if the next run can tell what built it. Any path that ingests into
+a Menhir graph calls `core.ingest_manifest.write_ingest_manifest_safely(out, kind=..., graph={"kept":
+..., "namespaces": [...]}, menhir=<its provenance>, sections={...})` once the ingest finishes.
+
+- `graph.kept` says whether the graph outlives the run. Set it from the run's real cleanup, not a
+  guess: a run that resets its namespaces records `False`.
+- Pass `census=True` with the Neo4j container (`graph.neo4j_container`) when the run serves the
+  graph itself; pass `menhir_py`/`menhir_root` when it launched the Menhir tree, so package versions
+  are probed. Anything not known is recorded as unavailable with a reason, never guessed.
+- Name the file after the run's evidence (`<out stem>.ingestion-manifest.json`, see
+  `core/ingest_manifest_paths.py`) so runs sharing a directory keep separate manifests.
+- A manifest failure is a warning; it never fails a finished ingest.
+- `tests/test_ingest_manifest_rule.py` scans for ingest calls and fails on a file that names no
+  manifest writer and is not exempt with a reason.
+
 ## Where things go
 
 ```

@@ -154,6 +154,33 @@ def preflight_cap_usd(*, sessions: int, est_usd_per_session: float | None, paral
     return round(sessions * est_usd_per_session * 1.25 + parallel * reserve_usd, 2)
 
 
+def _write_sprint_ingest_manifest(run_path: Path, args: argparse.Namespace, provenance: dict,
+                                  report: dict) -> Path | None:
+    """The sprint's agents wrote memories into the served Menhir's graph; record that ingest.
+
+    Called while the served Menhir (and its named Neo4j container) is still up so the census can
+    read the graph. The graph outlives the run, so it is kept.
+    """
+    from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+
+    graph = graph_settings(args.graph, dict(os.environ))
+    return write_ingest_manifest_safely(
+        run_path / "ingestion-manifest.json",
+        kind="sprint-v2",
+        graph={"kept": True, "namespaces": [], "neo4j_container": graph["neo4j_name"],
+               "bolt": graph["bolt"]},
+        menhir=provenance,
+        census=True,
+        sections={"inputs": {"fixture": provenance.get("fixture_path"),
+                             "fixture_sha256": provenance.get("fixture_sha256"),
+                             "arms": args.arms, "repeats": args.repeats, "model": args.model,
+                             "server_chat_model": args.server_chat_model,
+                             "run_id": provenance.get("run_id")},
+                  "outputs": {"report": str(run_path / "report.json"),
+                              "stopped_early": report["campaign"]["stopped_early"]}},
+    )
+
+
 def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
     arms = tuple(a.strip() for a in args.arms.split(",") if a.strip()) if args.arms else V2_ARMS
     live = bool(args.live and not args.dry_run)
@@ -308,6 +335,8 @@ def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
             failed = bool(stop)
         finally:
             progress.finish(failed=failed)
+        if live and args.serve and args.graph:
+            _write_sprint_ingest_manifest(rd.path, args, provenance, report)
     (rd.path / "report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _print_v2(report)
     print(f"\nwrote run dir: {rd.path}")

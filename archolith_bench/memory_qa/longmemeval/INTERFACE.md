@@ -75,3 +75,4 @@ archolith-fixtures change.
 | `archolith_bench.core.openai_flex` | `run_flex` |
 | `archolith_bench.core.serve` | `served_tree` |
 | `archolith_bench.core.evidence` | `checkout_state`, `served_menhir_provenance`, `served_menhir_commit_label` |
+| `archolith_bench.core.ingest_manifest` | `write_ingest_manifest_safely`, `write_ingest_manifest`, `build_manifest`, `file_ref`, `add_snapshot`, `SCHEMA_VERSION` |

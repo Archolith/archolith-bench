@@ -182,6 +182,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--k", type=int, default=3, help="Consolidation k (self-consistency samples)")
     p.add_argument("--api-key", default=None,
                    help="Menhir bearer; default resolves MENHIR_AGENT_KEY / MENHIR_API_KEY (empty ok)")
+    p.add_argument("--ingest-manifest", default=None,
+                   help="ingestion manifest path (default: ingestion-manifest.json in a fresh run dir)")
     args = p.parse_args(argv)
 
     key = args.api_key or os.getenv("MENHIR_AGENT_KEY") or os.getenv("MENHIR_API_KEY") or ""
@@ -191,8 +193,27 @@ def main(argv: list[str] | None = None) -> int:
     client = Phase3MenhirClient(args.menhir_url, api_key=key)
     try:
         if args.fixture == "sum":
-            return run_sum(client, args.n, args.label, args.k, args.variant)
-        return run_count_spend(client, args.n, args.label, args.k)
+            rc = run_sum(client, args.n, args.label, args.k, args.variant)
+            ns_pattern = f"sumrate-{args.label}-*"
+        else:
+            rc = run_count_spend(client, args.n, args.label, args.k)
+            ns_pattern = f"cvs-{args.label}-*"
+        from archolith_bench.core.evidence import served_menhir_provenance
+        from archolith_bench.core.ingest_manifest import write_ingest_manifest_safely
+        from archolith_bench.core.ingest_manifest_paths import manifest_path_for
+
+        # Fresh namespaces per iteration are never reset, so the graph is kept.
+        write_ingest_manifest_safely(
+            manifest_path_for(None, args.ingest_manifest, area="consolidation", benchmark="phase3_sum_rate"),
+            kind="phase3-sum-rate-probe",
+            graph={"kept": True, "namespaces": [ns_pattern]},
+            menhir=served_menhir_provenance(menhir_url=args.menhir_url),
+            sections={"inputs": {"menhir_url": args.menhir_url, "fixture": args.fixture,
+                                 "variant": args.variant, "n": args.n, "k": args.k,
+                                 "label": args.label},
+                      "outputs": {"exit_code": rc}},
+        )
+        return rc
     finally:
         close = getattr(client, "close", None)
         if callable(close):
