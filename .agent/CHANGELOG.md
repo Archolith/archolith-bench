@@ -1,5 +1,15 @@
 # archolith-bench Changelog
 
+## 2026-11-29 - A bad --run-id fails before the run; CI drops py3.11
+
+- `--run-id` is checked when the arguments are parsed, and the harness resolves its run dir before
+  `run_ab`, so a malformed or taken run id no longer runs the whole (paid) benchmark first. The four
+  `test_run_id_must_be_a_plain_name` cases took 175s of the 7-minute local suite (each ran the
+  benchmark against an unreachable proxy); they now take milliseconds. Test:
+  `tests/test_run_id_fails_before_run.py`.
+- CI tests only Python 3.12: the pinned Menhir source uses 3.12 syntax, so the 3.11 lane could only
+  fail. `pyproject.toml` still says `requires-python = ">=3.11"`.
+
 ## 2026-11-29 - Ingestion manifests record what happened (composition audit CF-001..CF-008, CF-013)
 
 - `core.ingest_manifest.IngestLedger`: ingest code records each namespace it writes and each reset's
@@ -139,12 +149,3 @@ Layout rule 6 for the Menhir ladders and their scripts (design:
   skipped silently by `tests/conftest.py` before; a new step fails the job if Menhir is not importable.
 - Menhir pin bumped from f145640f (2026-09-07) to 7050cdd8 (2026-11-28). At the old pin three
   engineering_evidence tests fail (`depth_truncated`); at the new pin the suite is 2446 passed, 18 skipped.
-
-## 2026-11-28 - Reorg step 6b: import boundaries enforced
-
-- `memory_qa/longmemeval/dashboard.py` moved to `archolith_bench/dashboard.py`, an exempt
-  orchestrator like `cli.py`: it renders LME runs and the scalar viewer. Only import paths changed
-  (`cli.py`, `test_dashboard.py`, `test_scalar_viewer.py`, two docs).
-- `tests/test_import_boundaries.py`: the allowlist is empty, and a new `test_allowlist_is_empty`
-  keeps it so. Any import from one benchmark into another now fails. `harness/__init__.py` stays
-  exempt as the public facade archolith-fixtures imports.

@@ -27,6 +27,16 @@ from .core.scenario import Scenario, list_scenarios
 _PROXY_DEFAULT_ARMS = "direct,proxy_only,proxy_plus_filter"
 
 
+_RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _run_id_arg(value: str) -> str:
+    """argparse type for --run-id: a plain directory name, checked before any work starts."""
+    if not _RUN_ID_RE.fullmatch(value):
+        raise argparse.ArgumentTypeError(f"must match {_RUN_ID_RE.pattern}: {value!r}")
+    return value
+
+
 def _add_common_proxy_args(parser: argparse.ArgumentParser) -> None:
     """Add shared arguments for proxy and stack subcommands.
 
@@ -284,7 +294,7 @@ def main(argv: list[str] | None = None) -> None:
     proxy_p.add_argument("--budgets", type=str, default=None,
                          help="Comma-separated budgets for matrix run (e.g., 4000,8000,15000)")
     proxy_p.add_argument("--resume", action="store_true", help="Resume from last checkpoint")
-    proxy_p.add_argument("--run-id", default=None,
+    proxy_p.add_argument("--run-id", default=None, type=_run_id_arg,
                          help="Run dir name under results/context_proxy/proxy/; required by --resume "
                               "unless --output-dir is given")
     proxy_p.add_argument("--experiment", type=str, default=None,
@@ -445,7 +455,7 @@ def main(argv: list[str] | None = None) -> None:
     harness_p.add_argument("--output-dir", type=Path, default=None,
                            help="Output directory for evidence and checkpoints "
                                 "(default: a fresh results/<area>/<benchmark>/<run_id>/)")
-    harness_p.add_argument("--run-id", default=None,
+    harness_p.add_argument("--run-id", default=None, type=_run_id_arg,
                            help="Run dir name under results/<area>/<benchmark>/; required by "
                                 "--resume unless --output-dir is given")
     harness_p.add_argument("--out", type=Path, default=None,
@@ -1499,6 +1509,8 @@ def _run_harness(args: argparse.Namespace) -> None:
             results_fixtures=results_fixtures,
         )
     else:
+        # Resolve the run dir first: a bad or taken --run-id must fail before the run, not after it.
+        _harness_out_path(args, adapter)
         ab = run_ab(
             adapter,
             arms=arms,
@@ -1695,7 +1707,6 @@ def _run_ports(args: argparse.Namespace) -> None:
         print(render(entries, show_all=args.show_all))
 
 
-_RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def _resolve_output_dir(args: argparse.Namespace, area: str, benchmark: str) -> Path:

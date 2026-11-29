@@ -2,6 +2,15 @@
 
 Entries older than the 10 kept in `.agent/CHANGELOG.md`, newest first.
 
+## 2026-11-28 - Reorg step 6b: import boundaries enforced
+
+- `memory_qa/longmemeval/dashboard.py` moved to `archolith_bench/dashboard.py`, an exempt
+  orchestrator like `cli.py`: it renders LME runs and the scalar viewer. Only import paths changed
+  (`cli.py`, `test_dashboard.py`, `test_scalar_viewer.py`, two docs).
+- `tests/test_import_boundaries.py`: the allowlist is empty, and a new `test_allowlist_is_empty`
+  keeps it so. Any import from one benchmark into another now fails. `harness/__init__.py` stays
+  exempt as the public facade archolith-fixtures imports.
+
 ## 2026-11-28 - Reorg step 6a: shared ranking core
 
 The oracle framework that the intent benchmark reused moved to `archolith_bench/core/ranking/`

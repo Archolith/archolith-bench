@@ -37,7 +37,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.11", "3.12"]
+        # 3.12 only: the pinned Menhir source uses 3.12 syntax (PEP 695 generics), so it cannot be
+        # imported on 3.11 and that lane can only fail.
+        python-version: ["3.12"]
         # The suite writes through the system temp dir; Windows is the platform
         # where that has actually broken, so it needs a real leg rather than a
         # docs note. One version is enough -- this leg guards path/temp
