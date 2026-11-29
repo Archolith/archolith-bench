@@ -16,12 +16,12 @@ Promotion gate (`promotion_gate.graduates`): intent beats the oracle default, sh
 
 **Entry points.**
 - CLI: `archolith-bench menhir intent [fixture] [--out ...]` (offline, deterministic).
-- Script: `python scripts/run_intent_bench.py [fixture_path] [--out results/intent_run.json] [--scorer lexical|lmstudio|openai]`. The `lmstudio` and `openai` scorers need a live embedder.
+- Script: `python scripts/run_intent_bench.py [fixture_path] [--out PATH] [--scorer lexical|lmstudio|openai]`. The `lmstudio` and `openai` scorers need a live embedder.
 
 **Fixtures.** Bundled in `fixtures/`; `DEFAULT_FIXTURE` in `models.py` names `intent_floor_corpus.json`.
 - `intent_floor_corpus.json`: one topic (the source-aware floor recall change), seven artifacts across roles, semantic overlap held roughly flat.
 - `intent_multi_topic_corpus.json`: four Menhir topics, 28 memories, 28 queries, 4 no-harm queries. Artifact text is identical within a topic so only the content role differs.
 
-**Results.** `results/intent_run.json` by default (`--out`).
+**Results.** A fresh `results/retrieval/intent/<run_id>/intent_run.json` by default; an explicit `--out` is used as given.
 
 **Tests.** `tests/test_intent_oracle.py`.

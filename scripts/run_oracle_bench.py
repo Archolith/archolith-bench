@@ -5,7 +5,7 @@ oracle sum (E) and the one-pass log-space role-logit combiner (F, the R7 killer
 baseline), and prints the promotion-gate verdict.
 
 Usage:
-    python scripts/run_oracle_bench.py [fixture_path] [--out results/oracle_run.json] [--no-traces]
+    python scripts/run_oracle_bench.py [fixture_path] [--out PATH] [--no-traces]
 
 Defaults to the bundled DEMO fixture (`archolith_bench/retrieval/oracle/fixtures/oracle_demo.json`) — a
 smoke/illustration corpus, not the benchmark fixture.
@@ -67,7 +67,8 @@ def _print_table(artifact: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the R4-R7 oracle ladder over a fixture.")
     parser.add_argument("fixture", nargs="?", default=str(DEFAULT_FIXTURE), help="path to an oracle fixture JSON")
-    parser.add_argument("--out", default="results/oracle_run.json", help="where to write the full JSON artifact")
+    parser.add_argument("--out", default=None,
+                        help="where to write the JSON artifact (default: results/retrieval/oracle/<run_id>/oracle_run.json)")
     parser.add_argument("--no-traces", action="store_true", help="omit per-candidate packet traces from the artifact")
     parser.add_argument("--ablate", action="store_true", help="also print the R7.5 oracle-ablation contribution matrix")
     args = parser.parse_args(argv)
@@ -93,7 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.ablate:
         _print_ablation(fixture)
 
-    out_path = Path(args.out)
+    from archolith_bench.core.rundir import new_run_dir
+
+    out_path = Path(args.out) if args.out else new_run_dir("retrieval", "oracle") / "oracle_run.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w") as handle:
         json.dump(artifact, handle, indent=2, sort_keys=True)

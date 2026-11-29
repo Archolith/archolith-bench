@@ -43,7 +43,8 @@ def _print_table(artifact: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the R3 exhaustion (rung E) ladder.")
     parser.add_argument("fixture", nargs="?", default=str(DEFAULT_FIXTURE))
-    parser.add_argument("--out", default="results/r3_exhaustion_run.json")
+    parser.add_argument("--out", default=None,
+                        help="where to write the JSON artifact (default: results/belief_time/r3/<run_id>/r3_exhaustion_run.json)")
     args = parser.parse_args(argv)
 
     fixture_path = Path(args.fixture)
@@ -54,7 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     artifact = ExhaustionSessionRunner(SessionFixture.from_file(fixture_path)).run()
     _print_table(artifact)
 
-    out_path = Path(args.out)
+    from archolith_bench.core.rundir import new_run_dir
+
+    out_path = Path(args.out) if args.out else new_run_dir("belief_time", "r3") / "r3_exhaustion_run.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as h:
         json.dump(artifact, h, indent=2, sort_keys=True)

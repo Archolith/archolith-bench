@@ -4,11 +4,38 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
 
 STAGE_NAMES = ("search", "answers", "judged")
+
+_PKG_ROOT = Path(__file__).resolve().parents[1]
+
+
+def new_run_dir(area: str, benchmark: str, *, root: Path = Path("results"),
+                check_package: bool = True) -> Path:
+    """Create a fresh `root/<area>/<benchmark>/<UTC time>-<6 hex>/` (layout rule 6).
+
+    The directory is created with exist_ok=False, so a default run can never write into
+    an earlier run's directory. `check_package` refuses an area/benchmark pair that is not
+    a real `archolith_bench/<area>/<benchmark>/` package, so the layout cannot drift.
+    """
+    if check_package and not (_PKG_ROOT / area / benchmark / "__init__.py").is_file():
+        raise ValueError(f"not a benchmark package: archolith_bench/{area}/{benchmark}")
+    parent = Path(root) / area / benchmark
+    parent.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    for _ in range(8):
+        path = parent / f"{stamp}-{secrets.token_hex(3)}"
+        try:
+            path.mkdir(exist_ok=False)
+        except FileExistsError:
+            continue
+        return path
+    raise FileExistsError(f"could not create a fresh run dir under {parent}")
 
 
 class RunConfigMismatch(RuntimeError):

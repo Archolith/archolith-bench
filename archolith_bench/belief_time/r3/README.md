@@ -32,10 +32,10 @@
 
 | Sub-ladder | Command | Default `--out` |
 |---|---|---|
-| Belief currentness | `archolith-bench menhir r3-belief [fixture]` | `results/r3_run.json` |
-| Session / exhaustion | `python scripts/run_r3_exhaustion_bench.py [fixture.json]` | `results/r3_exhaustion_run.json` |
-| Structural | `python scripts/run_r3_structural_bench.py [fixture.json]` | `results/r3_structural_run.json` |
-| Temporal | `python scripts/run_r3_temporal_bench.py [fixture.json]` | `results/r3_temporal_run.json` |
+| Belief currentness | `archolith-bench menhir r3-belief [fixture]` | `results/belief_time/r3/<run_id>/r3_run.json` |
+| Session / exhaustion | `python scripts/run_r3_exhaustion_bench.py [fixture.json]` | `results/belief_time/r3/<run_id>/r3_exhaustion_run.json` |
+| Structural | `python scripts/run_r3_structural_bench.py [fixture.json]` | `results/belief_time/r3/<run_id>/r3_structural_run.json` |
+| Temporal | `python scripts/run_r3_temporal_bench.py [fixture.json]` | `results/belief_time/r3/<run_id>/r3_temporal_run.json` |
 
 The scripts are old wrappers; step 5 of the reorg retires them. The `results/<area>/<benchmark>/<run_id>/` layout comes in a later reorg step.
 

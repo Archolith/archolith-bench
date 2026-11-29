@@ -1,5 +1,17 @@
 # archolith-bench Changelog
 
+## 2026-11-29 - Reorg step 7a: ladders write fresh run dirs
+
+Layout rule 6 for the Menhir ladders and their scripts (design:
+`archolith-bench-results-layout-step7-design-2026-11-29.md` in the workspace plans).
+- New `core/rundir.new_run_dir(area, benchmark)` creates `results/<area>/<benchmark>/<UTC time>-<6 hex>/`
+  with `exist_ok=False`, and refuses a pair that is not a real benchmark package.
+- `menhir r1|r2-facet|r3-belief|oracle|intent|l4-artifacts|r5-structure-temporal|bootstrap-hygiene` and
+  the eight `scripts/run_*` ladder scripts default `--out` to a fresh run dir, resolved just before the
+  write so a failed run leaves no empty dir. `menhir smoke` defaults to `results/smoke/menhir/<run_id>/`.
+- An explicit `--out` / `--output-dir` is used as given. Old flat files under `results/` are not moved.
+- Artifacts at the new defaults match main's (explicit `--out`), apart from timing fields.
+
 ## 2026-11-28 - `menhir longmemeval` runs again (#111)
 
 - `_run_menhir` builds the harness Namespace from the `harness` parser's defaults, then applies the

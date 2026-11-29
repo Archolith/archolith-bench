@@ -5,7 +5,7 @@ against honest baselines (BM25 / embedding / hybrid / file-context), in both gol
 and extracted facet modes, and prints the promotion-gate verdict.
 
 Usage:
-    python scripts/run_facet_bench.py [fixture_path] [--out results/facet_run.json] [--no-traces]
+    python scripts/run_facet_bench.py [fixture_path] [--out PATH] [--no-traces]
 
 Defaults to the bundled DEMO fixture (`archolith_bench/retrieval/facet/fixtures/facet_demo.json`). The demo is a
 smoke/illustration corpus, not the benchmark fixture — see the fixture's own
@@ -138,7 +138,8 @@ def _print_table(artifact: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the R2 facet ladder over a fixture.")
     parser.add_argument("fixture", nargs="?", default=str(DEFAULT_FIXTURE), help="path to a facet fixture JSON")
-    parser.add_argument("--out", default="results/facet_run.json", help="where to write the full JSON artifact")
+    parser.add_argument("--out", default=None,
+                        help="where to write the JSON artifact (default: results/retrieval/facet/<run_id>/facet_run.json)")
     parser.add_argument("--no-traces", action="store_true", help="omit per-candidate explanation traces from the artifact")
     parser.add_argument("--embedder", choices=["stub", "openai"], default="stub",
                         help="conditions B/C/E embedder: offline stub (default) or real OpenAI model")
@@ -159,7 +160,9 @@ def main(argv: list[str] | None = None) -> int:
     artifact = runner.run(include_traces=not args.no_traces)
     _print_table(artifact)
 
-    out_path = Path(args.out)
+    from archolith_bench.core.rundir import new_run_dir
+
+    out_path = Path(args.out) if args.out else new_run_dir("retrieval", "facet") / "facet_run.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w") as handle:
         json.dump(artifact, handle, indent=2, sort_keys=True)

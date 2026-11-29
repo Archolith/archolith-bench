@@ -19,6 +19,6 @@ Off-topic-query and input-token metrics are reported but don't gate.
 
 **Fixtures.** `fixtures/menhir_bootstrap_hygiene.json` (`DEFAULT_FIXTURE` in `models.py`).
 
-**Results.** `results/menhir-bootstrap-hygiene.json` by default (`--out`). The command exits 2 when a gate fails.
+**Results.** A fresh `results/artifacts/bootstrap_hygiene/<run_id>/menhir-bootstrap-hygiene.json` by default; an explicit `--out` is used as given. The command exits 2 when a gate fails.
 
 **Tests.** `tests/test_bootstrap_hygiene.py`.

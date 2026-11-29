@@ -451,7 +451,8 @@ def main(argv: list[str] | None = None) -> None:
     menhir_sub.add_parser("list", help="List Menhir capabilities and evidence gates")
 
     smoke_p = menhir_sub.add_parser("smoke", help="Run offline-safe Menhir smoke ladders")
-    smoke_p.add_argument("--output-dir", type=Path, default=Path("results/menhir-smoke"))
+    smoke_p.add_argument("--output-dir", type=Path, default=None,
+                         help="Default: a fresh results/smoke/menhir/<run_id>/")
     smoke_p.add_argument("--publish-dir", type=Path, default=None,
                          help="Optional directory for tracked evidence markdown")
 
@@ -465,40 +466,44 @@ def main(argv: list[str] | None = None) -> None:
     hygiene_p.add_argument("--offline", action="store_true", help="Run deterministic fixture policy only")
     hygiene_p.add_argument("--menhir-url", default=None, help="Throwaway Menhir URL for live black-box mode")
     hygiene_p.add_argument("--confirm-menhir-reset", action="store_true")
-    hygiene_p.add_argument("--out", type=Path, default=Path("results/menhir-bootstrap-hygiene.json"))
+    hygiene_p.add_argument("--out", type=Path, default=None,
+                           help="Default: results/artifacts/bootstrap_hygiene/<run_id>/menhir-bootstrap-hygiene.json")
+    hygiene_p.set_defaults(results_target=("artifacts", "bootstrap_hygiene", "menhir-bootstrap-hygiene.json"))
 
-    def add_menhir_run_args(p: argparse.ArgumentParser, default_out: str) -> None:
+    def add_menhir_run_args(p: argparse.ArgumentParser, area: str, benchmark: str, filename: str) -> None:
         p.add_argument("fixture", nargs="?", default=None, help="Optional fixture JSON")
-        p.add_argument("--out", type=Path, default=Path(default_out), help="JSON artifact output")
+        p.add_argument("--out", type=Path, default=None,
+                       help=f"JSON artifact output (default: results/{area}/{benchmark}/<run_id>/{filename})")
+        p.set_defaults(results_target=(area, benchmark, filename))
         p.add_argument("--publish-evidence", type=Path, default=None,
                        help="Optional tracked evidence output (.md or .json)")
         p.add_argument("--public-copy", action="store_true",
                        help="Mark the evidence as allowed for public copy")
 
     r1_p = menhir_sub.add_parser("r1", help="Run Menhir R1 hybrid retrieval ladder")
-    add_menhir_run_args(r1_p, "results/r1_run.json")
+    add_menhir_run_args(r1_p, "retrieval", "r1", "r1_run.json")
     r1_p.add_argument("--k", type=int, default=5)
 
     r2_p = menhir_sub.add_parser("r2-facet", help="Run Menhir R2 facet retrieval ladder")
-    add_menhir_run_args(r2_p, "results/facet_run.json")
+    add_menhir_run_args(r2_p, "retrieval", "facet", "facet_run.json")
     r2_p.add_argument("--no-traces", action="store_true")
     r2_p.add_argument("--facet-scope", choices=["all", "regular"], default="all")
 
     r3_p = menhir_sub.add_parser("r3-belief", help="Run Menhir R3 belief/currentness ladder")
-    add_menhir_run_args(r3_p, "results/r3_run.json")
+    add_menhir_run_args(r3_p, "belief_time", "r3", "r3_run.json")
 
     oracle_p = menhir_sub.add_parser("oracle", help="Run Menhir oracle combiner ladder")
-    add_menhir_run_args(oracle_p, "results/oracle_run.json")
+    add_menhir_run_args(oracle_p, "retrieval", "oracle", "oracle_run.json")
     oracle_p.add_argument("--no-traces", action="store_true")
 
     intent_p = menhir_sub.add_parser("intent", help="Run Menhir intent routing ladder")
-    add_menhir_run_args(intent_p, "results/intent_run.json")
+    add_menhir_run_args(intent_p, "retrieval", "intent", "intent_run.json")
 
     l4_p = menhir_sub.add_parser("l4-artifacts", help="Run Menhir L4 institutional artifact ladder")
-    add_menhir_run_args(l4_p, "results/l4_run.json")
+    add_menhir_run_args(l4_p, "artifacts", "l4", "l4_run.json")
 
     r5_p = menhir_sub.add_parser("r5-structure-temporal", help="Run Menhir R5 structure-temporal ladder")
-    add_menhir_run_args(r5_p, "results/r5_run.json")
+    add_menhir_run_args(r5_p, "belief_time", "r5", "r5_run.json")
     r5_p.add_argument("--k", type=int, default=3)
 
     lme_p = menhir_sub.add_parser("longmemeval", help="Run LongMemEval Menhir memory benchmark")
@@ -1573,8 +1578,21 @@ def _run_ports(args: argparse.Namespace) -> None:
         print(render(entries, show_all=args.show_all))
 
 
+def _resolve_default_out(args: argparse.Namespace) -> None:
+    """No --out given: write into a fresh results/<area>/<benchmark>/<run_id>/ (layout rule 6).
+
+    Called just before the write, so a run that fails earlier leaves no empty run dir.
+    """
+    from .core.rundir import new_run_dir
+
+    if args.out is None:
+        area, benchmark, filename = args.results_target
+        args.out = new_run_dir(area, benchmark) / filename
+
+
 def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespace) -> None:
     from .core.capabilities import render_capabilities_markdown
+    from .core.rundir import new_run_dir
     from .core.targets import assert_not_production
     from . import menhir_ladders as menhir_suite
 
@@ -1587,7 +1605,8 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
         print(render_capabilities_markdown(product="menhir"))
         return
     if cmd == "smoke":
-        menhir_suite.run_smoke(args.output_dir, publish_dir=args.publish_dir)
+        output_dir = args.output_dir or new_run_dir("smoke", "menhir", check_package=False)
+        menhir_suite.run_smoke(output_dir, publish_dir=args.publish_dir)
         return
     if cmd == "bootstrap-hygiene":
         if not args.offline:
@@ -1607,6 +1626,7 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
             api_key="" if args.offline else _resolve_menhir_bearer_key(),
         )
         menhir_suite.print_summary(cmd, artifact)
+        _resolve_default_out(args)
         menhir_suite.write_json_artifact(artifact, args.out)
         print(f"\nwrote artifact: {args.out}")
         if not artifact.get("passed"):
@@ -1677,6 +1697,7 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
 
     artifact = runner(fixture, **kwargs)
     menhir_suite.print_summary(cmd, artifact)
+    _resolve_default_out(args)
     menhir_suite.write_json_artifact(artifact, args.out)
     print(f"\nwrote artifact: {args.out}")
 
