@@ -156,17 +156,17 @@ def test_openai_env_helper_exposes_expected_keys():
     }
 
 
-def test_harness_cli_offline(tmp_path):
-    result = subprocess.run(
-        [
-            sys.executable, "-m", "archolith_bench", "harness", "longbench-v2",
-            "--offline-fixture", str(FIXTURE),
-            "--format", "json",
-            "--output-dir", str(tmp_path),
-        ],
-        capture_output=True, text=True,
-    )
-    assert result.returncode == 0, f"stderr: {result.stderr}"
+def test_harness_cli_offline(tmp_path, monkeypatch):
+    from archolith_bench import cli as cli_module
+    from tests.doubles import install_canned_send
+
+    install_canned_send(monkeypatch)
+    cli_module.main([
+        "harness", "longbench-v2",
+        "--offline-fixture", str(FIXTURE),
+        "--format", "json",
+        "--output-dir", str(tmp_path),
+    ])
     assert (tmp_path / "harness_longbench-v2.json").exists()
 
 

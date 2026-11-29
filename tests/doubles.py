@@ -7,6 +7,22 @@ import uuid
 from typing import Any
 
 
+def canned_answer_send_chat(client, base_url, api_key, messages, model, **kwargs):  # noqa: ANN001
+    """Stand-in for core.api.send_chat that always answers "A" (tests only, never a run path)."""
+    prompt_tokens = sum(len(str(m.get("content", ""))) for m in messages) // 4
+    usage = {"prompt_tokens": max(1, prompt_tokens), "completion_tokens": 1}
+    return "A", 0.0, usage
+
+
+def install_canned_send(monkeypatch) -> None:  # noqa: ANN001
+    """Make an in-process `cli.main(["harness", ...])` call the canned send and skip proxy admin calls."""
+    from archolith_bench import cli
+    from archolith_bench.core import ab
+
+    monkeypatch.setattr(cli, "send_chat", canned_answer_send_chat)
+    monkeypatch.setattr(ab, "apply_arm_config", lambda *a, **k: None)
+
+
 class StubMenhirClient:
     """In-memory menhir stub for offline, deterministic testing."""
 

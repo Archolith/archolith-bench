@@ -36,6 +36,9 @@ runs the actual code of the product it measures. Rule, layout and registration:
   location policy.
 - The tracked F5 evidence record (`results/f5-supersession/`, 58 files) moved to archolith-fixtures
   `results/f5/` (fixtures d21fd6d); blobs verified identical, the README's paths rewritten.
+- The last run-path stub is gone: `--offline-fixture` no longer swaps in a fake model that always
+  answered "A". It still reads a bundled sample but calls the live proxy/model; tests inject
+  `tests/doubles.canned_answer_send_chat` explicitly.
 
 ## 2026-11-29 - Reorg step 7b: suites and harness write fresh run dirs
 

@@ -10,6 +10,7 @@ import pytest
 
 from archolith_bench import cli
 from archolith_bench.core.report import _run_dir_files, write_benchmarks_md
+from tests.doubles import install_canned_send
 
 REPO = Path(__file__).resolve().parents[1]
 # A non-Menhir adapter: Menhir adapters have no offline mode, so the layout rules are driven
@@ -33,6 +34,7 @@ def test_filter_default_writes_a_fresh_run_dir_each_time(tmp_path: Path, monkeyp
 
 def test_harness_default_lands_under_the_adapters_area(tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
     monkeypatch.chdir(tmp_path)
+    install_canned_send(monkeypatch)
     cli.main([*LME, "--format", "json"])
     (run,) = _runs(tmp_path / "results" / "external" / "longbench_v2")
     assert json.loads((run / "harness_longbench-v2.json").read_text(encoding="utf-8"))["arms"]
@@ -40,6 +42,7 @@ def test_harness_default_lands_under_the_adapters_area(tmp_path: Path, monkeypat
 
 def test_harness_explicit_out_creates_no_run_dir(tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
     monkeypatch.chdir(tmp_path)
+    install_canned_send(monkeypatch)
     cli.main([*LME, "--format", "json", "--out", str(tmp_path / "mine.json")])
     assert (tmp_path / "mine.json").is_file()
     assert not (tmp_path / "results").exists()
@@ -47,6 +50,7 @@ def test_harness_explicit_out_creates_no_run_dir(tmp_path: Path, monkeypatch) ->
 
 def test_resume_without_run_id_refuses_and_names_the_newest_run(tmp_path: Path, monkeypatch, capsys) -> None:  # noqa: ANN001
     monkeypatch.chdir(tmp_path)
+    install_canned_send(monkeypatch)
     cli.main([*LME, "--run-id", "first"])
     with pytest.raises(SystemExit) as exc:
         cli.main([*LME, "--resume"])
@@ -58,6 +62,7 @@ def test_resume_without_run_id_refuses_and_names_the_newest_run(tmp_path: Path, 
 
 def test_run_id_is_reused_only_with_resume(tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
     monkeypatch.chdir(tmp_path)
+    install_canned_send(monkeypatch)
     run = tmp_path / "results" / "external" / "longbench_v2" / "r1"
     with pytest.raises(SystemExit) as exc:
         cli.main([*LME, "--resume", "--run-id", "r1"])

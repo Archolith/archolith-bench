@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> None:
     harness_p.add_argument("--limit", type=int, default=None, help="Max tasks to run")
     harness_p.add_argument("--model", default=MODEL, help="Model id for inference")
     harness_p.add_argument("--offline-fixture", type=Path, default=None,
-                           help="Run offline against a bundled fixture JSON (no API calls)")
+                           help="read a bundled sample instead of the dataset; still calls the live proxy/model")
     harness_p.add_argument("--menhir-url", default=None,
                            help="Memory benchmarks: throwaway menhir base URL (refuses prod-looking targets)")
     harness_p.add_argument("--menhir-root", type=Path, default=None,
@@ -1318,7 +1318,7 @@ def _run_harness(args: argparse.Namespace) -> None:
     arms = [a.strip() for a in (args.arms or _PROXY_DEFAULT_ARMS).split(",") if a.strip()]
     offline = args.offline_fixture is not None
     if offline:
-        print(f"Harness: {adapter.name} (OFFLINE fixture {args.offline_fixture})")
+        print(f"Harness: {adapter.name} (sample fixture {args.offline_fixture})")
     else:
         print(f"Harness: {adapter.name} — running official A/B (arms: {', '.join(arms)})")
 
@@ -1420,8 +1420,7 @@ def _run_harness(args: argparse.Namespace) -> None:
             subset=args.subset,
             limit=args.limit,
             model=args.model,
-            send_fn=_offline_send_fn if offline else send_chat,
-            configure_proxy=not offline,
+            send_fn=send_chat,
             fixture_path=args.offline_fixture,
         )
 
@@ -1454,7 +1453,7 @@ def _run_harness(args: argparse.Namespace) -> None:
         fixture_or_live_source=str(args.offline_fixture) if offline else args.menhir_url or "official benchmark source",
         model_provider=args.model,
         environment_caveats=[
-            "Offline fixtures are smoke evidence only.",
+            "Fixture samples are a small slice of the dataset, not the full benchmark.",
             "External benchmark results are middleware deltas, not standalone model scores.",
             "Public launch copy requires current tracked launch evidence.",
         ],
@@ -1462,18 +1461,6 @@ def _run_harness(args: argparse.Namespace) -> None:
         artifact=ab_data,
         menhir_provenance=served_prov,
     )
-
-
-def _offline_send_fn(client, base_url, api_key, messages, model, **kwargs):  # noqa: ANN001
-    """Deterministic offline stub for --offline-fixture pipeline smoke tests.
-
-    Always answers "A" with an estimated token count, so the A/B plumbing (load ->
-    run -> score -> aggregate -> deltas -> evidence) runs without network access.
-    This is a smoke path, not real evidence; real runs use core.api.send_chat.
-    """
-    prompt_tokens = sum(len(str(m.get("content", ""))) for m in messages) // 4
-    usage = {"prompt_tokens": max(1, prompt_tokens), "completion_tokens": 1}
-    return "A", 0.0, usage
 
 
 def _run_dashboard(args: argparse.Namespace) -> None:

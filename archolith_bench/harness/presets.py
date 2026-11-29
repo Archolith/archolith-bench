@@ -34,7 +34,7 @@ class HarnessPreset:
 
     @property
     def cost(self) -> str:
-        return "offline" if self.overrides.get("offline_fixture") else "live API"
+        return "live API, sample fixture" if self.overrides.get("offline_fixture") else "live API"
 
 
 # Item counts are chosen to be affordable rather than statistically meaningful.
