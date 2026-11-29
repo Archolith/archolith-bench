@@ -12,7 +12,7 @@ from archolith_bench.memory_qa.longmemeval.memory_ab import _agentic_recall, _me
 from archolith_bench.clients.menhir_client import (
     COUNTED_AUTHORITY_MAX,
     HttpMenhirClient,
-    _format_authority_record,
+    format_authority_record,
     is_counted_advisory,
 )
 
@@ -157,8 +157,8 @@ def test_counted_verdicts_stay_outside_every_recap() -> None:
 
 def test_lower_bound_wording_in_either_mode() -> None:
     record = _verdict("kit_count", 5, basis="counted", lower_bound=True)
-    assert "current fact: kit count = at least 5 you mentioned" in _format_authority_record(record)
-    assert "current fact: kit count = 5" in _format_authority_record(
+    assert "current fact: kit count = at least 5 you mentioned" in format_authority_record(record)
+    assert "current fact: kit count = 5" in format_authority_record(
         _verdict("kit_count", 5, basis="counted"))
 
 

@@ -46,8 +46,8 @@ from archolith_bench.harness import (  # noqa: E402
 from archolith_bench.memory_qa.longmemeval.memory_ab import NO_MEMORY, SINGLE_RECALL  # noqa: E402
 from archolith_bench.clients.menhir_client import (  # noqa: E402
     HttpMenhirClient,
-    _format_authority_record,
-    _recall_item_text,
+    format_authority_record,
+    recall_item_text,
     is_verb_facet,
     place_verb_facets,
 )
@@ -104,7 +104,7 @@ class RecallLabArmEClient(HttpMenhirClient):
 
         snippets: list[str] = []
         for record in authority_records:
-            rendered = _format_authority_record(record)
+            rendered = format_authority_record(record)
             if rendered:
                 snippets.append(rendered)
 
@@ -113,7 +113,7 @@ class RecallLabArmEClient(HttpMenhirClient):
         for item in items:
             if str(item.get("uuid") or "") in authority_view_ids:
                 continue
-            text = _recall_item_text(item)
+            text = recall_item_text(item)
             if not text:
                 continue
             if authority_records:

@@ -3,7 +3,7 @@ per-action sums and item names. Without lower_bound, or without the fields, outp
 
 from __future__ import annotations
 
-from archolith_bench.clients.menhir_client import _format_authority_record
+from archolith_bench.clients.menhir_client import format_authority_record
 
 
 def _verdict(**extra) -> dict:
@@ -21,7 +21,7 @@ _MATCH = {"count_uncertain": 2.0, "count_actions": '{"bought": 2, "finished": 1.
 
 
 def test_lower_bound_renders_uncertain_actions_and_items_in_order() -> None:
-    lines = _format_authority_record(_verdict(lower_bound=True, **_MATCH)).splitlines()
+    lines = format_authority_record(_verdict(lower_bound=True, **_MATCH)).splitlines()
     fact = lines.index(
         "current fact: model kit count = at least 3 you mentioned, plus 2 more that may be repeats")
     assert lines[fact + 1] == "per action: bought 2, finished 1"
@@ -31,7 +31,7 @@ def test_lower_bound_renders_uncertain_actions_and_items_in_order() -> None:
 
 def test_no_uncertain_keeps_plain_lower_bound_heading() -> None:
     for uncertain in (0, 0.0, None):
-        text = _format_authority_record(
+        text = format_authority_record(
             _verdict(lower_bound=True, **{**_MATCH, "count_uncertain": uncertain}))
         assert "current fact: model kit count = at least 3 you mentioned\n" in text
         assert "may be repeats" not in text
@@ -39,20 +39,20 @@ def test_no_uncertain_keeps_plain_lower_bound_heading() -> None:
 
 
 def test_without_lower_bound_match_fields_are_ignored() -> None:
-    assert (_format_authority_record(_verdict(**_MATCH))
-            == _format_authority_record(_verdict()))
-    assert (_format_authority_record(_verdict(lower_bound=False, **_MATCH))
-            == _format_authority_record(_verdict(lower_bound=False)))
+    assert (format_authority_record(_verdict(**_MATCH))
+            == format_authority_record(_verdict()))
+    assert (format_authority_record(_verdict(lower_bound=False, **_MATCH))
+            == format_authority_record(_verdict(lower_bound=False)))
 
 
 def test_lower_bound_without_match_fields_is_unchanged() -> None:
-    text = _format_authority_record(_verdict(lower_bound=True))
+    text = format_authority_record(_verdict(lower_bound=True))
     assert "current fact: model kit count = at least 3 you mentioned\n" in text
     assert "per action" not in text and "items:" not in text
 
 
 def test_malformed_match_json_is_skipped() -> None:
-    text = _format_authority_record(_verdict(
+    text = format_authority_record(_verdict(
         lower_bound=True, count_actions="not json", count_items='{"a": 1}', count_uncertain=True))
     assert "per action" not in text and "items:" not in text
     assert "may be repeats" not in text

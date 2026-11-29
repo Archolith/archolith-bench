@@ -21,7 +21,7 @@ from archolith_bench.memory_qa.longmemeval.drill_down import (
     drill_down_view_ids,
     make_drill_down_runner,
 )
-from archolith_bench.clients.menhir_client import HttpMenhirClient, _format_authority_record
+from archolith_bench.clients.menhir_client import HttpMenhirClient, format_authority_record
 
 OPENAI = "https://api.openai.com/v1"
 MSGS = [{"role": "system", "content": "sys"}, {"role": "user", "content": "q"}]
@@ -47,8 +47,8 @@ def _no_sleep(monkeypatch):
 # --- rendering -------------------------------------------------------------------------------
 
 def test_hint_rendered_only_with_drill_down_on_a_collapsed_view() -> None:
-    assert HINT in _format_authority_record(_collapsed(), drill_down=True)
-    assert "drill down" not in _format_authority_record(_collapsed())
+    assert HINT in format_authority_record(_collapsed(), drill_down=True)
+    assert "drill down" not in format_authority_record(_collapsed())
 
 
 @pytest.mark.parametrize("overrides", [
@@ -58,7 +58,7 @@ def test_hint_rendered_only_with_drill_down_on_a_collapsed_view() -> None:
     {"contributors": [{"stated_span": "saw Toy Story 4", "operation": "occurrence"}]},
 ])
 def test_hint_follows_menhirs_condition(overrides) -> None:
-    assert "drill down" not in _format_authority_record(_collapsed(**overrides), drill_down=True)
+    assert "drill down" not in format_authority_record(_collapsed(**overrides), drill_down=True)
 
 
 def _http_client(handler, *, drill_down: bool) -> HttpMenhirClient:

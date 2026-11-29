@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from archolith_bench.clients.menhir_client import _format_authority_record
+from archolith_bench.clients.menhir_client import format_authority_record
 
 
 def _record(contributor: dict) -> dict:
@@ -17,7 +17,7 @@ def _record(contributor: dict) -> dict:
 
 
 def _provenance_line(contributor: dict) -> str:
-    lines = _format_authority_record(_record(contributor)).splitlines()
+    lines = format_authority_record(_record(contributor)).splitlines()
     return lines[lines.index("provenance:") + 1]
 
 
