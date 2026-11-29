@@ -11,15 +11,15 @@ import json
 
 import pytest
 
-from archolith_bench.harness import (
+from archolith_bench.consolidation.phase3.menhir_phase3 import (
     MenhirPhase3Adapter,
     default_phase3_cases,
     is_phase3,
     phase3_result_to_dict,
     run_phase3,
     write_phase3_evidence,
+    fixture_hash,
 )
-from archolith_bench.harness.menhir_phase3 import fixture_hash
 
 
 class FakePhase3Client:

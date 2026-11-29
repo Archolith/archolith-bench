@@ -29,9 +29,10 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from .menhir_client import Phase3MenhirClient
+if TYPE_CHECKING:  # annotation only; a runtime import cycles through the harness facade
+    from archolith_bench.harness.menhir_client import Phase3MenhirClient
 
 # ---------------------------------------------------------------------------- fixtures
 

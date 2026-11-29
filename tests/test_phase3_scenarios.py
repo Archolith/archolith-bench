@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 
-from archolith_bench.harness import (
+from archolith_bench.consolidation.phase3.phase3_scenarios import (
     default_scenarios,
     run_scenario,
     run_scenario_suite,
@@ -235,11 +235,11 @@ def test_scenario_result_serializable():
 def test_stub_phase3_client_drives_core_flow_and_suite():
     # The shipped StubPhase3Client (used by the CLI --offline path) must satisfy BOTH the core
     # run_phase3 flow and the scenario suite with a passing verdict — the CI-safe smoke contract.
-    from archolith_bench.harness import (
-        StubPhase3Client,
+    from archolith_bench.consolidation.phase3.menhir_phase3 import (
         default_phase3_cases,
         run_phase3,
     )
+    from archolith_bench.harness import StubPhase3Client
 
     client = StubPhase3Client()
     result = run_phase3(client, cases=default_phase3_cases(), reset_confirmed=True,
