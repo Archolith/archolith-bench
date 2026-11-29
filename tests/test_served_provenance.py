@@ -228,3 +228,19 @@ def test_staged_menhir_commit_refuses_parent_repo_commit(repo: Path) -> None:
     assert staged_cli._menhir_commit(str(repo)) == head  # untracked files do not count
     (repo / "a.txt").write_text("changed", encoding="utf-8")
     assert staged_cli._menhir_commit(str(repo)) == head + "+dirty"
+
+
+def test_build_and_research_identities_refuse_parent_repo_commit(repo: Path) -> None:
+    import os
+
+    from archolith_bench.memory_qa.longmemeval.build import pipeline
+    from archolith_bench.structured_state.scalar_research import dependency_scalar_bridge_measurement as dsb
+
+    export = repo / "pin-export"
+    export.mkdir()
+    assert pipeline.git_facts(str(export), dict(os.environ), ["*.py"]) == ("unknown", False, 0, [])
+    assert dsb._git_identity(export) == {"head": "unknown", "dirty": "unknown"}
+    head = _git(repo, "rev-parse", "HEAD")
+    (repo / "b.py").write_text("x = 1\n", encoding="utf-8")
+    assert pipeline.git_facts(str(repo), dict(os.environ), ["*.py"]) == (head, True, 1, ["b.py"])
+    assert dsb._git_identity(repo) == {"head": head, "dirty": True}

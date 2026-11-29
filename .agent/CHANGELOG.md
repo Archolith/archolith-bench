@@ -8,9 +8,9 @@
   `python -m archolith_bench.core.evidence checkout-state <root> [--tracked-only]` (INTERFACE.md).
 - staged `_menhir_commit` and the IR gate's `_require_env` (`retrieval_quality.py`) use it, so an
   export nested in another repo is no longer stamped with that repo's commit. Same output format.
-- Not switched, because an existing test fakes their exact git calls: build `pipeline.git_facts`
-  (`test_lme_retry_failed`) and `dependency_scalar_bridge_measurement._git_identity`
-  (safe.directory test). Both still walk up to an enclosing repo.
+- Build `pipeline.git_facts` and `dependency_scalar_bridge_measurement._git_identity` use it too
+  (new `safe_directory=True` keeps the latter's per-call trust). Their tests' git fakes now answer
+  `--show-toplevel` (owner-approved test change).
 
 ## 2026-11-29 - Real code only: every Menhir ladder runs Menhir's code
 

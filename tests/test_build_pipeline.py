@@ -142,7 +142,9 @@ def run_build(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, supported: boo
             rc = 1
         elif "fingerprint" in cmd:
             out = "digest"
-        elif cmd[:2] == ["git", "-C"] and "rev-parse" in cmd:
+        elif cmd[0] == "git" and "--show-toplevel" in cmd:
+            out = str(cwd)  # checkout_state: the faked frontier is its own repo's top level
+        elif cmd[0] == "git" and "rev-parse" in cmd:
             out = "abc123"
         if failing and any(str(c).endswith(failing) for c in cmd):
             rc = 3

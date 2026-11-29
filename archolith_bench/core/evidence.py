@@ -41,18 +41,22 @@ def current_commit(cwd: Path | None = None) -> str:
     return proc.stdout.strip() if proc.returncode == 0 else "unknown"
 
 
-def checkout_state(root: Path | str, *, include_untracked: bool = True, short: bool = False) -> dict[str, Any]:
+def checkout_state(
+    root: Path | str, *, include_untracked: bool = True, short: bool = False, safe_directory: bool = False
+) -> dict[str, Any]:
     """``{commit, dirty}`` for the git checkout whose top level is ``root``.
 
     ``commit`` is ``"unknown"`` and ``dirty`` is ``None`` unless ``root`` is its own repository's
     top level. Required because git walks up: a non-git export inside another repo would otherwise
     report that repo's commit (test_served_provenance nested-export cases). ``include_untracked``
-    False ignores untracked files for ``dirty``; ``short`` gives ``--short`` shas.
+    False ignores untracked files for ``dirty``; ``short`` gives ``--short`` shas; ``safe_directory``
+    trusts ``root`` for this call (a checkout owned by another user, e.g. a container mount).
     """
     root = Path(root)
+    trust = ["-c", f"safe.directory={root.resolve()}"] if safe_directory else []
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(["git", *args], cwd=str(root), text=True, capture_output=True, check=False)
+        return subprocess.run(["git", *trust, *args], cwd=str(root), text=True, capture_output=True, check=False)
 
     unknown: dict[str, Any] = {"commit": "unknown", "dirty": None}
     try:

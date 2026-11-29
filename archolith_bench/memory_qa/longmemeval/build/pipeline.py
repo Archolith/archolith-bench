@@ -31,6 +31,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from archolith_bench.core import neo4j as core_neo4j  # noqa: E402
 from archolith_bench.core import serve as core_serve  # noqa: E402
+from archolith_bench.core.evidence import checkout_state  # noqa: E402
 from archolith_bench.core.serve import Launch, ServeError, http_ok  # noqa: E402
 from archolith_bench.core.targets import ProdBoltRefused, TargetRefused  # noqa: E402
 
@@ -507,12 +508,12 @@ def neo4j_env(s: dict[str, str], base: dict[str, str]) -> dict[str, str]:
 
 
 def git_facts(repo: str, env: dict[str, str], pathspecs: list[str]) -> tuple[str, bool, int, list[str]]:
-    rc, commit = _out(["git", "-C", repo, "rev-parse", "HEAD"], env=env)
-    _, status = _out(["git", "-C", repo, "status", "--porcelain"], env=env)
+    state = checkout_state(repo)
+    if state["commit"] == "unknown":
+        return "unknown", False, 0, []
     _, untracked = _out(["git", "-C", repo, "ls-files", "--others", "--exclude-standard"], env=env)
     _, source = _out(["git", "-C", repo, "ls-files", "--others", "--exclude-standard", "--", *pathspecs], env=env)
-    return (commit if rc == 0 and commit else "unknown", bool(status),
-            len(untracked.splitlines()), source.split())
+    return state["commit"], bool(state["dirty"]), len(untracked.splitlines()), source.split()
 
 
 def openai_key(s: dict[str, str], env: dict[str, str]) -> str:

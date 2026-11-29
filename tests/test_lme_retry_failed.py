@@ -122,7 +122,9 @@ def run_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, running: bool 
         rc, out = 0, ""
         if "fingerprint" in cmd:
             out = "digest"
-        elif cmd[:2] == ["git", "-C"] and "rev-parse" in cmd:
+        elif cmd[0] == "git" and "--show-toplevel" in cmd:
+            out = str(cwd)  # checkout_state: the faked frontier is its own repo's top level
+        elif cmd[0] == "git" and "rev-parse" in cmd:
             out = "abc123"
         elif "check-retry" in cmd:
             build.record = Path(cmd[cmd.index("check-retry") + 2]).read_text(encoding="utf-8")

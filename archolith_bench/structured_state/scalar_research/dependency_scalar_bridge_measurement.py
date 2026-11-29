@@ -14,7 +14,6 @@ import importlib
 import json
 import os
 import platform
-import subprocess
 import sys
 from collections import Counter
 from dataclasses import asdict, dataclass, is_dataclass
@@ -22,6 +21,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Mapping, Sequence
 
+from archolith_bench.core.evidence import checkout_state
 from archolith_bench.structured_state.scalar_research.dependency_evidence_spacy import (
     CandidateLocator,
     PINNED_MODEL_HASH,
@@ -379,24 +379,10 @@ def _identity_exact(identity: Any, case: Mapping[str, Any], api: MenhirApis) -> 
 
 
 def _git_identity(root: Path) -> dict[str, Any]:
-    try:
-        resolved = root.resolve()
-        git_prefix = ["git", "-c", f"safe.directory={resolved}", "-C", str(resolved)]
-        head = subprocess.run(
-            [*git_prefix, "rev-parse", "HEAD"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
-        dirty = bool(subprocess.run(
-            [*git_prefix, "status", "--porcelain"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip())
-        return {"head": head, "dirty": dirty}
-    except (OSError, subprocess.SubprocessError):
+    state = checkout_state(root, safe_directory=True)
+    if state["commit"] == "unknown":
         return {"head": "unknown", "dirty": "unknown"}
+    return {"head": state["commit"], "dirty": "unknown" if state["dirty"] is None else state["dirty"]}
 
 
 def _artifact_anchors(bench_root: Path, menhir_root: Path) -> list[dict[str, str]]:

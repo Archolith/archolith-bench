@@ -84,15 +84,19 @@ def test_menhir_root_resolution_is_explicit_and_import_identity_is_checked() -> 
 
 
 def test_git_identity_uses_local_safe_directory_and_untracked_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    import archolith_bench.structured_state.scalar_research.dependency_scalar_bridge_measurement as measurement
+    from archolith_bench.core import evidence
 
     calls: list[list[str]] = []
 
-    def fake_run(args: list[str], **_: object) -> SimpleNamespace:
+    def fake_run(args: list[str], **kwargs: object) -> SimpleNamespace:
         calls.append(args)
-        return SimpleNamespace(stdout=("head" if "rev-parse" in args else "?? untracked"))
+        if "--show-toplevel" in args:
+            out = str(kwargs["cwd"])
+        else:
+            out = "head" if "rev-parse" in args else "?? untracked"
+        return SimpleNamespace(returncode=0, stdout=out)
 
-    monkeypatch.setattr(measurement.subprocess, "run", fake_run)
+    monkeypatch.setattr(evidence.subprocess, "run", fake_run)
     result = _git_identity(Path.cwd())
     assert result == {"head": "head", "dirty": True}
     assert all("safe.directory=" in " ".join(call) for call in calls)
