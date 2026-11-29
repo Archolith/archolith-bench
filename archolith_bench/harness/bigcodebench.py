@@ -3,7 +3,7 @@
 Dataset: `bigcode/bigcodebench-hard` (HuggingFace). Each item gives an instruction
 prompt plus a unittest `test`; the official metric is pass@1 — generate code, run
 the provided tests, pass if they all succeed. Run as a direct-vs-proxy A/B via
-`harness.base.run_ab`.
+`core.ab.run_ab`.
 
 Generated code is executed in a subprocess with a timeout (never in-process) so a
 bad/hostile generation cannot affect the benchmark runner. Online use needs the
@@ -18,8 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .base import Task
-from .tempfiles import secure_temporary_directory
+from ..core.ab import Task
+from ..core.tempfiles import secure_temporary_directory
 
 _SYSTEM_PROMPT = (
     "You are an expert Python programmer. Complete the requested function. "

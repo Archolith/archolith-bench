@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from archolith_bench.harness import MemoryCheckpoint, run_memory_ab
-from archolith_bench.harness.base import (
+from archolith_bench.core.ab import (
     ABResult,
     ArmResult,
     TaskResult,

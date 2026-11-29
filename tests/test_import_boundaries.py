@@ -37,7 +37,6 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("context_proxy", "r5"): _REGISTRY,
     ("engineering_evidence", "longmemeval"): "campaign.py uses staged.rundir; step 2: core/rundir.py",
     ("intent", "oracle"): "intent reuses oracle's combiner, executor and scorer; needs a shared ranking core",
-    ("longmemeval", "context_proxy"): "harness/base.py imports the arms.py registry; step 4: classify arms.py",
     ("longmemeval", "scalar_state_view"): "dashboard.py renders the scalar viewer; hidden until the top-level lookup fix, step 4; settle when the dashboard moves with LME",
 }
 
@@ -61,7 +60,6 @@ for _name in _TOP_DIRS - AREAS:
 SINGLE_UNITS = {
     "progress": "progress",
     "procindex": "procindex",
-    "arms": "context_proxy",
     "extraction_sim": "extraction",
     "dashboard": "longmemeval",
 }

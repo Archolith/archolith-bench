@@ -2,7 +2,7 @@
 
 Dataset: `THUDM/LongBench-v2` (HuggingFace). Each item is a 4-way multiple-choice
 question over a long context; the official metric is accuracy. Run as a direct-vs-
-proxy A/B via `harness.base.run_ab`.
+proxy A/B via `core.ab.run_ab`.
 
 Online use requires the optional `datasets` dependency (`pip install ".[longbench]"`).
 Offline/testing reads a bundled JSON fixture instead.
@@ -14,7 +14,7 @@ import json
 import re
 from pathlib import Path
 
-from .base import Task
+from ..core.ab import Task
 
 _CHOICE_KEYS = ("choice_A", "choice_B", "choice_C", "choice_D")
 _LETTERS = ("A", "B", "C", "D")
