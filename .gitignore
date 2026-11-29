@@ -21,8 +21,9 @@ __pycache__/
 *.egg-info/
 dist/
 build/
-# The build-config package is source, not a build artifact.
+# The build-config packages are source, not build artifacts.
 !archolith_bench/build/
+!archolith_bench/memory_qa/longmemeval/build/
 .venv/
 logs/
 
