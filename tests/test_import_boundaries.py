@@ -19,22 +19,14 @@ EXEMPT = {
     "archolith_bench/__init__.py",
     "archolith_bench/__main__.py",
     "archolith_bench/cli.py",
+    "archolith_bench/menhir_ladders.py",  # cross-benchmark Menhir ladder runner and smoke; an orchestrator like cli.py
     "archolith_bench/harness/__init__.py",  # facade + ADAPTERS registry across areas; dismantled by the external and LME moves
 }
 
 _SHARED = {"core", "clients", "progress", "procindex", "prompts"}
 
 # Allowlist: (importer unit, importee unit) -> reason. Today's couplings; may only shrink.
-_REGISTRY = "suites/menhir.py dispatches every Menhir ladder; step 4: each benchmark registers itself"
 ALLOWLIST: dict[tuple[str, str], str] = {
-    ("context_proxy", "bootstrap_hygiene"): _REGISTRY,
-    ("context_proxy", "facet"): _REGISTRY,
-    ("context_proxy", "intent"): _REGISTRY,
-    ("context_proxy", "l4"): _REGISTRY,
-    ("context_proxy", "oracle"): _REGISTRY,
-    ("context_proxy", "r1"): _REGISTRY,
-    ("context_proxy", "r3"): _REGISTRY,
-    ("context_proxy", "r5"): _REGISTRY,
     ("engineering_evidence", "longmemeval"): "campaign.py uses staged.rundir; step 2: core/rundir.py",
     ("intent", "oracle"): "intent reuses oracle's combiner, executor and scorer; needs a shared ranking core",
     ("longmemeval", "scalar_state_view"): "dashboard.py renders the scalar viewer; hidden until the top-level lookup fix, step 4; settle when the dashboard moves with LME",
@@ -50,7 +42,6 @@ DIR_UNITS = {
     "build": "longmemeval",
     "ci": "longmemeval",
     "memory_qa": "longmemeval",  # step 3: lib moved; step 4 moves the rest of LME here
-    "suites": "context_proxy",
 }
 # Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
 AREAS = {"agent_tasks", "artifacts", "belief_time", "consolidation", "retrieval", "structured_state"}

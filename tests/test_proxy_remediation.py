@@ -6,14 +6,14 @@ import argparse
 import inspect
 
 from archolith_bench.cli import _add_common_proxy_args
-from archolith_bench.suites.proxy import (
+from archolith_bench.context_proxy.proxy import (
     _build_run_summary,
     _compute_upstream_input_reduction_ratio,
     _select_trace_turn,
     run_benchmark,
     run_experiment,
 )
-from archolith_bench.suites.stack import run_stack_suite
+from archolith_bench.context_proxy.stack import run_stack_suite
 
 
 def test_trace_turn_selection_uses_one_based_loop_index():

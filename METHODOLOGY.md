@@ -2,7 +2,7 @@
 
 How archolith-bench measures things, and what its numbers do and do not mean.
 
-> **DRAFT — not maintainer-reviewed.** Written 2026-09-08 by reading `suites/proxy.py`,
+> **DRAFT — not maintainer-reviewed.** Written 2026-09-08 by reading `context_proxy/proxy.py`,
 > `core/metrics.py`, and `core/public_claims.py`; the "Evidence labels" section corrected
 > 2026-09-08 against commit `45c376d`, where its description of validator coverage and CI
 > enforcement had gone stale. The formulas and the cost-model bias direction are transcribed

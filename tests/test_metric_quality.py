@@ -5,8 +5,8 @@ from __future__ import annotations
 import httpx
 
 from archolith_bench.core.scenario import FactProbe, Scenario
-from archolith_bench.suites import probes
-from archolith_bench.suites.continuity import ContinuityTracker, _extract_file_paths
+from archolith_bench.context_proxy import probes
+from archolith_bench.context_proxy.continuity import ContinuityTracker, _extract_file_paths
 
 
 def test_keyword_hit_matches_simple_morphology() -> None:

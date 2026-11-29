@@ -84,11 +84,11 @@ Scenario JSON (scenarios/*.json)
            ▼
 ┌──────────────────────────────┐
 │  Suite Runner                 │
-│  suites/proxy.py              │  Per-turn loop, arm config, fact probes
-│  suites/filter.py             │  Corpus scan → filter_output() per sample
-│  suites/audit.py              │  Load before/after JSON → compare_reports()
-│  suites/stack.py              │  Run proxy suite 4× for four-way comparison
-│  suites/industry.py           │  Product → external benchmark matrix
+│  context_proxy/proxy.py              │  Per-turn loop, arm config, fact probes
+│  context_proxy/filter.py             │  Corpus scan → filter_output() per sample
+│  context_proxy/audit.py              │  Load before/after JSON → compare_reports()
+│  context_proxy/stack.py              │  Run proxy suite 4× for four-way comparison
+│  gates/industry.py           │  Product → external benchmark matrix
 └──────────┬───────────────────┘
            │
     ┌──────┴──────┐
@@ -103,7 +103,7 @@ Scenario JSON (scenarios/*.json)
 ┌──────────────────────────────┐
 │  Metrics + Continuity        │  TokenMetrics, ContinuityMetrics,
 │  core/metrics.py             │  QualityPerfMetrics, TurnResult
-│  suites/proxy.py (tracker)   │
+│  context_proxy/proxy.py      │
 └──────────┬───────────────────┘
            │
            ▼
@@ -113,7 +113,7 @@ Scenario JSON (scenarios/*.json)
 └──────────────────────────────┘
 ```
 
-### Proxy Suite Flow (`suites/proxy.py`)
+### Proxy Suite Flow (`context_proxy/proxy.py`)
 
 1. Set proxy budget via `POST /admin/config` (context_token_budget)
 2. Apply arm-specific config overrides (RTK enabled/disabled, assembly_mode)
@@ -132,7 +132,7 @@ Scenario JSON (scenarios/*.json)
    c. Produce summary (`total_direct_input_tokens`, `total_proxy_input_tokens`, `overall_savings_ratio`)
    d. Save JSON results + markdown transcripts
 
-### Filter Suite Flow (`suites/filter.py`)
+### Filter Suite Flow (`context_proxy/filter.py`)
 
 1. Scan `corpora/` for `.txt` files, infer category from filename prefix
 2. For each sample: run `filter_output()` with category-specific command/tool hints
@@ -140,7 +140,7 @@ Scenario JSON (scenarios/*.json)
 4. Group results by category (git_diff, git_log, git_status, json, logs, read_file, search, test)
 5. Output: `results/filter_results.json` + optional `results/filter_results.md`
 
-### Audit Suite Flow (`suites/audit.py`)
+### Audit Suite Flow (`context_proxy/audit.py`)
 
 1. Load before and after JSON audit reports
 2. Call `archolith_mcp_audit.comparator.compare_reports()` → `ServerDelta` objects
@@ -148,7 +148,7 @@ Scenario JSON (scenarios/*.json)
 4. Format human-readable report via `format_delta_report()`
 5. Output: `results/audit_comparison.json` + optional markdown
 
-### Industry Suite Flow (`suites/industry.py`)
+### Industry Suite Flow (`gates/industry.py`)
 
 1. Read the executable registry in `core/industry.py`
 2. Filter by product/suite when requested
@@ -162,7 +162,7 @@ and OWASP LLM/application security checks. It does not claim those benchmarks
 are complete. `candidate-before-launch` entries are explicit gates until a
 tracked evidence file exists.
 
-### Stack Suite Flow (`suites/stack.py`)
+### Stack Suite Flow (`context_proxy/stack.py`)
 
 Status: experimental pending refreshed live-proxy run. Do not use stack results
 as launch headline copy until tracked evidence is added under `benchmarks/`.
@@ -251,7 +251,7 @@ Four arms are in the "proxy family" (`proxy_enabled=True`): `proxy_only`, `proxy
 | `ScenarioResult` | Full run: scenario metadata, arm/budget, aborted status, summary, continuity, all turn results, fact probes |
 | `IndustryBenchmark` | External benchmark mapping: product, suite, authority, status, launch gate, command, evidence path |
 
-### Continuity Tracker (`suites/proxy.py`)
+### Continuity Tracker (`context_proxy/proxy.py`)
 
 `ContinuityTracker` class observes each turn's tool calls and results. Counts:
 - Repeat file reads (same path read in multiple turns)
@@ -341,12 +341,13 @@ archolith-bench/
 │   │   ├── metrics.py        # Metric dataclasses
 │   │   ├── report.py         # Report generation
 │   │   └── scenario.py       # Scenario loading
-│   └── suites/
-│       ├── proxy.py          # Proxy benchmark runner
-│       ├── filter.py         # Filter compression benchmark
-│       ├── industry.py       # Industry benchmark coverage report
-│       ├── audit.py          # Audit before/after comparison
-│       └── stack.py          # Four-way stack comparison
+│   ├── context_proxy/
+│   │   ├── proxy.py          # Proxy benchmark runner
+│   │   ├── filter.py         # Filter compression benchmark
+│   │   ├── audit.py          # Audit before/after comparison
+│   │   └── stack.py          # Four-way stack comparison
+│   └── gates/
+│       └── industry.py       # Industry benchmark coverage report
 ├── scenarios/                # Multi-turn conversation JSON
 ├── corpora/                  # Tool-output samples for filter suite
 ├── fixtures/                 # Sample audit before/after JSON
