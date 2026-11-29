@@ -14,6 +14,6 @@
 
 **Fixtures.** `fixtures/r5_seed_blast_radius.json` (`DEFAULT_FIXTURE` in `runner.py`).
 
-**Results.** `results/r5_run.json` by default (`--out`). The `results/<area>/<benchmark>/<run_id>/` layout comes in a later reorg step.
+**Results.** A fresh `results/belief_time/r5/<run_id>/r5_run.json` by default; an explicit `--out` is used as given.
 
 **Tests.** `tests/test_r5_runner.py`.

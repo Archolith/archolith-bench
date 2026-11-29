@@ -16,6 +16,6 @@ There is no live agent and no LLM. The brief stands in for the agent's recall. A
 
 **Fixtures.** `fixtures/l4_failure_demo.json` (`DEFAULT_FIXTURE` in `runner.py`).
 
-**Results.** `results/l4_run.json` by default (`--out`). The `results/<area>/<benchmark>/<run_id>/` layout comes in a later reorg step.
+**Results.** A fresh `results/artifacts/l4/<run_id>/l4_run.json` by default; an explicit `--out` is used as given.
 
 **Tests.** `tests/test_l4_brief.py`, `tests/test_l4_memory_oracle.py`, `tests/test_l4_models.py`, `tests/test_l4_mutator.py`, `tests/test_l4_runner.py`.

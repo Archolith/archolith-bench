@@ -9,7 +9,7 @@ intent, not topic:
     no_harm     orientation queries; intent_on nDCG must not drop below baseline
 
 Usage:
-    python scripts/run_intent_bench.py [fixture_path] [--out results/intent_run.json]
+    python scripts/run_intent_bench.py [fixture_path] [--out PATH]
 
 Defaults to archolith_bench/retrieval/intent/fixtures/intent_floor_corpus.json. The semantic oracle is a deterministic
 lexical stand-in; swap a real embedder before quoting absolute numbers.
@@ -58,7 +58,8 @@ def _print_report(art: dict) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the IntentOracle benchmark over a fixture.")
     parser.add_argument("fixture", nargs="?", default=str(DEFAULT_FIXTURE))
-    parser.add_argument("--out", default="results/intent_run.json")
+    parser.add_argument("--out", default=None,
+                        help="where to write the JSON artifact (default: results/retrieval/intent/<run_id>/intent_run.json)")
     parser.add_argument("--scorer", choices=("lexical", "lmstudio", "openai"), default="lexical",
                         help="semantic backend: lexical stand-in (default), LM Studio, or OpenAI")
     args = parser.parse_args(argv)
@@ -97,7 +98,9 @@ def main(argv: list[str] | None = None) -> int:
     artifact = IntentBenchmarkRunner(fixture, semantic_scorer=scorer).run()
     _print_report(artifact)
 
-    out_path = Path(args.out)
+    from archolith_bench.core.rundir import new_run_dir
+
+    out_path = Path(args.out) if args.out else new_run_dir("retrieval", "intent") / "intent_run.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w") as handle:
         json.dump(artifact, handle, indent=2, sort_keys=True)

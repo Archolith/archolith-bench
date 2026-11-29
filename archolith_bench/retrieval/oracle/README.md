@@ -13,7 +13,7 @@ Promotion gate: `F_logspace` must improve on the best of A and E on the oracle-l
 
 **Entry points.**
 - CLI: `archolith-bench menhir oracle [fixture] [--no-traces] [--out ...]` (offline, deterministic).
-- Script: `python scripts/run_oracle_bench.py [fixture_path] [--out results/oracle_run.json] [--no-traces]`.
+- Script: `python scripts/run_oracle_bench.py [fixture_path] [--out PATH] [--no-traces]`.
 - The interface models, combiners, executor and oracles live in `archolith_bench/core/ranking/`, shared with the `intent` benchmark; this package keeps the fixture model, metrics, runner and validator.
 
 **Fixtures.** Bundled in `fixtures/`; `DEFAULT_FIXTURE` in `models.py` names `oracle_demo.json`.
@@ -22,6 +22,6 @@ Promotion gate: `F_logspace` must improve on the best of A and E on the oracle-l
 - `oracle_correlated.json`: correlated-evidence trap, one current truth against five stale echoes with stronger lexical match.
 - `oracle_scope.json`: scope-lever isolation, a high-relevance wrong-repo distractor against in-scope fillers.
 
-**Results.** `results/oracle_run.json` by default (`--out`).
+**Results.** A fresh `results/retrieval/oracle/<run_id>/oracle_run.json` by default; an explicit `--out` is used as given.
 
 **Tests.** `tests/test_oracle_models.py`, `test_oracle_oracles.py`, `test_oracle_executor.py`, `test_oracle_combiner.py`, `test_oracle_runner.py`, `test_oracle_validate.py`.

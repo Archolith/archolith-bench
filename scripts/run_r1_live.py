@@ -193,7 +193,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="R1 fixture JSON (needs queries + gold labels)")
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument("--candidate-k", type=int, default=50)
-    parser.add_argument("--out", default="results/r1_live_run.json")
+    parser.add_argument("--out", default=None,
+                        help="where to write the JSON artifact (default: results/retrieval/r1/<run_id>/r1_live_run.json)")
     args = parser.parse_args(argv)
 
     fixture_path = Path(args.fixture)
@@ -214,7 +215,9 @@ def main(argv: list[str] | None = None) -> int:
     artifact = asyncio.run(_run(fixture, args.k, args.candidate_k))
     _print_table(artifact)
 
-    out_path = Path(args.out)
+    from archolith_bench.core.rundir import new_run_dir
+
+    out_path = Path(args.out) if args.out else new_run_dir("retrieval", "r1") / "r1_live_run.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w", encoding="utf-8") as handle:
         json.dump(artifact, handle, indent=2, sort_keys=True)

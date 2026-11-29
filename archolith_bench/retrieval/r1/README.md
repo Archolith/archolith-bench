@@ -23,6 +23,6 @@ Win gate: an E config graduates if it strictly beats `A_current` on every unsatu
 - `r1_demo.json`: synthetic DEMO fixture (19 memories, 8 queries). The baseline saturates on it, so it cannot graduate a config.
 - `fixtures/local/` (repo root, gitignored): production-derived fixtures produced by `dump_prod_fixture.py` and `mine_r1_gold.py`. Never committed; they stay there by policy.
 
-**Results.** `results/r1_run.json` (CLI), `results/r1_live_run.json`, `results/r1_dummy_run.json`. Local run notes: `.agent/benchmark-notes/r1-live-demo-run.md`, `r1-dummy-gold-run.md`.
+**Results.** `r1_run.json` (CLI), `r1_live_run.json` and `r1_dummy_run.json`, each in a fresh `results/retrieval/r1/<run_id>/` by default; an explicit `--out` is used as given. Local run notes: `.agent/benchmark-notes/r1-live-demo-run.md`, `r1-dummy-gold-run.md`.
 
 **Tests.** `tests/test_r1_metrics.py`, `test_r1_runner.py`, `test_autogen_eval.py`, `test_autogen_eval_live.py`, `test_graph_fingerprint.py`, `test_mine_r1_gold.py`.
