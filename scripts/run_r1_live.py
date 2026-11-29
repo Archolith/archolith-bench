@@ -3,7 +3,7 @@
 This is the real R1 run the deferred-verification ladder calls for. It seeds the
 fixture corpus into the throwaway Neo4j via menhir's own ingestion (nano
 extraction), then runs today's fused recall (A_current), scoring it with the shared
-R1 metrics + win gate. Each recall carries the R0 trace.
+R1 metrics (no win gate: the hybrid alpha ladder is retired). Each recall carries the R0 trace.
 
 =========================== SAFETY (read this) ===============================
 - Hard-pinned to the THROWAWAY Neo4j (bolt 7688). It refuses to run if NEO4J_URI
@@ -35,7 +35,6 @@ from pathlib import Path
 from time import perf_counter
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-MENHIR_FRONTIER_SRC = Path(r"C:\Users\thron\IdeaProjects\projects\archolith\menhir-frontier") / "src"
 THROWAWAY_URI = "bolt://localhost:7688"
 GROUP = "r1_bench"
 
@@ -69,8 +68,9 @@ def _bootstrap_env() -> None:
         sys.exit("refusing to run: NEO4J_URI is not the throwaway (7688)")
     if not os.environ.get("OPENAI_API_KEY"):
         sys.exit("OPENAI_API_KEY not found in archolith-bench/.env")
-    # frontier src first (R0 trace lives there), then the main worktree.
-    sys.path.insert(0, str(MENHIR_FRONTIER_SRC))
+    from archolith_bench.core.menhir_source import ensure_menhir_importable
+
+    ensure_menhir_importable()
 
 
 def _map_ids(uuids: list[str], uuid_to_id: dict[str, str]) -> list[str]:
@@ -93,7 +93,10 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
     from menhir.services.recall_service import RecallService
     from menhir.services.scoring_service import ScoringService
 
-    from archolith_bench.retrieval.r1.runner import ConditionResult, aggregate_metrics, evaluate_win_gate
+    from archolith_bench.core.evidence import menhir_code_provenance
+    from archolith_bench.retrieval.r1.runner import ConditionResult, aggregate_metrics
+
+    menhir_info = menhir_code_provenance()
 
     settings = MemorySettings.from_env()
     gc = GraphitiClient.from_settings(settings)
@@ -138,6 +141,7 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
             result = await recall_service.recall(
                 q.text, limit=candidate_k, candidate_k=candidate_k,
                 namespace=None, tuning=tuning, trace=True,
+                update_access=False,  # a benchmark must not mutate access stats
             )
             latencies.append((perf_counter() - t0) * 1000.0)
             ranked_by_query[q.id] = _map_ids([r.uuid for r in result.results], uuid_to_id)
@@ -148,14 +152,13 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
     neo4j.close()
     await gc.aclose() if hasattr(gc, "aclose") else None
 
-    gate = evaluate_win_gate(results)
     return {
         "fixture": fixture.name,
         "mode": "live",
         "config": {"k": k, "candidate_k": candidate_k, "group": GROUP,
                    "n_memories": len(fixture.memories), "n_queries": len(fixture.queries)},
         "conditions": {n: {"metrics": r.metrics, "per_query": r.per_query} for n, r in results.items()},
-        "win_gate": gate,
+        "menhir": menhir_info,
     }
 
 
@@ -179,10 +182,8 @@ def _print_table(artifact: dict) -> None:
     for cond, res in artifact["conditions"].items():
         m = res["metrics"]
         print(f"{cond:16s} " + " ".join(f"{m[k]:>12.3f}" for k in keys))
-    gate = artifact["win_gate"]
-    print(f"\n  win gate (E vs A_current): {'GRADUATES' if gate['graduates'] else 'does not graduate'}")
-    if gate["graduates"]:
-        print(f"    recommended: {gate['recommended_condition']} (hybrid_alpha={gate['recommended_hybrid_alpha']})")
+    mi = artifact["menhir"]
+    print(f"\n  menhir: {mi['commit']} dirty={mi['dirty']} ({mi['root']})")
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -25,7 +25,9 @@ import sys
 
 _HERE = os.path.dirname(__file__)
 sys.path.insert(0, _HERE)
-sys.path.insert(0, os.path.abspath(os.path.join(_HERE, "..", "..", "..", "..", "menhir-frontier", "src")))
+from archolith_bench.core.menhir_source import ensure_menhir_importable  # noqa: E402
+
+ensure_menhir_importable()  # real Menhir: PYTHONPATH/installed, else $MENHIR_ROOT, else ../menhir
 
 import entropy  # noqa: E402
 import perception_tune as pt  # noqa: E402

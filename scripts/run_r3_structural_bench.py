@@ -5,7 +5,7 @@ and prints whether F surfaces the bug-relevant structural neighbor without unbou
 blow-up. Consumes menhir.domain.structural_expansion.
 
 Usage:
-    PYTHONPATH=../menhir-frontier/src python scripts/run_r3_structural_bench.py [fixture.json]
+    python scripts/run_r3_structural_bench.py [fixture.json]
 """
 
 from __future__ import annotations
@@ -16,10 +16,13 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-MENHIR_FRONTIER_SRC = Path(r"C:\Users\thron\IdeaProjects\projects\archolith\menhir-frontier") / "src"
-for p in (str(REPO_ROOT), str(MENHIR_FRONTIER_SRC)):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+# Runs Menhir's real code: installed/PYTHONPATH menhir, else $MENHIR_ROOT, else ../menhir.
+from archolith_bench.core.menhir_source import ensure_menhir_importable  # noqa: E402
+
+ensure_menhir_importable()
 
 from archolith_bench.belief_time.r3.models import FIXTURES_DIR  # noqa: E402
 from archolith_bench.belief_time.r3.structural import StructuralBenchRunner, StructuralFixture  # noqa: E402

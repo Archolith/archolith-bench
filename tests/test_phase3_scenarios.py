@@ -233,13 +233,13 @@ def test_scenario_result_serializable():
 
 
 def test_stub_phase3_client_drives_core_flow_and_suite():
-    # The shipped StubPhase3Client (used by the CLI --offline path) must satisfy BOTH the core
-    # run_phase3 flow and the scenario suite with a passing verdict — the CI-safe smoke contract.
+    # Driver plumbing test: the StubPhase3Client test double (tests/doubles.py) is not Menhir; it only
+    # lets the bench-side run_phase3 flow and scenario suite be exercised without a backend.
     from archolith_bench.consolidation.phase3.menhir_phase3 import (
         default_phase3_cases,
         run_phase3,
     )
-    from archolith_bench.harness import StubPhase3Client
+    from tests.doubles import StubPhase3Client
 
     client = StubPhase3Client()
     result = run_phase3(client, cases=default_phase3_cases(), reset_confirmed=True,
@@ -254,17 +254,13 @@ def test_stub_phase3_client_drives_core_flow_and_suite():
     assert suite_verdict(suite) is True
 
 
-def test_cli_offline_menhir_phase3_smoke(tmp_path):
-    # End-to-end CLI smoke of the --offline path: no menhir, no network, exit 0.
+def test_cli_menhir_phase3_requires_live_menhir_url(capsys):
+    # There is no offline mode: without --menhir-url the harness refuses to run.
+    import pytest
+
     from archolith_bench.cli import main
 
-    out = tmp_path / "phase3_offline.json"
-    try:
-        main(["harness", "menhir-phase3", "--offline-fixture", "stub",
-              "--format", "json", "--out", str(out)])
-    except SystemExit as exc:  # main() sys.exits(1) only on a verdict failure
-        assert exc.code in (None, 0), f"offline smoke should pass, exited {exc.code}"
-    data = json.loads(out.read_text(encoding="utf-8"))
-    assert data["verdict"] == "pass"
-    assert data["scenario_suite"]["gate_passed"] is True
-    assert len(data["scenario_suite"]["scenarios"]) == 6
+    with pytest.raises(SystemExit) as exc:
+        main(["harness", "menhir-phase3", "--offline-fixture", "stub", "--format", "json"])
+    assert exc.value.code == 1
+    assert "--menhir-url" in capsys.readouterr().err

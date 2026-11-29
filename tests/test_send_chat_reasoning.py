@@ -151,7 +151,8 @@ def test_judge_failure_propagates_instead_of_grading_no() -> None:
 
 
 def test_failed_answer_is_not_checkpointed(tmp_path: Path) -> None:
-    from archolith_bench.harness import MemoryCheckpoint, StubMenhirClient, run_memory_ab
+    from archolith_bench.harness import MemoryCheckpoint, run_memory_ab
+    from tests.doubles import StubMenhirClient
     from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     calls = {"n": 0}

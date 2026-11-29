@@ -45,9 +45,6 @@ from ..memory_qa.longmemeval.memory_ab import (
 from ..clients.menhir_client import (
     HttpMenhirClient,
     Phase3MenhirClient,
-    StubMenhirClient,
-    StubPhase3Client,
-    StubScalarStateClient,
 )
 from ..consolidation.phase3.menhir_phase3 import MenhirPhase3Adapter
 from ..structured_state.scalar_state_view.menhir_scalar_state import MenhirScalarStateAdapter
@@ -120,9 +117,6 @@ __all__ = [
     "checkpoint_prompt_tag",
     "NO_MEMORY",
     "VALUE_RECALL",
-    "StubMenhirClient",
-    "StubPhase3Client",
-    "StubScalarStateClient",
     "SweBenchAdapter",
     "Task",
     "TaskResult",

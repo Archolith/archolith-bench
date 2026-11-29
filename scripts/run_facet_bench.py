@@ -1,19 +1,17 @@
 """Run the menhir R2 facet ladder over a fixture and emit a run artifact.
 
-Bench-first R2: compares facet-first candidate generation + meet-point reranking
-against honest baselines (BM25 / embedding / hybrid / file-context), in both gold
-and extracted facet modes, and prints the promotion-gate verdict.
+Compares Menhir's real facet mechanism (menhir.domain.facets MemoryFacetIndex +
+MeetPointReranker, facets from menhir.domain.facet_derivation) against non-Menhir
+baselines (BM25 / embedding / hybrid), in gold, extracted and hybrid facet modes, and
+prints the promotion-gate verdict. Requires `menhir` on PYTHONPATH (src of a menhir checkout).
 
 Usage:
-    python scripts/run_facet_bench.py [fixture_path] [--out PATH] [--no-traces]
+    python scripts/run_facet_bench.py [fixture_path] [--out PATH] [--no-traces] [--embedder openai]
 
-Defaults to the bundled DEMO fixture (`archolith_bench/retrieval/facet/fixtures/facet_demo.json`). The demo is a
-smoke/illustration corpus, not the benchmark fixture — see the fixture's own
-description and `.agent/benchmark-notes/facet-r2-demo-run.md`.
+Defaults to the bundled DEMO fixture (`archolith_bench/retrieval/facet/fixtures/facet_demo.json`).
 
-NOTE: the default embedding condition is a deterministic lexical stand-in
-(`LexicalEmbeddingStub`), not a real embedding model. Plug a real
-`EmbeddingScorer` before quoting conditions B/C/E as an embedding comparison.
+Conditions B/C/E need a real embedder (`--embedder openai`); offline they are reported
+"not run". No lexical stand-in is used.
 """
 
 from __future__ import annotations
@@ -28,8 +26,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from archolith_bench.core.menhir_source import ensure_menhir_importable  # noqa: E402
+
+ensure_menhir_importable()
+
 from archolith_bench.retrieval.facet.models import DEFAULT_FIXTURE, FacetFixture  # noqa: E402
-from archolith_bench.retrieval.facet.runner import BASELINE_CONDITIONS, FacetBenchmarkRunner  # noqa: E402
+from archolith_bench.retrieval.facet.runner import FacetBenchmarkRunner  # noqa: E402
 
 BENCH_ENV = REPO_ROOT / ".env"
 
@@ -59,7 +61,7 @@ class OpenAIEmbeddingScorer:
     """Real EmbeddingScorer: OpenAI text-embedding-3-small + cosine, cached by text.
 
     Implements the ``archolith_bench.retrieval.facet.baselines.EmbeddingScorer`` protocol so it
-    drops into conditions B/C/E in place of the offline LexicalEmbeddingStub. Only
+    feeds conditions B/C/E (non-Menhir comparison baseline). Only
     constructed when ``--embedder openai`` is passed, so the package stays offline /
     CI-pure. Every distinct text is embedded once and reused across queries/modes.
     """
@@ -92,7 +94,7 @@ class OpenAIEmbeddingScorer:
 
 
 def _build_embedder(kind: str):
-    """None -> runner uses its offline LexicalEmbeddingStub; 'openai' -> real model."""
+    """None -> embedder conditions are not run; 'openai' -> real model."""
     if kind == "openai":
         return OpenAIEmbeddingScorer()
     return None
@@ -124,15 +126,25 @@ def _print_table(artifact: dict) -> None:
         print(f"\n=== facet mode: {mode} ===")
         header = f"{'condition':16s} " + " ".join(f"{k[:10]:>10s}" for k in metric_keys)
         print(header)
+        for cond in artifact.get("not_run", {}):
+            print(f"{cond:16s} not run (needs a real embedder)")
         for cond, result in conditions.items():
             metrics = result["metrics"]
             row = f"{cond:16s} " + " ".join(f"{metrics[k]:>10.3f}" for k in metric_keys)
             print(row)
         gate = artifact["promotion_gate"][mode]
         verdict = "GRADUATES" if gate["graduates"] else "does not graduate"
-        print(f"  promotion gate (F vs {','.join(BASELINE_CONDITIONS)}): {verdict}")
+        print(f"  promotion gate (F vs {','.join(gate['baseline_conditions'])}): {verdict}")
         print(f"    improvements vs best baseline: {gate['improvements_vs_best_baseline']}")
         print(f"    recall loss: {gate['recall_loss']} (acceptable: {gate['recall_acceptable']})")
+
+
+def _print_prototypes(artifact: dict) -> None:
+    keys = ("recall_at_5", "stale_hit_rate", "wrong_scope_injection_rate", "support_sufficiency")
+    for name, section in artifact.get("bench_prototypes", {}).items():
+        print(f"\n=== BENCH PROTOTYPE (not Menhir, status={section['status']}): {name} ===")
+        for cond, result in section["conditions"].items():
+            print(f"{cond:16s} " + " ".join(f"{k[:10]}={result['metrics'][k]:.3f}" for k in keys))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -141,8 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=None,
                         help="where to write the JSON artifact (default: results/retrieval/facet/<run_id>/facet_run.json)")
     parser.add_argument("--no-traces", action="store_true", help="omit per-candidate explanation traces from the artifact")
-    parser.add_argument("--embedder", choices=["stub", "openai"], default="stub",
-                        help="conditions B/C/E embedder: offline stub (default) or real OpenAI model")
+    parser.add_argument("--embedder", choices=["none", "openai"], default="none",
+                        help="conditions B/C/E embedder: none (default; not run) or real OpenAI model")
     parser.add_argument("--facet-scope", choices=["all", "regular"], default="all",
                         help="'regular' strips file/symbol/test facets (regular-memory fashion: "
                              "interpretive + scope + belief only, no code anchoring)")
@@ -159,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     runner = FacetBenchmarkRunner(fixture, embedder=_build_embedder(args.embedder))
     artifact = runner.run(include_traces=not args.no_traces)
     _print_table(artifact)
+    _print_prototypes(artifact)
 
     from archolith_bench.core.rundir import new_run_dir
 

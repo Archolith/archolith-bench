@@ -1,4 +1,11 @@
-"""Backend-extraction simulation for picking a menhir extraction model.
+"""BENCH PROTOTYPE, NOT MENHIR (labelled 2026-11-29, owner decision).
+
+This replays a bench copy of Menhir/graphiti's 3-stage extraction pipeline with its own
+prompts and built-in corpus. It is not Menhir's code, so its results are not Menhir
+results; use it only as a cheap model-shortlisting aid. Model choice for Menhir is
+confirmed with an LME build, which runs Menhir's real ingest.
+
+Backend-extraction simulation for picking a menhir extraction model.
 
 A single chat call is not representative: menhir/graphiti enriches each episode with a
 MULTI-CALL pipeline (extract entities -> resolve/dedupe against the growing graph ->

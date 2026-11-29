@@ -28,7 +28,9 @@ import sys
 import time
 
 _HERE = os.path.dirname(__file__)
-sys.path.insert(0, os.path.abspath(os.path.join(_HERE, "..", "..", "..", "..", "menhir-frontier", "src")))
+from archolith_bench.core.menhir_source import ensure_menhir_importable  # noqa: E402
+
+ensure_menhir_importable()  # real Menhir: PYTHONPATH/installed, else $MENHIR_ROOT, else ../menhir
 sys.path.insert(0, _HERE)
 
 from menhir.infrastructure.view_repository import ViewRepository  # noqa: E402

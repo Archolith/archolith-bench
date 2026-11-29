@@ -1,0 +1,17 @@
+# Menhir alone: the LongMemEval graph built from raw turns, with no bench-side ingest shaping.
+# The default build runs turns through the bench's claim segmenter (adaptive segmentation,
+# store-only context turns) before Menhir sees them, so its scores are Menhir plus that shaping.
+# This arm sends every turn whole, so the difference between the two is the shaping's effect.
+# Own container, volume and namespace prefix: it never writes into the default graph.
+extends: default.yaml
+
+dataset:
+  ns_prefix: lme-noshape-
+
+container:
+  neo4j_name: menhir-lme-noshape-neo4j
+  neo4j_vol: menhir-lme-noshape-data
+
+ingest:
+  segmentation: none
+  store_only_context: false

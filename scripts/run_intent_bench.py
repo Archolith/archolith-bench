@@ -26,6 +26,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+# Runs Menhir's real code: installed/PYTHONPATH menhir, else $MENHIR_ROOT, else ../menhir.
+from archolith_bench.core.menhir_source import ensure_menhir_importable  # noqa: E402
+
+ensure_menhir_importable()
+
 from archolith_bench.retrieval.intent.models import DEFAULT_FIXTURE, IntentFixture  # noqa: E402
 from archolith_bench.retrieval.intent.runner import IntentBenchmarkRunner  # noqa: E402
 from archolith_bench.retrieval.intent.validate import has_errors, validate_intent_fixture  # noqa: E402

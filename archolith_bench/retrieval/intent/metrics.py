@@ -13,9 +13,9 @@ from typing import Mapping
 
 from archolith_bench.core.ir_metrics import ndcg_at_k  # re-exported for the no-harm arm
 
-from .classifier import TaskIntent
-from .matrix import Affinity, affinity
-from .roles import derive_content_role
+from menhir.domain.artifact_role import derive_content_role
+from menhir.domain.intent_affinity import Affinity, affinity
+from menhir.domain.query_intent import TaskIntent
 
 __all__ = ["ndcg_at_k", "role_is_preferred", "intent_correct_at_1"]
 

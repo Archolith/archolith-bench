@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from archolith_bench.core.ir_metrics import mrr, ndcg_at_k, precision_at_k, recall_at_k  # noqa: F401  (runner uses M.*)
-from archolith_bench.core.ranking.models import SCOPE_KEYS
+from menhir.domain.oracles import SCOPE_KEYS
 
 from .models import OracleMemory, OracleQuery
 

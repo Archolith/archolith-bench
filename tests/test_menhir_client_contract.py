@@ -2,11 +2,11 @@
 
 Why this file exists: HttpMenhirClient had NO test coverage, so a `diff` reference was added
 to `ingest()`'s body without adding it to `ingest()`'s signature. Every test passed (they all
-drive StubMenhirClient, which DID get the parameter) while every real ingest died with
+drive the StubMenhirClient test double, which DID get the parameter) while every real ingest died with
 `NameError: name 'diff' is not defined`. It surfaced only when a live LME build was attempted.
 
 Two guards, both cheap:
-  1. signature parity between the stub and the real client -- a param added to one must be
+  1. signature parity between the test double (tests/doubles.py) and the real client -- a param added to one must be
      added to the other, which is what actually drifted.
   2. exercise the real ingest()/ingest_raw() bodies against a fake transport, so an unresolved
      name in the payload-building path fails here instead of a day into a graph build.
@@ -18,7 +18,8 @@ import inspect
 
 import pytest
 
-from archolith_bench.clients.menhir_client import HttpMenhirClient, StubMenhirClient
+from archolith_bench.clients.menhir_client import HttpMenhirClient
+from tests.doubles import StubMenhirClient
 
 
 class _FakeResponse:
@@ -61,7 +62,7 @@ def http_client() -> tuple[HttpMenhirClient, _FakeHttpx]:
 
 
 def test_ingest_signature_parity_stub_vs_http():
-    """A kwarg on one client must exist on the other. This is the drift that shipped."""
+    """The test double must match HttpMenhirClient's ingest interface. This is the drift that shipped."""
     stub = set(inspect.signature(StubMenhirClient.ingest).parameters) - {"self"}
     http = set(inspect.signature(HttpMenhirClient.ingest).parameters) - {"self"}
     assert stub == http, (

@@ -6,9 +6,9 @@ points menhir recall at the dummy — a full clone of the live graph — and sco
 gold answer set MINED from that same graph (`mine_r1_gold.py`). Memory ids ARE node uuids,
 so recalled uuids map straight to gold; no seed-episode grounding step.
 
-It runs the standard R1 ladder via the shared `archolith_bench.retrieval.r1.runner` scorer:
-  A_current        today's fused recall (RetrievalTuningConfig() — the baseline to beat)
-and applies the existing win gate.
+It scores one condition via the shared `archolith_bench.retrieval.r1.runner` scorer:
+  A_current        today's fused recall (RetrievalTuningConfig())
+(the E_hybrid alpha ladder and its win gate are retired; see retrieval/r1/README.md).
 
 =========================== SAFETY (read this) ===============================
 - READ MODE: every recall is a read. No add_episode, no seeding, no writes.
@@ -37,7 +37,6 @@ from time import perf_counter
 from archolith_bench.core.targets import assert_not_prod
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-MENHIR_FRONTIER_SRC = Path(r"C:\Users\thron\IdeaProjects\projects\archolith\menhir-frontier") / "src"
 # The dummy is a full clone of the live graph. It used to sit on 7687 -- the
 # default Neo4j port -- where the target guard cannot tell it apart from a real
 # graph, so 7687 is reserved and the clone must be provisioned elsewhere.
@@ -82,7 +81,9 @@ def _bootstrap_env() -> None:
     assert_not_prod(DUMMY_URI)
     if not os.environ.get("OPENAI_API_KEY"):
         sys.exit("OPENAI_API_KEY not found in archolith-bench/.env (needed for query embeddings)")
-    sys.path.insert(0, str(MENHIR_FRONTIER_SRC))  # frontier src first (R0 trace + hybrid live here)
+    from archolith_bench.core.menhir_source import ensure_menhir_importable
+
+    ensure_menhir_importable()
 
 
 def _map_ids(uuids: list[str], gold_ids: set[str]) -> list[str]:
@@ -112,7 +113,10 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
 
     from archolith_bench.progress import ProgressReporter
     from archolith_bench.retrieval.r1.graph_fingerprint import assert_no_writes, graph_write_fingerprint
-    from archolith_bench.retrieval.r1.runner import ConditionResult, aggregate_metrics, evaluate_win_gate
+    from archolith_bench.core.evidence import menhir_code_provenance
+    from archolith_bench.retrieval.r1.runner import ConditionResult, aggregate_metrics
+
+    menhir_info = menhir_code_provenance()
 
     settings = MemorySettings.from_env()
     gc = GraphitiClient.from_settings(settings)
@@ -167,14 +171,13 @@ async def _run(fixture, k: int, candidate_k: int) -> dict:
     if hasattr(gc, "aclose"):
         await gc.aclose()
 
-    gate = evaluate_win_gate(results)
     return {
         "fixture": fixture.name,
         "mode": "dummy_read",
         "config": {"k": k, "candidate_k": candidate_k,
                    "n_memories": len(fixture.memories), "n_queries": len(fixture.queries)},
         "conditions": {n: {"metrics": r.metrics, "per_query": r.per_query} for n, r in results.items()},
-        "win_gate": gate,
+        "menhir": menhir_info,
     }
 
 
@@ -201,11 +204,8 @@ def _print_table(artifact: dict) -> None:
     for cond, res in artifact["conditions"].items():
         m = res["metrics"]
         print(f"{cond:16s} " + " ".join(f"{m[k]:>13.3f}" for k in keys))
-    gate = artifact["win_gate"]
-    print(f"\n  win gate (E vs A_current): {'GRADUATES' if gate['graduates'] else 'does not graduate'}")
-    if gate["graduates"]:
-        print(f"    recommended: {gate['recommended_condition']} "
-              f"(set hybrid_alpha={gate['recommended_hybrid_alpha']} in retrieval_tuning.py)")
+    mi = artifact["menhir"]
+    print(f"\n  menhir: {mi['commit']} dirty={mi['dirty']} ({mi['root']})")
 
 
 def main(argv: list[str] | None = None) -> int:

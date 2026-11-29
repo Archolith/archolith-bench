@@ -12,7 +12,8 @@ import json
 
 import pytest
 
-from archolith_bench.harness import StubScalarStateClient, get_adapter
+from archolith_bench.harness import get_adapter
+from tests.doubles import StubScalarStateClient
 from archolith_bench.structured_state.scalar_state_view.menhir_scalar_state import (
     MenhirScalarStateAdapter,
     VALUE_KINDS,

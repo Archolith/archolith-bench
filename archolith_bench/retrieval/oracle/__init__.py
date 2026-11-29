@@ -1,19 +1,12 @@
-"""Benchmark-local oracle pipeline (menhir R4-R7, bench-first).
+"""Oracle benchmark (menhir R4-R7): a ladder over Menhir's real oracle code.
 
-Implements the *retrieval-altitude* oracle layer from menhir's
-`docs/research/oracle-amplified-retrieval.md` and the runtime contract in
-`oracle-runtime-interfaces.md`, as a falsifiable bench prototype. Like the facet
-package this lives in archolith-bench: R4-R7 are build-first rungs,
-but nothing here is wired into menhir production.
-
-The shared ranking pieces live in `archolith_bench.core.ranking` (also used by the
-intent benchmark): the interface models, the cheap RetrievalOracles, the bounded
-OracleExecutor and the Weighted (E) / LogSpace (F, the R7 baseline) combiners.
-
-Pieces here (all pure Python, deterministic, explainable):
+The oracles, bounded executor and log-space combiner are Menhir product code
+(`menhir.services.retrieval_oracles`, `menhir.services.oracle_executor`,
+`menhir.domain.oracle_combiner`); this package holds only what is benchmark-side:
 - `models`    — the fixture model (OracleMemory/OracleQuery/OracleFixture).
 - `metrics`   — recall/precision/MRR/NDCG + stale-hit / wrong-scope / current-truth
                 suppression / historical preservation / ranking determinism.
+- `baseline`  — the ladder-E weighted-sum control (Menhir ships only the F combiner).
 - `runner`    — condition ladder A_semantic / E_weighted / F_logspace + promotion gate.
 """
 

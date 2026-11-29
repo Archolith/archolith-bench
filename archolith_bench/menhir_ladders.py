@@ -3,48 +3,40 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
-from .core.evidence import EvidenceRecord, current_commit, publish_evidence
+from .core.menhir_source import ensure_menhir_importable
+from .core.evidence import (
+    EvidenceRecord,
+    current_commit,
+    menhir_code_provenance,
+    menhir_commit_label,
+    publish_evidence,
+)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPO_ROOT / "fixtures"
-# The menhir package moved out of a separate menhir-frontier checkout; that
-# directory no longer exists, which silently made the r3 and r5 ladders
-# unrunnable (ModuleNotFoundError: No module named 'menhir').
-MENHIR_FRONTIER_SRC = REPO_ROOT.parent / "menhir" / "src"
 
 
-def ensure_menhir_frontier_path() -> None:
-    for path in (REPO_ROOT, MENHIR_FRONTIER_SRC):
-        s = str(path)
-        if s not in sys.path:
-            sys.path.insert(0, s)
+def _with_provenance(artifact: dict) -> dict:
+    """Record which Menhir code produced the artifact (git HEAD + dirty flag of the imported package)."""
+    artifact["menhir_provenance"] = menhir_code_provenance()
+    return artifact
 
-
-def run_r1(fixture_path: Path | None = None, *, k: int = 5) -> dict:
-    from .retrieval.r1.models import DEFAULT_FIXTURE, R1Fixture
-    from .retrieval.r1.runner import R1BenchmarkRunner, build_stub_conditions
-
-    fixture = R1Fixture.from_file(fixture_path or DEFAULT_FIXTURE)
-    return R1BenchmarkRunner(fixture, build_stub_conditions(fixture), k=k).run()
 
 
 def run_bootstrap_hygiene(
     fixture_path: Path | None = None,
     *,
-    menhir_url: str | None = None,
+    menhir_url: str,
     api_key: str = "",
 ) -> dict:
-    """Run the deterministic policy gate or a live black-box throwaway probe."""
+    """Run the live black-box bootstrap-hygiene probe against a throwaway Menhir."""
     from .artifacts.bootstrap_hygiene import DEFAULT_FIXTURE, BootstrapFixture, BootstrapHygieneRunner
 
     fixture = BootstrapFixture.from_file(fixture_path or DEFAULT_FIXTURE)
-    if menhir_url is None:
-        return BootstrapHygieneRunner(fixture).run()
 
     from .core.targets import assert_not_production
     from .clients.menhir_client import HttpMenhirClient
@@ -65,25 +57,27 @@ def run_r2_facet(
     no_traces: bool = False,
     facet_scope: str = "all",
 ) -> dict:
+    ensure_menhir_importable()
     from .retrieval.facet.models import DEFAULT_FIXTURE, FacetFixture
     from .retrieval.facet.runner import FacetBenchmarkRunner
 
     fixture = FacetFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     if facet_scope == "regular":
         fixture = _strip_structural_facets(fixture)
-    return FacetBenchmarkRunner(fixture).run(include_traces=not no_traces)
+    return _with_provenance(FacetBenchmarkRunner(fixture).run(include_traces=not no_traces))
 
 
 def run_r3_belief(fixture_path: Path | None = None) -> dict:
-    ensure_menhir_frontier_path()
+    ensure_menhir_importable()
     from .belief_time.r3.models import DEFAULT_FIXTURE, BeliefFixture
     from .belief_time.r3.runner import R3BenchmarkRunner
 
     fixture = BeliefFixture.from_file(fixture_path or DEFAULT_FIXTURE)
-    return R3BenchmarkRunner(fixture).run()
+    return _with_provenance(R3BenchmarkRunner(fixture).run())
 
 
 def run_oracle(fixture_path: Path | None = None, *, no_traces: bool = False) -> dict:
+    ensure_menhir_importable()
     from .retrieval.oracle.models import DEFAULT_FIXTURE, OracleFixture
     from .retrieval.oracle.runner import OracleBenchmarkRunner
     from .retrieval.oracle.validate import has_errors, validate_oracle_fixture
@@ -92,10 +86,11 @@ def run_oracle(fixture_path: Path | None = None, *, no_traces: bool = False) -> 
     findings = validate_oracle_fixture(fixture)
     if has_errors(findings):
         raise ValueError("oracle fixture has validation errors: " + "; ".join(str(f) for f in findings))
-    return OracleBenchmarkRunner(fixture).run(include_traces=not no_traces)
+    return _with_provenance(OracleBenchmarkRunner(fixture).run(include_traces=not no_traces))
 
 
 def run_intent(fixture_path: Path | None = None) -> dict:
+    ensure_menhir_importable()
     from .retrieval.intent.models import DEFAULT_FIXTURE, IntentFixture
     from .retrieval.intent.runner import IntentBenchmarkRunner
     from .retrieval.intent.validate import has_errors, validate_intent_fixture
@@ -104,23 +99,40 @@ def run_intent(fixture_path: Path | None = None) -> dict:
     findings = validate_intent_fixture(fixture)
     if has_errors(findings):
         raise ValueError("intent fixture has validation errors: " + "; ".join(str(f) for f in findings))
-    return IntentBenchmarkRunner(fixture).run()
+    return _with_provenance(IntentBenchmarkRunner(fixture).run())
 
 
-def run_l4_artifacts(fixture_path: Path | None = None) -> dict:
+def run_l4_artifacts(
+    fixture_path: Path | None = None,
+    *,
+    neo4j_uri: str | None = None,
+    neo4j_user: str = "neo4j",
+    neo4j_password: str | None = None,
+) -> dict:
+    """Live only: seeds and reads artifacts through Menhir's ArtifactService on a throwaway Neo4j."""
+    if not neo4j_uri:
+        raise ValueError("the L4 ladder runs against a live throwaway Neo4j; pass neo4j_uri (there is no offline mode)")
+    if not neo4j_password:
+        raise ValueError("the L4 ladder needs the throwaway Neo4j password")
+    from .core.targets import assert_not_prod
+
+    assert_not_prod(neo4j_uri)
+    ensure_menhir_importable()
     from .artifacts.l4.models import ArtifactFixture
     from .artifacts.l4.runner import DEFAULT_FIXTURE, run_l4_benchmark
 
     fixture = ArtifactFixture.from_file(fixture_path or DEFAULT_FIXTURE)
-    return run_l4_benchmark(fixture)
+    return _with_provenance(
+        run_l4_benchmark(fixture, neo4j_uri=neo4j_uri, neo4j_user=neo4j_user, neo4j_password=neo4j_password)
+    )
 
 
 def run_r5_structure_temporal(fixture_path: Path | None = None, *, k: int = 3) -> dict:
-    ensure_menhir_frontier_path()
+    ensure_menhir_importable()
     from .belief_time.r5.runner import DEFAULT_FIXTURE, R5BenchRunner, R5Fixture
 
     fixture = R5Fixture.from_file(fixture_path or DEFAULT_FIXTURE)
-    return R5BenchRunner(fixture, k=k).run()
+    return _with_provenance(R5BenchRunner(fixture, k=k).run())
 
 
 def write_json_artifact(artifact: dict, out_path: Path) -> Path:
@@ -150,7 +162,7 @@ def publish_menhir_evidence(
     fixture_or_live_source: str,
     artifact: dict,
     out_path: Path,
-    model_provider: str = "offline deterministic fixture",
+    model_provider: str = "in-process Menhir code on bench fixtures (no model)",
     public_copy_allowed: bool = False,
     caveats: list[str] | None = None,
 ) -> Path:
@@ -158,12 +170,13 @@ def publish_menhir_evidence(
         title=title,
         command=command,
         commit=current_commit(REPO_ROOT),
+        menhir_commit=menhir_commit_label(),
         product="menhir",
         ability=ability,
         fixture_or_live_source=fixture_or_live_source,
         model_provider=model_provider,
         environment_caveats=caveats or [
-            "Offline fixture output demonstrates harness behavior only.",
+            "The ladder runs real Menhir code in-process on bench fixtures (no backend, no live graph).",
             "Do not use as public launch evidence unless HEADLINE-NUMBERS.md records it as active.",
         ],
         public_copy_allowed=public_copy_allowed,
@@ -177,8 +190,6 @@ def metric_rows_for(kind: str, artifact: dict) -> list[dict[str, Any]]:
     key = kind.lower()
     if "bootstrap" in key or "hygiene" in key:
         return [{"passed": artifact.get("passed"), **artifact.get("metrics", {})}]
-    if "r1" in key or "hybrid retrieval" in key:
-        return _condition_rows(artifact, "conditions")
     if "facet" in key:
         rows: list[dict[str, Any]] = []
         for mode, conditions in artifact.get("modes", {}).items():
@@ -211,12 +222,13 @@ def metric_rows_for(kind: str, artifact: dict) -> list[dict[str, Any]]:
 
 
 def run_smoke(output_dir: Path, *, publish_dir: Path | None = None) -> dict[str, dict]:
+    """Run only the ladders that execute real Menhir code in-process (no backend)."""
     runs = {
-        "r1": ("hybrid retrieval tuning", run_r1, "r1_run.json"),
-        "r2-facet": ("facet retrieval", run_r2_facet, "facet_run.json"),
+        "r3-belief": ("belief/currentness", run_r3_belief, "r3_run.json"),
+        "r5-structure-temporal": ("structure-temporal blast radius", run_r5_structure_temporal, "r5_run.json"),
         "oracle": ("oracle combiner", run_oracle, "oracle_run.json"),
         "intent": ("intent-aware retrieval", run_intent, "intent_run.json"),
-        "l4-artifacts": ("institutional artifact memory", run_l4_artifacts, "l4_run.json"),
+        "r2-facet": ("facet retrieval", run_r2_facet, "facet_run.json"),
     }
     output_dir.mkdir(parents=True, exist_ok=True)
     results: dict[str, dict] = {}

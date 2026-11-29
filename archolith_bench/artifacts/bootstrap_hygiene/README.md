@@ -13,8 +13,7 @@ The run passes only when every hard gate holds:
 Off-topic-query and input-token metrics are reported but don't gate.
 
 **Entry points.**
-- Offline, deterministic: `archolith-bench menhir bootstrap-hygiene --offline`.
-- Live, black-box against a throwaway Menhir only: `archolith-bench menhir bootstrap-hygiene --menhir-url <url> --confirm-menhir-reset`. Production targets are refused.
+- Live only, black-box against a throwaway Menhir (there is no offline mode): `archolith-bench menhir bootstrap-hygiene --menhir-url <url> --confirm-menhir-reset`. Production targets are refused.
 - `--fixture` overrides the bundled fixture.
 
 **Fixtures.** `fixtures/menhir_bootstrap_hygiene.json` (`DEFAULT_FIXTURE` in `models.py`).

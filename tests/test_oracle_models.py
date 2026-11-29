@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.core.ranking.models import CandidateMemory, QueryContext
+from menhir.domain.oracles import CandidateMemory, QueryContext
+from menhir.services.retrieval_oracles import SemanticOracle
+
 from archolith_bench.retrieval.oracle.models import OracleFixture, OracleMemory, OracleQuery
 
 FIXTURE = Path(__file__).resolve().parent.parent / "archolith_bench" / "retrieval" / "oracle" / "fixtures" / "oracle_demo.json"
@@ -62,3 +64,22 @@ def test_fixture_support_ids_exist_in_corpus() -> None:
     for q in fx.queries:
         for sid in q.support_ids:
             assert sid in ids, f"{q.id} references missing support {sid}"
+
+
+def test_oracle_memory_carries_similarity_into_metadata() -> None:
+    # The fixture seam: a memory's precomputed cosine flows through to_candidate so Menhir's
+    # SemanticOracle can prefer it. Absent -> None -> scorer path.
+    cand = OracleMemory("m", text="t", similarity=0.6).to_candidate()
+    assert cand.metadata["similarity"] == 0.6
+    assert SemanticOracle().evaluate(QueryContext(text="unrelated"), cand).probability == 0.6
+    assert OracleMemory("m2", text="t").to_candidate().metadata["similarity"] is None
+
+
+def test_candidate_metadata_is_read_only() -> None:
+    # Menhir freezes candidate metadata; the fixture projection must satisfy that.
+    cand = OracleMemory("m", text="t").to_candidate()
+    try:
+        cand.metadata["repo"] = "x"  # type: ignore[index]
+    except TypeError:
+        return
+    raise AssertionError("candidate metadata must be immutable")

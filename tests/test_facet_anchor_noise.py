@@ -9,7 +9,7 @@ from archolith_bench.retrieval.facet.anchor_noise import (
     apply_anchor_hygiene,
     inject_anchor_noise,
 )
-from archolith_bench.retrieval.facet.models import Memory, MemoryFacetSet
+from archolith_bench.retrieval.facet.models import Memory, MemoryFacetSet, facets_to_dict
 
 
 def _mem(mid: str, text: str, files=(), symbols=(), repo="menhir", bucket="current") -> Memory:
@@ -47,14 +47,14 @@ def test_inject_raises_anchor_count_toward_target_and_preserves_true() -> None:
 def test_inject_is_deterministic() -> None:
     a = inject_anchor_noise(_corpus(), AnchorNoiseConfig(seed=7))
     b = inject_anchor_noise(_corpus(), AnchorNoiseConfig(seed=7))
-    assert [m.facets.to_dict() for m in a] == [m.facets.to_dict() for m in b]
+    assert [facets_to_dict(m.facets) for m in a] == [facets_to_dict(m.facets) for m in b]
 
 
 def test_inject_does_not_mutate_input_or_scope() -> None:
     corpus = _corpus()
-    before = [m.facets.to_dict() for m in corpus]
+    before = [facets_to_dict(m.facets) for m in corpus]
     out = inject_anchor_noise(corpus, AnchorNoiseConfig())
-    assert [m.facets.to_dict() for m in corpus] == before  # input untouched
+    assert [facets_to_dict(m.facets) for m in corpus] == before  # input untouched
     for m in out:
         assert m.facets.repo == "menhir"                    # scope untouched by noise
         assert m.facets.belief_bucket == "current"

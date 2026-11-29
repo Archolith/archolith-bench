@@ -28,10 +28,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .classifier import IntentConfidence, TaskIntent, classify_intent, primary_intent
-from .matrix import Affinity, affinity
+from menhir.domain.artifact_role import ContentRole, derive_content_role
+from menhir.domain.intent_affinity import Affinity, affinity
+from menhir.domain.query_intent import IntentConfidence, TaskIntent, classify_intent, primary_intent
+
 from .models import IntentFixture, IntentMemory
-from .roles import ContentRole, derive_content_role
 
 ALLOWED_BUCKETS: frozenset[str] = frozenset({"current", "historical", "anergic", "blocked"})
 MIN_DISTINCT_ROLES = 3            # below this, intent has too little to differentiate

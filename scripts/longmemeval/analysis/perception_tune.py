@@ -40,10 +40,9 @@ import sys
 import time
 from collections import defaultdict
 
-# menhir-frontier is a sibling repo; the gate lives there. Windows path (bench venv Python).
-_FRONTIER_SRC = os.path.join(
-    os.path.dirname(__file__), "..", "..", "..", "..", "menhir-frontier", "src")
-sys.path.insert(0, os.path.abspath(_FRONTIER_SRC))
+from archolith_bench.core.menhir_source import ensure_menhir_importable  # noqa: E402
+
+ensure_menhir_importable()  # real Menhir: PYTHONPATH/installed, else $MENHIR_ROOT, else ../menhir
 
 from menhir.services.perception import (  # noqa: E402
     Episode, extract_once, extract_stated_total, gate,

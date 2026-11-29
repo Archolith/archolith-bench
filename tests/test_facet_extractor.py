@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from archolith_bench.retrieval.facet.extractor import ExtractorConfig, FacetExtractor
-from archolith_bench.retrieval.facet.models import Memory, MemoryFacetSet
+from archolith_bench.retrieval.facet.models import Memory, MemoryFacetSet, facets_to_dict
 
 
 def test_extract_files_symbols_tests() -> None:
@@ -58,7 +58,7 @@ def test_extract_iso_valid_time_and_objects() -> None:
 def test_extract_is_deterministic() -> None:
     ex = FacetExtractor(ExtractorConfig(repos=("menhir",)))
     text = "Fixed menhir recall_service.py RetrievalConfig on 2026-06-20"
-    assert ex.extract(text).to_dict() == ex.extract(text).to_dict()
+    assert facets_to_dict(ex.extract(text)) == facets_to_dict(ex.extract(text))
 
 
 def test_extract_memory_preserves_provenance_facets() -> None:

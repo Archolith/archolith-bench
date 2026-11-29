@@ -10,30 +10,38 @@ to intent, not topic):
 
 Headline = role-based intent-correct@1 (top-1 carries a PREFERRED role for the TRUE
 intent). Promotion gate: intent_on >> baseline AND shuffle collapses to <= baseline
-(a wrong intent is no better than no intent) AND no-harm holds. Nothing here touches
-menhir production; the semantic oracle is a lexical stand-in (swap a real embedder
-before quoting absolute numbers).
+(a wrong intent is no better than no intent) AND no-harm holds. Nothing here modifies
+Menhir: the oracles, executor, combiner, classifier and
+affinity matrix are Menhir's own (`menhir.*`). The semantic oracle defaults to Menhir's
+lexical stand-in (swap a real embedder before quoting absolute numbers). The only bench-side
+shim is `ForcedIntentOracle` (shuffle arm); the no-intent control is Menhir's
+`default_oracles()` minus the oracle named "intent".
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from dataclasses import dataclass, field
 
-from archolith_bench.core.ranking.combiner import LogSpaceOracleCombiner
-from archolith_bench.core.ranking.executor import OracleExecutor
-from archolith_bench.core.ranking.models import QueryContext
-from archolith_bench.core.ranking.oracles import SemanticOracle, SemanticScorer, default_oracles
+from menhir.domain.intent_affinity import task_intents_to_lens
+from menhir.domain.oracle_combiner import LogSpaceOracleCombiner
+from menhir.domain.oracles import CandidateMemory, OracleResult, QueryContext, RetrievalOracle
+from menhir.domain.query_intent import TaskIntent, classify_intent, primary_intent
+from menhir.services.oracle_executor import OracleExecutor
+from menhir.services.retrieval_oracles import SemanticOracle, SemanticScorer, default_oracles
 
 from . import metrics as M
-from .classifier import TaskIntent, classify_intent, primary_intent
-from .matrix import task_intents_to_query_intent
+from .forced import ForcedIntentOracle
 from .models import IntentFixture
-from .oracle import IntentOracle
+from .prototype import run_evidence_weight_prototype
+
+INTENT_ORACLE_NAME = "intent"
 
 DEFAULT_K = 5
 
-# All task intents except the bare default; the shuffle arm averages over every WRONG one.
+# All task intents (from Menhir's TaskIntent) except the bare default; the shuffle arm
+# averages over every WRONG one.
 _ALL_INTENTS: tuple[TaskIntent, ...] = tuple(
     i for i in TaskIntent if i is not TaskIntent.UNDERSTAND_SYSTEM
 )
@@ -79,27 +87,37 @@ class IntentBenchmarkRunner:
         scored = [(c.id, sem.evaluate(ctx, c).probability) for c in self.candidates]
         return [cid for cid, _ in sorted(scored, key=lambda kv: (-kv[1], self._tiebreak(kv[0])))]
 
+    @staticmethod
+    def _evaluate(
+        oracles: list[RetrievalOracle], ctx: QueryContext, candidates: list[CandidateMemory]
+    ) -> dict[str, list[OracleResult]]:
+        return asyncio.run(OracleExecutor(oracles).evaluate(ctx, candidates))
+
     def _rank_intent(self, text: str, forced: TaskIntent | None = None) -> list[str]:
         if forced is not None:
             intents = [forced]
         else:
             hits, _ = classify_intent(text)
             intents = [h.intent for h in hits]
-        lens = task_intents_to_query_intent(intents)
+        lens = task_intents_to_lens(intents)
         ctx = QueryContext(text=text, intent=lens)
-        oracles = default_oracles(self.semantic_scorer) + [IntentOracle(forced)]
-        grouped = OracleExecutor(oracles).evaluate(ctx, self.candidates)
+        oracles = default_oracles(self.semantic_scorer)  # already includes Menhir's IntentOracle
+        if forced is not None:
+            # Replace (not append to) Menhir's intent oracle, keeping its priority slot.
+            oracles = [ForcedIntentOracle(forced) if o.name == INTENT_ORACLE_NAME else o for o in oracles]
+        grouped = self._evaluate(oracles, ctx, self.candidates)
         ranked, _ = self._combiner.rank(ctx, grouped)
         return ranked
 
     def _rank_full_no_intent(self, text: str) -> list[str]:
-        """Full oracle stack WITHOUT the IntentOracle, on the default current lens.
+        """Menhir's default oracle stack WITHOUT the IntentOracle, on the default current lens.
 
         The honest no-harm control: it isolates the IntentOracle's contribution by
         holding the rest of the stack constant (vs the semantic-only baseline, which
         would conflate intent with the whole stack)."""
         ctx = QueryContext(text=text, intent="current")
-        grouped = OracleExecutor(default_oracles(self.semantic_scorer)).evaluate(ctx, self.candidates)
+        oracles = [o for o in default_oracles(self.semantic_scorer) if o.name != INTENT_ORACLE_NAME]
+        grouped = self._evaluate(oracles, ctx, self.candidates)
         ranked, _ = self._combiner.rank(ctx, grouped)
         return ranked
 
@@ -168,6 +186,8 @@ class IntentBenchmarkRunner:
             "no_harm_ndcg_at_5": no_harm,
             "determinism": self._determinism(),
             "promotion_gate": gate,
+            # Separately reported; never part of the Menhir arms or the gate above.
+            "bench_prototypes": [run_evidence_weight_prototype(self.fixture, self.semantic_scorer)],
             "per_query": [d.__dict__ for d in details],
         }
 

@@ -1,4 +1,4 @@
-"""Data models for benchmark-local facet retrieval.
+"""Fixture models for the R2 facet ladder (Menhir `MemoryFacetSet` + bench fixture wrappers).
 
 The facet set mirrors menhir's R2 plan exactly:
 `actor, object, operation, file, symbol, test, valid_time, learned_time,
@@ -17,105 +17,50 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# The facet vocabulary and `MemoryFacetSet` are Menhir's own (menhir.domain.facets): the
+# bench measures the real product mechanism, so it does not keep a copy.
+from menhir.domain.facets import (
+    SCALAR_FACETS,
+    SCOPE_FACETS,  # noqa: F401 - re-exported for metrics and the package API
+    SET_FACETS,
+    STALE_BUCKETS,
+    TEMPORAL_FACETS,
+    FacetedMemory,
+    FacetedQuery,
+    MemoryFacetSet,
+)
+
 DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "facet_demo.json"
 R2_DRAFT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "facet_r2_draft.json"
-
-SET_FACETS: tuple[str, ...] = (
-    "actor",
-    "object",
-    "operation",
-    "file",
-    "symbol",
-    "test",
-    "evidence_type",
-)
-SCALAR_FACETS: tuple[str, ...] = (
-    "source_id",
-    "repo",
-    "project",
-    "namespace",
-    "belief_bucket",
-)
-TEMPORAL_FACETS: tuple[str, ...] = ("valid_time", "learned_time")
 ALL_FACETS: tuple[str, ...] = SET_FACETS + SCALAR_FACETS + TEMPORAL_FACETS
 
-# Scope facets define *where* a memory lives. A conflict on any of these between
-# query and candidate is the "wrong-scope" signal (e.g. wrong_repo_same_topic).
-SCOPE_FACETS: tuple[str, ...] = ("repo", "project", "namespace")
 
-# Belief buckets that mark a memory as no-longer-current. Under a "current"
-# query intent these draw the stale/superseded penalty.
-STALE_BUCKETS: frozenset[str] = frozenset({"historical", "anergic", "blocked"})
+def facets_from_dict(data: dict) -> MemoryFacetSet:
+    """Build Menhir's `MemoryFacetSet` from fixture JSON (set facets accept a list or a scalar)."""
+    kwargs: dict = {}
+    for facet in SET_FACETS:
+        raw = data.get(facet, [])
+        if isinstance(raw, str):
+            raw = [raw]
+        kwargs[facet] = {str(v) for v in (raw or [])}
+    for facet in (*SCALAR_FACETS, *TEMPORAL_FACETS):
+        value = data.get(facet)
+        kwargs[facet] = str(value) if value is not None else None
+    return MemoryFacetSet(**kwargs)
 
 
-@dataclass
-class MemoryFacetSet:
-    """Explicit facet labels for one memory or one query's constraints."""
-
-    actor: set[str] = field(default_factory=set)
-    object: set[str] = field(default_factory=set)
-    operation: set[str] = field(default_factory=set)
-    file: set[str] = field(default_factory=set)
-    symbol: set[str] = field(default_factory=set)
-    test: set[str] = field(default_factory=set)
-    evidence_type: set[str] = field(default_factory=set)
-    source_id: str | None = None
-    repo: str | None = None
-    project: str | None = None
-    namespace: str | None = None
-    belief_bucket: str | None = None
-    valid_time: str | None = None
-    learned_time: str | None = None
-
-    def values(self, facet: str) -> set[str]:
-        """Return the value set for any facet (scalars yield a 0/1-element set)."""
-        raw = getattr(self, facet)
-        if isinstance(raw, set):
-            return raw
-        return {raw} if raw else set()
-
-    def discrete_pairs(self) -> set[tuple[str, str]]:
-        """All (facet, value) pairs usable for overlap indexing.
-
-        Temporal facets are excluded — time is handled as window compatibility in
-        the reranker, not as a discrete equality match.
-        """
-        pairs: set[tuple[str, str]] = set()
-        for facet in SET_FACETS:
-            for value in getattr(self, facet):
-                pairs.add((facet, value))
-        for facet in SCALAR_FACETS:
-            value = getattr(self, facet)
-            if value:
-                pairs.add((facet, value))
-        return pairs
-
-    @classmethod
-    def from_dict(cls, data: dict) -> "MemoryFacetSet":
-        """Build from fixture JSON (set facets accept a list or a scalar)."""
-        kwargs: dict = {}
-        for facet in SET_FACETS:
-            raw = data.get(facet, [])
-            if isinstance(raw, str):
-                raw = [raw]
-            kwargs[facet] = {str(v) for v in (raw or [])}
-        for facet in (*SCALAR_FACETS, *TEMPORAL_FACETS):
-            value = data.get(facet)
-            kwargs[facet] = str(value) if value is not None else None
-        return cls(**kwargs)
-
-    def to_dict(self) -> dict:
-        """Serialize to JSON-friendly form (sorted sets for determinism)."""
-        out: dict = {}
-        for facet in SET_FACETS:
-            values = getattr(self, facet)
-            if values:
-                out[facet] = sorted(values)
-        for facet in (*SCALAR_FACETS, *TEMPORAL_FACETS):
-            value = getattr(self, facet)
-            if value is not None:
-                out[facet] = value
-        return out
+def facets_to_dict(facets: MemoryFacetSet) -> dict:
+    """Serialize to JSON-friendly form (sorted sets for determinism)."""
+    out: dict = {}
+    for facet in SET_FACETS:
+        values = getattr(facets, facet)
+        if values:
+            out[facet] = sorted(values)
+    for facet in (*SCALAR_FACETS, *TEMPORAL_FACETS):
+        value = getattr(facets, facet)
+        if value is not None:
+            out[facet] = value
+    return out
 
 
 @dataclass
@@ -132,12 +77,16 @@ class Memory:
         """True if explicitly superseded or parked in a non-current belief bucket."""
         return self.superseded or (self.facets.belief_bucket in STALE_BUCKETS)
 
+    def to_faceted(self) -> FacetedMemory:
+        """View as Menhir's `FacetedMemory` (the input of its index/reranker)."""
+        return FacetedMemory(id=self.id, facets=self.facets, superseded=self.superseded)
+
     @classmethod
     def from_dict(cls, data: dict) -> "Memory":
         return cls(
             id=str(data["id"]),
             text=data.get("text", ""),
-            facets=MemoryFacetSet.from_dict(data.get("facets", {})),
+            facets=facets_from_dict(data.get("facets", {})),
             superseded=bool(data.get("superseded", False)),
         )
 
@@ -155,12 +104,16 @@ class Query:
     paraphrase_group: str | None = None
     note: str = ""
 
+    def to_faceted(self) -> FacetedQuery:
+        """View as Menhir's `FacetedQuery` (intent strings match `TemporalLens`)."""
+        return FacetedQuery(facets=self.facets, required_facets=list(self.required_facets), intent=self.intent)
+
     @classmethod
     def from_dict(cls, data: dict) -> "Query":
         return cls(
             id=str(data["id"]),
             text=data.get("text", ""),
-            facets=MemoryFacetSet.from_dict(data.get("facets", {})),
+            facets=facets_from_dict(data.get("facets", {})),
             support_ids=[str(s) for s in data.get("support_ids", [])],
             intent=data.get("intent", "current"),
             required_facets=list(data.get("required_facets", [])),

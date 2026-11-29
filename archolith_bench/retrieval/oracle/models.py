@@ -2,7 +2,7 @@
 
 The hand-authored benchmark corpus and queries with known support ids
 (`OracleMemory`, `OracleQuery`, `OracleFixture`). The interface objects they project
-to live in `archolith_bench.core.ranking.models`, shared with the intent benchmark.
+are Menhir's own (`menhir.domain.oracles`): the bench runs the product oracle code, not a copy.
 """
 
 from __future__ import annotations
@@ -11,7 +11,11 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from archolith_bench.core.ranking.models import STALE_BUCKETS, CandidateMemory, QueryContext
+from menhir.domain.oracles import CandidateMemory, QueryContext
+
+# Fixture-labelling data (gold "is this memory stale" for the stale-hit metrics). Not a
+# ranking rule: Menhir's TemporalOracle derives staleness from timestamps / `superseded`.
+STALE_BUCKETS: frozenset[str] = frozenset({"historical", "anergic", "blocked"})
 
 DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "oracle_demo.json"
 

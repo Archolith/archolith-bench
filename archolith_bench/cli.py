@@ -429,7 +429,7 @@ def main(argv: list[str] | None = None) -> None:
 
     # ---- extraction-bench subcommand ----
     ext_p = subparsers.add_parser("extraction-bench",
-                                  help="Simulate menhir's backend extraction pipeline to compare models on speed+quality")
+                                  help="BENCH PROTOTYPE (not Menhir): replay a bench copy of the extraction pipeline to shortlist models")
     ext_p.add_argument("--repeats", type=int, default=1,
                        help="Replay the corpus N times to amplify sustained load (default 1)")
     ext_p.add_argument("--targets-file", type=Path, default=None,
@@ -458,7 +458,7 @@ def main(argv: list[str] | None = None) -> None:
     menhir_sub = menhir_p.add_subparsers(dest="menhir_command", help="Menhir command")
     menhir_sub.add_parser("list", help="List Menhir capabilities and evidence gates")
 
-    smoke_p = menhir_sub.add_parser("smoke", help="Run offline-safe Menhir smoke ladders")
+    smoke_p = menhir_sub.add_parser("smoke", help="Run the Menhir ladders that execute real Menhir code in-process (no backend)")
     smoke_p.add_argument("--output-dir", type=Path, default=None,
                          help="Default: a fresh results/smoke/menhir/<run_id>/")
     smoke_p.add_argument("--publish-dir", type=Path, default=None,
@@ -471,7 +471,6 @@ def main(argv: list[str] | None = None) -> None:
         "--fixture", type=Path, default=None,
         help="Default: the benchmark's bundled fixture (artifacts/bootstrap_hygiene/fixtures/)",
     )
-    hygiene_p.add_argument("--offline", action="store_true", help="Run deterministic fixture policy only")
     hygiene_p.add_argument("--menhir-url", default=None, help="Throwaway Menhir URL for live black-box mode")
     hygiene_p.add_argument("--confirm-menhir-reset", action="store_true")
     hygiene_p.add_argument("--out", type=Path, default=None,
@@ -487,10 +486,6 @@ def main(argv: list[str] | None = None) -> None:
                        help="Optional tracked evidence output (.md or .json)")
         p.add_argument("--public-copy", action="store_true",
                        help="Mark the evidence as allowed for public copy")
-
-    r1_p = menhir_sub.add_parser("r1", help="Run Menhir R1 hybrid retrieval ladder")
-    add_menhir_run_args(r1_p, "retrieval", "r1", "r1_run.json")
-    r1_p.add_argument("--k", type=int, default=5)
 
     r2_p = menhir_sub.add_parser("r2-facet", help="Run Menhir R2 facet retrieval ladder")
     add_menhir_run_args(r2_p, "retrieval", "facet", "facet_run.json")
@@ -509,14 +504,20 @@ def main(argv: list[str] | None = None) -> None:
 
     l4_p = menhir_sub.add_parser("l4-artifacts", help="Run Menhir L4 institutional artifact ladder")
     add_menhir_run_args(l4_p, "artifacts", "l4", "l4_run.json")
+    l4_p.add_argument("--neo4j-uri", default=None,
+                      help="Throwaway Neo4j bolt URI (live only; default: $BENCH_L4_NEO4J_URI)")
+    l4_p.add_argument("--neo4j-user", default=None, help="Default: $BENCH_L4_NEO4J_USER or neo4j")
+    l4_p.add_argument("--neo4j-password", default=None, help="Default: $BENCH_L4_NEO4J_PASSWORD")
+    l4_p.add_argument("--confirm-menhir-reset", action="store_true",
+                      help="Acknowledge the ladder writes and deletes artifact nodes on that Neo4j")
 
     r5_p = menhir_sub.add_parser("r5-structure-temporal", help="Run Menhir R5 structure-temporal ladder")
     add_menhir_run_args(r5_p, "belief_time", "r5", "r5_run.json")
     r5_p.add_argument("--k", type=int, default=3)
 
     lme_p = menhir_sub.add_parser("longmemeval", help="Run LongMemEval Menhir memory benchmark")
-    lme_p.add_argument("--offline-fixture", type=Path, default=Path("fixtures/longmemeval_sample.json"))
-    lme_p.add_argument("--menhir-url", default=None)
+    lme_p.add_argument("--menhir-url", required=True,
+                       help="Throwaway Menhir URL (live only; there is no offline mode)")
     lme_p.add_argument("--limit", type=int, default=None)
     lme_p.add_argument("--subset", default=None)
     lme_p.add_argument("--model", default=MODEL)
@@ -525,14 +526,6 @@ def main(argv: list[str] | None = None) -> None:
     lme_p.add_argument("--out", type=Path, default=None)
     lme_p.add_argument("--format", choices=["markdown", "json"], default="markdown")
     _add_evidence_args(lme_p)
-
-    extract_p = menhir_sub.add_parser("extraction-models", help="Run Menhir extraction model benchmark")
-    extract_p.add_argument("--repeats", type=int, default=1)
-    extract_p.add_argument("--targets-file", type=Path, default=None)
-    extract_p.add_argument("--exclude", default=None)
-    extract_p.add_argument("--all", action="store_true")
-    extract_p.add_argument("--out", type=Path, default=None)
-    _add_evidence_args(extract_p)
 
     # ---- report subcommand ----
     report_p = subparsers.add_parser("report", help="Generate BENCHMARKS.md from results/")
@@ -993,44 +986,33 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
         scenario_result_to_dict,
         suite_verdict,
     )
-    from .harness import Phase3MenhirClient, StubPhase3Client
+    from .harness import Phase3MenhirClient
 
-    # Offline smoke: --offline-fixture (any value) runs the FULL driver + scenario suite + report
-    # against a deterministic in-memory stub — no menhir, no Neo4j, no network. CI-safe; it guards
-    # the harness itself, NOT menhir (it cannot reveal server-side extraction defects/stochasticity).
-    offline = args.offline_fixture is not None
-    if offline:
-        print(f"Harness: {adapter.name} — OFFLINE smoke (deterministic stub; not a live menhir run)")
-        client = StubPhase3Client()
-        source_label = "offline-stub"
-    else:
-        if not args.menhir_url:
-            print("ERROR: menhir-phase3 needs --menhir-url (a throwaway menhir instance), "
-                  "or --offline-fixture for a network-free smoke", file=sys.stderr)
-            sys.exit(1)
-        assert_not_production(args.menhir_url)
-        if not args.confirm_menhir_reset:
-            print("ERROR: menhir-phase3 writes to and tears down a throwaway namespace; "
-                  "pass --confirm-menhir-reset", file=sys.stderr)
-            sys.exit(1)
-        print(f"Harness: {adapter.name} — live Phase 3 consolidation against {args.menhir_url}")
-        # Menhir's bearer (agent tier) is NOT the upstream LLM key. Prefer the menhir key envs so the
-        # run works against an auth-enabled instance; fall back to API_KEY (empty => auth-disabled OK).
-        menhir_key = os.getenv("MENHIR_AGENT_KEY") or os.getenv("MENHIR_API_KEY") or API_KEY
-        print(f"  auth: {'bearer set' if menhir_key else 'no key (expects an auth-disabled instance)'}")
-        client = Phase3MenhirClient(args.menhir_url, api_key=menhir_key)
-        source_label = args.menhir_url
+    if not args.menhir_url:
+        print("ERROR: menhir-phase3 needs --menhir-url (a throwaway menhir instance)", file=sys.stderr)
+        sys.exit(1)
+    assert_not_production(args.menhir_url)
+    if not args.confirm_menhir_reset:
+        print("ERROR: menhir-phase3 writes to and tears down a throwaway namespace; "
+              "pass --confirm-menhir-reset", file=sys.stderr)
+        sys.exit(1)
+    print(f"Harness: {adapter.name} — live Phase 3 consolidation against {args.menhir_url}")
+    # Menhir's bearer (agent tier) is NOT the upstream LLM key. Prefer the menhir key envs so the
+    # run works against an auth-enabled instance; fall back to API_KEY (empty => auth-disabled OK).
+    menhir_key = os.getenv("MENHIR_AGENT_KEY") or os.getenv("MENHIR_API_KEY") or API_KEY
+    print(f"  auth: {'bearer set' if menhir_key else 'no key (expects an auth-disabled instance)'}")
+    client = Phase3MenhirClient(args.menhir_url, api_key=menhir_key)
+    source_label = args.menhir_url
     try:
         result = run_phase3(
             client,
             cases=adapter.cases(),
             k=3,
-            # Offline stub has no real teardown, so reset is implicitly safe; live requires the flag.
-            reset_confirmed=True if offline else args.confirm_menhir_reset,
+            reset_confirmed=args.confirm_menhir_reset,
             menhir_url=source_label,
             # Phase 3 runs the consolidation LLM SERVER-SIDE (menhir's personal-memory model);
             # the harness --model (an upstream chat model) is not the model under test here.
-            model="offline-stub" if offline else "menhir-personal-memory (server-side)",
+            model="menhir-personal-memory (server-side)",
         )
         # Expanded consumer scenarios (ambiguous/negative correction, currency SUM, count-vs-spend,
         # multi-namespace). Gate scenarios fold into the exit code; characterization ones do not.
@@ -1081,8 +1063,6 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
         fixture_or_live_source=source_label,
         model_provider=args.model,
         environment_caveats=[
-            "OFFLINE stub smoke exercises the harness only — not a live menhir result."
-            if offline else
             "Phase 3 is a live black-box integration test against a throwaway menhir + Neo4j.",
             "The producer (host lifecycle triage) is frozen; fixtures encode its verdicts.",
             "Characterization scenarios document current behavior and do not gate.",
@@ -1109,7 +1089,7 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
     Neo4j) + --confirm-menhir-reset. See benchmarks/RUNBOOK-scalar-state-e2e.md for the launch profile.
     """
     from .core.targets import assert_not_production
-    from .harness import HttpMenhirClient, StubScalarStateClient
+    from .harness import HttpMenhirClient
     from .structured_state.scalar_state_view.menhir_scalar_state import (
         SCALAR_FIXTURE_SETS,
         run_scalar_state,
@@ -1121,41 +1101,29 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
     fixture_name = getattr(args, "scalar_fixture", "default")
     cases = SCALAR_FIXTURE_SETS[fixture_name]()
 
-    # Offline smoke: --offline-fixture runs the FULL driver + invariants + report against a
-    # deterministic in-memory stub (both ingest client and bolt reader) — no menhir, no Neo4j, no
-    # network. CI-safe; guards the harness itself, NOT menhir (it cannot reveal real perception defects).
-    offline = args.offline_fixture is not None
-    if offline:
-        print(f"Harness: {adapter.name} — OFFLINE smoke (deterministic stub; not a live menhir run)")
-        stub = StubScalarStateClient()
-        client = stub
-        bolt = stub
-        source_label = "offline-stub"
-        neo4j_label = "offline-stub"
-    else:
-        if not args.menhir_url:
-            print("ERROR: menhir-scalar-state needs --menhir-url (a throwaway menhir with the scalar "
-                  "scheduler ON), or --offline-fixture for a network-free smoke", file=sys.stderr)
-            sys.exit(1)
-        assert_not_production(args.menhir_url)
-        if not args.confirm_menhir_reset:
-            print("ERROR: menhir-scalar-state writes to and tears down a throwaway namespace; "
-                  "pass --confirm-menhir-reset", file=sys.stderr)
-            sys.exit(1)
-        print(f"Harness: {adapter.name} — live scalar-state e2e against {args.menhir_url}")
-        # A throwaway scalar-state menhir is keyless (or uses a real MENHIR_*_KEY). Do NOT fall back
-        # to API_KEY here: that is the upstream LLM proxy key (UPSTREAM_API_KEY), never a menhir
-        # bearer, so sending it makes a keyless throwaway reject the ingest with 401.
-        menhir_key = os.getenv("MENHIR_AGENT_KEY") or os.getenv("MENHIR_API_KEY") or ""
-        print(f"  auth: {'bearer set' if menhir_key else 'no key (expects an auth-disabled instance)'}")
-        print(f"  bolt: {args.neo4j_uri} (throwaway; refuses prod port 7687)")
-        client = HttpMenhirClient(args.menhir_url, api_key=menhir_key)
-        # ScalarBoltReader.__post_init__ refuses a prod-looking bolt URI before connecting.
-        bolt = ScalarBoltReader(
-            args.neo4j_uri, user=args.neo4j_user, password=args.neo4j_password
-        )
-        source_label = args.menhir_url
-        neo4j_label = args.neo4j_uri
+    if not args.menhir_url:
+        print("ERROR: menhir-scalar-state needs --menhir-url (a throwaway menhir with the scalar "
+              "scheduler ON)", file=sys.stderr)
+        sys.exit(1)
+    assert_not_production(args.menhir_url)
+    if not args.confirm_menhir_reset:
+        print("ERROR: menhir-scalar-state writes to and tears down a throwaway namespace; "
+              "pass --confirm-menhir-reset", file=sys.stderr)
+        sys.exit(1)
+    print(f"Harness: {adapter.name} — live scalar-state e2e against {args.menhir_url}")
+    # A throwaway scalar-state menhir is keyless (or uses a real MENHIR_*_KEY). Do NOT fall back
+    # to API_KEY here: that is the upstream LLM proxy key (UPSTREAM_API_KEY), never a menhir
+    # bearer, so sending it makes a keyless throwaway reject the ingest with 401.
+    menhir_key = os.getenv("MENHIR_AGENT_KEY") or os.getenv("MENHIR_API_KEY") or ""
+    print(f"  auth: {'bearer set' if menhir_key else 'no key (expects an auth-disabled instance)'}")
+    print(f"  bolt: {args.neo4j_uri} (throwaway; refuses prod port 7687)")
+    client = HttpMenhirClient(args.menhir_url, api_key=menhir_key)
+    # ScalarBoltReader.__post_init__ refuses a prod-looking bolt URI before connecting.
+    bolt = ScalarBoltReader(
+        args.neo4j_uri, user=args.neo4j_user, password=args.neo4j_password
+    )
+    source_label = args.menhir_url
+    neo4j_label = args.neo4j_uri
 
     try:
         print(f"  fixture: {fixture_name} ({len(cases)} cases)")
@@ -1165,18 +1133,17 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
             cases=cases,
             reset_confirmed=True,
             cleanup=not getattr(args, "scalar_no_cleanup", False),
-            max_wait_s=0.0 if offline else args.scalar_max_wait_s,
-            poll_interval_s=0.0 if offline else 3.0,
+            max_wait_s=args.scalar_max_wait_s,
+            poll_interval_s=3.0,
             menhir_url=source_label,
             neo4j_uri=neo4j_label,
             # Perception runs the consolidation LLM SERVER-SIDE (menhir's personal-memory model);
             # the harness --model is not the model under test here.
-            model="offline-stub" if offline else "menhir-personal-memory (server-side)",
+            model="menhir-personal-memory (server-side)",
         )
     finally:
         client.close()
-        if not offline:
-            bolt.close()
+        bolt.close()
 
     print(f"\n{adapter.name}: verdict={'PASS' if result.verdict else 'FAIL'}  "
           f"namespace={result.namespace}")
@@ -1209,8 +1176,6 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
         fixture_or_live_source=source_label,
         model_provider=args.model,
         environment_caveats=[
-            "OFFLINE stub smoke exercises the harness only — not a live menhir result."
-            if offline else
             "ScalarStateView is a live e2e integration test against a throwaway menhir + Neo4j; "
             "perception is LLM-driven and stochastic, so the verdict gates on structural invariants, "
             "not exact values.",
@@ -1241,7 +1206,6 @@ def _run_harness(args: argparse.Namespace) -> None:
         HttpMenhirClient,
         LLMJudgeScorer,
         MemoryCheckpoint,
-        StubMenhirClient,
         UnofficialJudgeScorer,
         ab_result_to_dict,
         checkpoint_path_for,
@@ -1281,6 +1245,12 @@ def _run_harness(args: argparse.Namespace) -> None:
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(1)
 
+    # Menhir benchmarks run against a live Menhir only; there is no offline stand-in.
+    if args.offline_fixture is not None and (is_memory(adapter) or is_phase3(adapter) or is_scalar_state(adapter)):
+        print(f"ERROR: {adapter.name} runs against a live Menhir; --offline-fixture is not supported "
+              "(pass --menhir-url)", file=sys.stderr)
+        sys.exit(1)
+
     if is_phase3(adapter):
         _run_phase3_harness(args, adapter)
         return
@@ -1298,24 +1268,20 @@ def _run_harness(args: argparse.Namespace) -> None:
 
     if is_memory(adapter):
         mem_arms = list(DEFAULT_MEMORY_ARMS) if args.arms is None else arms
-        if offline:
-            client = StubMenhirClient()
-            send_fn = _offline_send_fn
-        else:
-            if not args.menhir_url:
-                print("ERROR: memory benchmarks need --menhir-url (a throwaway menhir instance)",
-                      file=sys.stderr)
-                sys.exit(1)
-            assert_not_production(args.menhir_url)
-            menhir_key = _resolve_menhir_bearer_key()
-            print(f"  auth: {'bearer set' if menhir_key else 'no key (expects an auth-disabled instance)'}")
-            client = HttpMenhirClient(
-                args.menhir_url, api_key=menhir_key, drill_down=getattr(args, "drill_down", False),
-                counted_authority_only=getattr(args, "counted_authority_only", False),
-                source_memories=getattr(args, "source_memories", False),
-                recall_trace=getattr(args, "recall_trace", False),
-            )
-            send_fn = send_chat
+        if not args.menhir_url:
+            print("ERROR: memory benchmarks need --menhir-url (a throwaway menhir instance)",
+                  file=sys.stderr)
+            sys.exit(1)
+        assert_not_production(args.menhir_url)
+        menhir_key = _resolve_menhir_bearer_key()
+        print(f"  auth: {'bearer set' if menhir_key else 'no key (expects an auth-disabled instance)'}")
+        client = HttpMenhirClient(
+            args.menhir_url, api_key=menhir_key, drill_down=getattr(args, "drill_down", False),
+            counted_authority_only=getattr(args, "counted_authority_only", False),
+            source_memories=getattr(args, "source_memories", False),
+            recall_trace=getattr(args, "recall_trace", False),
+        )
+        send_fn = send_chat
         checkpoint = None
         if getattr(args, "resume", False):
             ckpt_path = checkpoint_path_for(
@@ -1332,9 +1298,6 @@ def _run_harness(args: argparse.Namespace) -> None:
         score_fn = None
         unofficial_score_fn = None
         if getattr(args, "scorer", "containment") == "llm-judge":
-            if offline:
-                print("ERROR: --scorer llm-judge needs network; not valid with --offline-fixture", file=sys.stderr)
-                sys.exit(1)
             judge_key = args.judge_api_key or os.getenv("OPENAI_API_KEY", "")
             if not judge_key:
                 print("ERROR: --scorer llm-judge needs an API key (--judge-api-key or OPENAI_API_KEY)", file=sys.stderr)
@@ -1371,7 +1334,6 @@ def _run_harness(args: argparse.Namespace) -> None:
             # is PROXY_URL, which would send every answer call to a dead port.
             chat_base_url=DIRECT_URL,
             api_key=API_KEY,
-            fixture_path=args.offline_fixture,
             reset_confirmed=args.confirm_menhir_reset,
             dry_run_reset=args.dry_run_menhir_reset,
             recall_only=getattr(args, "recall_only", False),
@@ -1532,9 +1494,9 @@ def _run_extraction_bench(args: argparse.Namespace) -> None:
         print(f"\nEvidence written to {args.out}")
     _publish_cli_evidence(
         args,
-        title="Menhir extraction model evidence",
-        product="menhir",
-        ability="extraction model selection",
+        title="Extraction model prototype evidence (bench copy of the pipeline, not Menhir)",
+        product="archolith-bench prototype",
+        ability="extraction model shortlisting",
         fixture_or_live_source="built-in extraction corpus",
         model_provider="provider API targets",
         environment_caveats=[
@@ -1673,21 +1635,21 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
         menhir_suite.run_smoke(output_dir, publish_dir=args.publish_dir)
         return
     if cmd == "bootstrap-hygiene":
-        if not args.offline:
-            if not args.menhir_url:
-                print("ERROR: live bootstrap-hygiene requires --menhir-url", file=sys.stderr)
-                sys.exit(1)
-            assert_not_production(args.menhir_url)
-            if not args.confirm_menhir_reset:
-                print(
-                    "ERROR: live bootstrap-hygiene requires --confirm-menhir-reset",
-                    file=sys.stderr,
-                )
-                sys.exit(1)
+        if not args.menhir_url:
+            print("ERROR: bootstrap-hygiene runs against a live Menhir and requires --menhir-url",
+                  file=sys.stderr)
+            sys.exit(1)
+        assert_not_production(args.menhir_url)
+        if not args.confirm_menhir_reset:
+            print(
+                "ERROR: live bootstrap-hygiene requires --confirm-menhir-reset",
+                file=sys.stderr,
+            )
+            sys.exit(1)
         artifact = menhir_suite.run_bootstrap_hygiene(
             args.fixture,
-            menhir_url=None if args.offline else args.menhir_url,
-            api_key="" if args.offline else _resolve_menhir_bearer_key(),
+            menhir_url=args.menhir_url,
+            api_key=_resolve_menhir_bearer_key(),
         )
         menhir_suite.print_summary(cmd, artifact)
         _resolve_default_out(args)
@@ -1707,7 +1669,7 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
             subset=args.subset,
             limit=args.limit,
             model=args.model,
-            offline_fixture=None if args.menhir_url else args.offline_fixture,
+            offline_fixture=None,
             menhir_url=args.menhir_url,
             resume=False,
             scorer="containment",
@@ -1716,7 +1678,7 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
             judge_api_key=None,
             confirm_menhir_reset=False,
             dry_run_menhir_reset=False,
-            recall_only=bool(args.menhir_url),
+            recall_only=True,
             namespace_template="lme-{question_id}",
             format=args.format,
             output_dir=args.output_dir,
@@ -1727,12 +1689,8 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
         )
         _run_harness(harness_args)
         return
-    if cmd == "extraction-models":
-        _run_extraction_bench(args)
-        return
 
     runners = {
-        "r1": ("Menhir R1 hybrid retrieval", "hybrid retrieval tuning", menhir_suite.run_r1),
         "r2-facet": ("Menhir R2 facet retrieval", "facet retrieval", menhir_suite.run_r2_facet),
         "r3-belief": ("Menhir R3 belief/currentness", "belief/currentness", menhir_suite.run_r3_belief),
         "oracle": ("Menhir oracle combiner", "oracle combiner", menhir_suite.run_oracle),
@@ -1749,15 +1707,28 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
     title, ability, runner = runners[cmd]
     fixture = Path(args.fixture) if getattr(args, "fixture", None) else None
     kwargs: dict[str, object] = {}
-    if cmd == "r1":
-        kwargs["k"] = args.k
-    elif cmd == "r2-facet":
+    if cmd == "r2-facet":
         kwargs["no_traces"] = args.no_traces
         kwargs["facet_scope"] = args.facet_scope
     elif cmd == "oracle":
         kwargs["no_traces"] = args.no_traces
     elif cmd == "r5-structure-temporal":
         kwargs["k"] = args.k
+    elif cmd == "l4-artifacts":
+        neo4j_uri = args.neo4j_uri or os.environ.get("BENCH_L4_NEO4J_URI")
+        neo4j_password = args.neo4j_password or os.environ.get("BENCH_L4_NEO4J_PASSWORD")
+        if not neo4j_uri or not neo4j_password:
+            print("ERROR: l4-artifacts runs against a live throwaway Neo4j (there is no offline mode); "
+                  "pass --neo4j-uri and --neo4j-password (or BENCH_L4_NEO4J_URI / BENCH_L4_NEO4J_PASSWORD)",
+                  file=sys.stderr)
+            sys.exit(1)
+        assert_not_production(neo4j_uri)
+        if not args.confirm_menhir_reset:
+            print("ERROR: l4-artifacts requires --confirm-menhir-reset", file=sys.stderr)
+            sys.exit(1)
+        kwargs["neo4j_uri"] = neo4j_uri
+        kwargs["neo4j_password"] = neo4j_password
+        kwargs["neo4j_user"] = args.neo4j_user or os.environ.get("BENCH_L4_NEO4J_USER", "neo4j")
 
     artifact = runner(fixture, **kwargs)
     menhir_suite.print_summary(cmd, artifact)

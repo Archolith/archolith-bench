@@ -1,36 +1,43 @@
-"""ColdStartBrief v0 — assemble a task-shaped brief from L4 artifacts (bench-first).
+"""ColdStartBrief v0: bucket Menhir's artifact rows into a task-shaped brief (bench-side scoring).
 
-The smallest useful brief: given a task, ask the MemoryOracle for relevant artifacts
-and bucket them, carrying provenance. It enforces invariant 8 structurally —
+Menhir has no cold-start brief builder, so this module is bench-side scoring of Menhir's
+output. It takes the dict rows ``MemoryGraphAdapter.find_artifacts`` returns
+(``artifact_id, type, summary, body, status, source, anchors, superseded_by, evidence``), in the
+order given, and buckets them:
 
-    TRUSTED (current)  -> a FACT bucket (failed_approaches / decisions / risks)
-    CANDIDATE          -> hypotheses           (never a fact)
-    HISTORICAL/superseded -> stale_or_contradicted  (flagged, never asserted as current)
+    trusted (current)      -> a FACT bucket (failed_approaches / decisions / risks)
+    candidate              -> hypotheses            (never a fact)
+    historical/superseded  -> stale_or_contradicted (flagged, never asserted as current)
 
-so a CANDIDATE or superseded artifact can never be presented as a current fact. This is
-NOT a ColdStartOracle (no LLM synthesis) — it is a deterministic bucketing + a
-recommended first action. Schema is a subset of `docs/research/cold-start-brief.md`.
+This is NOT a ColdStartOracle (no LLM synthesis): deterministic bucketing plus a recommended
+first action. Schema is a subset of ``docs/research/cold-start-brief.md``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-
-from .memory_oracle import MemoryOracle
-from .models import Artifact, ArtifactType, Status
+from typing import Any, Mapping, Sequence
 
 
 class Epistemic(str, Enum):
-    FACT = "fact"             # TRUSTED, current
-    HYPOTHESIS = "hypothesis"  # CANDIDATE
+    FACT = "fact"             # trusted, current
+    HYPOTHESIS = "hypothesis"  # candidate
     HISTORICAL = "historical"  # superseded
 
 
-def _epistemic(a: Artifact) -> Epistemic:
-    if a.is_historical:
+def _is_historical(row: Mapping[str, Any]) -> bool:
+    return row.get("status") == "historical" or bool(row.get("superseded_by"))
+
+
+def _is_trusted_current(row: Mapping[str, Any]) -> bool:
+    return row.get("status") == "trusted" and not _is_historical(row)
+
+
+def _epistemic(row: Mapping[str, Any]) -> Epistemic:
+    if _is_historical(row):
         return Epistemic.HISTORICAL
-    if a.status == Status.CANDIDATE:
+    if row.get("status") == "candidate":
         return Epistemic.HYPOTHESIS
     return Epistemic.FACT
 
@@ -64,7 +71,7 @@ class ColdStartBriefV0:
     recommended_first_action: str | None = None
 
     def facts(self) -> list[BriefItem]:
-        """The FACT-labeled items (TRUSTED, current)."""
+        """The FACT-labeled items (trusted, current)."""
         return [*self.failed_approaches, *self.decisions, *self.risks]
 
     def render(self) -> str:
@@ -98,52 +105,48 @@ class ColdStartBriefV0:
         }
 
 
-def _item(a: Artifact) -> BriefItem:
+def _item(row: Mapping[str, Any]) -> BriefItem:
     return BriefItem(
-        artifact_id=a.id,
-        artifact_type=a.type.value,
-        text=a.summary,
-        epistemic=_epistemic(a),
-        evidence_refs=tuple(f"{e.kind}:{e.ref}" for e in a.evidence),
+        artifact_id=str(row.get("artifact_id", "")),
+        artifact_type=str(row.get("type", "")),
+        text=str(row.get("summary", "")),
+        epistemic=_epistemic(row),
+        evidence_refs=tuple(f"{e.get('kind')}:{e.get('ref')}" for e in row.get("evidence") or []),
     )
 
 
-def build_brief(*, task: str, anchors: list[str] | None, oracle: MemoryOracle, limit: int = 10) -> ColdStartBriefV0:
-    """Build a ColdStartBrief v0 for a task from the artifacts the oracle surfaces."""
+def build_brief(*, task: str, rows: Sequence[Mapping[str, Any]]) -> ColdStartBriefV0:
+    """Bucket ``rows`` (Menhir artifact rows, order preserved) into a ColdStartBrief v0."""
     brief = ColdStartBriefV0(task=task)
-    matched_artifacts = [m.artifact for m in oracle.find(text=task, anchors=anchors, limit=limit)]
-
-    for a in matched_artifacts:
-        item = _item(a)
-        if a.is_historical:
-            brief.stale_or_contradicted.append(item)       # invariant 8: flagged, not current
-        elif a.status == Status.CANDIDATE:
-            brief.hypotheses.append(item)                  # invariant 8: hypothesis, never fact
-        elif a.type == ArtifactType.FAILURE:
+    for row in rows:
+        item = _item(row)
+        if _is_historical(row):
+            brief.stale_or_contradicted.append(item)       # flagged, not current
+        elif row.get("status") == "candidate":
+            brief.hypotheses.append(item)                  # hypothesis, never fact
+        elif row.get("type") == "failure":
             brief.failed_approaches.append(item)
-        elif a.type == ArtifactType.DECISION:
+        elif row.get("type") == "decision":
             brief.decisions.append(item)
-        elif a.type == ArtifactType.INCIDENT:
+        elif row.get("type") == "incident":
             brief.risks.append(item)
-
-    brief.recommended_first_action = _recommend(matched_artifacts)
+    brief.recommended_first_action = _recommend(rows)
     return brief
 
 
-def _recommend(artifacts: list[Artifact]) -> str | None:
-    """Deterministic first action: avoid the top current FAILURE, prefer its corrective DECISION."""
-    failures = [a for a in artifacts if a.type == ArtifactType.FAILURE and a.is_trusted and not a.is_historical]
+def _recommend(rows: Sequence[Mapping[str, Any]]) -> str | None:
+    """Deterministic first action: avoid the first current trusted FAILURE, prefer its corrective DECISION."""
+    failures = [r for r in rows if r.get("type") == "failure" and _is_trusted_current(r)]
     if not failures:
         return None
     fa = failures[0]
-    rec = f"Avoid the known failed approach ({fa.id}): {fa.summary}"
-    # a current TRUSTED DECISION sharing an anchor with the failure is the corrective
+    rec = f"Avoid the known failed approach ({fa.get('artifact_id')}): {fa.get('summary')}"
+    fa_anchors = set(fa.get("anchors") or [])
     corrective = next(
-        (a for a in artifacts
-         if a.type == ArtifactType.DECISION and a.is_trusted and not a.is_historical
-         and set(a.anchors) & set(fa.anchors)),
+        (r for r in rows
+         if r.get("type") == "decision" and _is_trusted_current(r) and set(r.get("anchors") or []) & fa_anchors),
         None,
     )
     if corrective:
-        rec += f". Prefer {corrective.id}: {corrective.summary}"
+        rec += f". Prefer {corrective.get('artifact_id')}: {corrective.get('summary')}"
     return rec

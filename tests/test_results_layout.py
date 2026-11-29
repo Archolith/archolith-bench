@@ -30,8 +30,6 @@ def test_new_run_dir_refuses_a_pair_that_is_not_a_benchmark_package(tmp_path: Pa
 @pytest.mark.parametrize("command, area, bench, filename", [
     (["oracle"], "retrieval", "oracle", "oracle_run.json"),
     (["intent"], "retrieval", "intent", "intent_run.json"),
-    (["l4-artifacts"], "artifacts", "l4", "l4_run.json"),
-    (["bootstrap-hygiene", "--offline"], "artifacts", "bootstrap_hygiene", "menhir-bootstrap-hygiene.json"),
 ])
 def test_ladder_default_out_never_overwrites(tmp_path: Path, monkeypatch, command, area, bench, filename) -> None:  # noqa: ANN001
     monkeypatch.chdir(tmp_path)

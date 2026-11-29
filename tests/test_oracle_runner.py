@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from menhir.domain.oracles import OraclePolarity, OracleResult, QueryContext
+
+from archolith_bench.retrieval.oracle.baseline import WeightedOracleCombiner
 from archolith_bench.retrieval.oracle.models import OracleFixture
 from archolith_bench.retrieval.oracle.runner import CONDITIONS, OracleBenchmarkRunner, run_ablation
 
@@ -132,3 +135,26 @@ def test_run_is_reproducible() -> None:
         return m
 
     assert _stable(_artifact()) == _stable(_artifact())
+
+
+def test_weighted_baseline_ranks_support_above_contradiction() -> None:
+    grouped = {
+        "a": [OracleResult("semantic", 0.9, source_family="semantic")],
+        "b": [OracleResult("semantic", 0.9, source_family="semantic"),
+              OracleResult("scope", 1.0, polarity=OraclePolarity.CONTRADICT, source_family="scope")],
+    }
+    ranked, packets = WeightedOracleCombiner().rank(QueryContext(text="q"), grouped)
+    assert ranked == ["a", "b"]
+    assert packets["a"].role_logits["score"] > packets["b"].role_logits["score"]
+
+
+def test_ablation_has_no_evidence_row() -> None:
+    labels = [label for label, _ in run_ablation(OracleFixture.from_file(FIXTURE))]
+    assert not any("evidence" in label for label in labels)
+
+
+def test_artifact_labels_e_as_bench_control() -> None:
+    art = _artifact()
+    assert art["conditions"]["E_weighted"]["menhir"] is False
+    assert art["conditions"]["F_logspace"]["menhir"] is True
+    assert art["arm_provenance"]["E_weighted"]["status"] == "bench_control"

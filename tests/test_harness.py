@@ -171,7 +171,7 @@ def test_harness_cli_offline(tmp_path):
 
 
 def test_stub_menhir_client_roundtrip():
-    from archolith_bench.harness import StubMenhirClient
+    from tests.doubles import StubMenhirClient
     c = StubMenhirClient()
     g = c.new_group()
     c.ingest(g, "user", "My dog is named Biscuit")
@@ -183,7 +183,7 @@ def test_stub_menhir_client_roundtrip():
 
 
 def test_stub_menhir_client_recall_preserves_insertion_order_for_ties():
-    from archolith_bench.harness import StubMenhirClient
+    from tests.doubles import StubMenhirClient
     c = StubMenhirClient()
     g = c.new_group()
     c.ingest(g, "user", "alpha")
@@ -264,7 +264,8 @@ def test_assert_not_production_guards():
 
 
 def test_run_memory_ab_lift_offline():
-    from archolith_bench.harness import StubMenhirClient, run_memory_ab
+    from archolith_bench.harness import run_memory_ab
+    from tests.doubles import StubMenhirClient
     from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     def send_fn(client, base_url, api_key, messages, model, **kwargs):
@@ -300,7 +301,8 @@ def test_parse_query_list_lenient():
 
 def test_agentic_recall_arm_plans_and_runs():
     """The agentic arm asks the LLM for sub-queries, recalls each, and answers."""
-    from archolith_bench.harness import StubMenhirClient, run_memory_ab
+    from archolith_bench.harness import run_memory_ab
+    from tests.doubles import StubMenhirClient
     from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     planned: list[str] = []
@@ -336,7 +338,8 @@ def test_agentic_recall_arm_plans_and_runs():
 def test_run_memory_ab_recall_only_uses_prebuilt_namespaces():
     """Recall-only reads stable lme-<question_id> namespaces in place: no ingest, no reset,
     no --confirm-menhir-reset needed."""
-    from archolith_bench.harness import StubMenhirClient, run_memory_ab
+    from archolith_bench.harness import run_memory_ab
+    from tests.doubles import StubMenhirClient
     from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     client = StubMenhirClient()
@@ -370,7 +373,8 @@ def test_run_memory_ab_recall_only_uses_prebuilt_namespaces():
 
 def test_run_memory_ab_recall_only_honors_namespace_template():
     """A custom namespace template is formatted with {question_id} and used verbatim."""
-    from archolith_bench.harness import StubMenhirClient, run_memory_ab
+    from archolith_bench.harness import run_memory_ab
+    from tests.doubles import StubMenhirClient
     from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     client = StubMenhirClient()
@@ -399,7 +403,8 @@ def test_run_memory_ab_recall_only_honors_namespace_template():
 
 def test_run_memory_ab_checkpoint_resumes_and_skips_done(tmp_path):
     """A second run with the same checkpoint reuses recorded items and re-issues no calls."""
-    from archolith_bench.harness import MemoryCheckpoint, StubMenhirClient, run_memory_ab
+    from archolith_bench.harness import MemoryCheckpoint, run_memory_ab
+    from tests.doubles import StubMenhirClient
     from archolith_bench.memory_qa.longmemeval.longmemeval import LongMemEvalMemoryAdapter
 
     calls = {"n": 0}
@@ -607,7 +612,19 @@ def test_run_memory_ab_dry_run_skips_real_menhir_reset():
     assert client.reset_calls == 0
 
 
-def test_harness_cli_memory_offline(tmp_path):
+def test_harness_cli_memory_requires_live_menhir_url(tmp_path):
+    result = subprocess.run(
+        [
+            sys.executable, "-m", "archolith_bench", "harness", "longmemeval-menhir",
+            "--format", "json", "--output-dir", str(tmp_path),
+        ],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert "--menhir-url" in result.stderr
+
+
+def test_harness_cli_memory_rejects_offline_fixture(tmp_path):
     result = subprocess.run(
         [
             sys.executable, "-m", "archolith_bench", "harness", "longmemeval-menhir",
@@ -616,8 +633,8 @@ def test_harness_cli_memory_offline(tmp_path):
         ],
         capture_output=True, text=True,
     )
-    assert result.returncode == 0, f"stderr: {result.stderr}"
-    assert (tmp_path / "harness_longmemeval-menhir.json").exists()
+    assert result.returncode == 1
+    assert "--offline-fixture is not supported" in result.stderr
 
 
 def test_harness_cli_list():

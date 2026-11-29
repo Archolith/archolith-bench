@@ -5,8 +5,8 @@ only the task intent, each with the candidate that *should* surface for that int
 separate `no_harm_queries` set (generic/orientation) checks that intent-awareness never
 degrades ordinary retrieval.
 
-Memories project to the SHARED `oracle.models.CandidateMemory` (so they flow through the
-existing OracleExecutor + combiner) but carry the extra `artifact_type`/`anchors` keys the
+Memories project to Menhir's `CandidateMemory` (so they flow through Menhir's
+OracleExecutor + combiner) but carry the extra `artifact_type`/`anchors` keys the
 IntentOracle's role deriver reads.
 """
 
@@ -16,7 +16,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from archolith_bench.core.ranking.models import CandidateMemory
+from menhir.domain.oracles import CandidateMemory
 
 DEFAULT_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "intent_floor_corpus.json"
 

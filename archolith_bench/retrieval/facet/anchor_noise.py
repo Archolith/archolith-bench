@@ -24,7 +24,7 @@ import random
 import re
 from dataclasses import dataclass
 
-from .models import Memory, MemoryFacetSet
+from .models import Memory, MemoryFacetSet, facets_from_dict, facets_to_dict
 
 # Boilerplate files mirroring the real magnets measured on the clone (pyproject.toml on
 # 239 memories, tests/__init__.py 118, app/main.py 110, ...). Injected as spurious anchors
@@ -39,7 +39,7 @@ _WORD = re.compile(r"[a-z0-9_]+")
 
 
 def _copy_facets(f: MemoryFacetSet) -> MemoryFacetSet:
-    return MemoryFacetSet.from_dict(f.to_dict())
+    return facets_from_dict(facets_to_dict(f))
 
 
 def _stem(path: str) -> str:

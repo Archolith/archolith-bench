@@ -12,7 +12,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 
-STATUS_VALUES = ("offline-smoke", "live-required", "candidate", "launch-evidence")
+# in-process: runs real Menhir domain code in this process on bench fixtures, with no backend.
+STATUS_VALUES = ("in-process", "live-required", "candidate", "launch-evidence")
 
 
 @dataclass(frozen=True)
@@ -35,82 +36,80 @@ CAPABILITIES: tuple[Capability, ...] = (
         product="menhir",
         ability="persistent memory QA",
         runner_command="archolith-bench menhir longmemeval",
-        dependency="Offline fixture for smoke; throwaway Menhir + Neo4j for live Mode B",
+        dependency="Throwaway Menhir + Neo4j (live only; --menhir-url required)",
         evidence_path="benchmarks/menhir-longmemeval-mode-b-YYYY-MM-DD.md",
         status="live-required",
         launch_claim_rule="No public persistent-memory score until a throwaway Menhir run is tracked.",
     ),
     Capability(
         product="menhir",
-        ability="hybrid retrieval tuning",
-        runner_command="archolith-bench menhir r1",
-        dependency="Offline fixture for smoke; dummy/live Menhir graph for graduation",
-        evidence_path="benchmarks/menhir-r1-hybrid-retrieval-YYYY-MM-DD.md",
-        status="offline-smoke",
-        launch_claim_rule="Fixture smoke proves harness health only; live graph evidence required for tuning claims.",
-    ),
-    Capability(
-        product="menhir",
         ability="facet retrieval",
         runner_command="archolith-bench menhir r2-facet",
-        dependency="Offline fixture; optional real embedder for launch evidence",
+        dependency="Menhir source on PYTHONPATH (CI pin); optional real embedder for launch evidence",
         evidence_path="benchmarks/menhir-r2-facet-retrieval-YYYY-MM-DD.md",
-        status="offline-smoke",
+        status="in-process",
         launch_claim_rule="Use only as a Menhir claim after real fixture + real embedder evidence is tracked.",
     ),
     Capability(
         product="menhir",
         ability="belief/currentness",
         runner_command="archolith-bench menhir r3-belief",
-        dependency="menhir-frontier source import; offline fixture",
+        dependency="Menhir source on PYTHONPATH (CI pin)",
         evidence_path="benchmarks/menhir-r3-belief-currentness-YYYY-MM-DD.md",
-        status="offline-smoke",
+        status="in-process",
         launch_claim_rule="Can describe harness coverage; do not claim production behavior without live Menhir evidence.",
     ),
     Capability(
         product="menhir",
         ability="oracle combiner",
         runner_command="archolith-bench menhir oracle",
-        dependency="Offline fixture; real semantic scorer optional",
+        dependency="Menhir source on PYTHONPATH (CI pin); real semantic scorer optional",
         evidence_path="benchmarks/menhir-oracle-combiner-YYYY-MM-DD.md",
-        status="offline-smoke",
+        status="in-process",
         launch_claim_rule="Fixture result is architecture evidence, not a production recall score.",
     ),
     Capability(
         product="menhir",
         ability="intent-aware retrieval",
         runner_command="archolith-bench menhir intent",
-        dependency="Offline fixture; real semantic scorer optional",
+        dependency="Menhir source on PYTHONPATH (CI pin); real semantic scorer optional",
         evidence_path="benchmarks/menhir-intent-routing-YYYY-MM-DD.md",
-        status="offline-smoke",
+        status="in-process",
         launch_claim_rule="Claim intent routing only after tracked no-harm and wrong-intent ablation evidence.",
     ),
     Capability(
         product="menhir",
         ability="institutional artifact memory",
         runner_command="archolith-bench menhir l4-artifacts",
-        dependency="Offline fixture",
+        dependency=(
+            "Menhir source on PYTHONPATH (CI pin) plus a throwaway Neo4j "
+            "(--neo4j-uri, --confirm-menhir-reset); live only, no offline mode"
+        ),
         evidence_path="benchmarks/menhir-l4-artifacts-YYYY-MM-DD.md",
-        status="offline-smoke",
-        launch_claim_rule="Fixture evidence may explain the capability; live graph walk required for production claims.",
+        status="live-required",
+        launch_claim_rule=(
+            "Menhir claim is limited to ArtifactService write and trust semantics plus "
+            "find_artifacts order; ranked variants are bench prototypes (menhir:false, "
+            "investigate) and carry no Menhir claim."
+        ),
     ),
     Capability(
         product="menhir",
         ability="structure-temporal blast radius",
         runner_command="archolith-bench menhir r5-structure-temporal",
-        dependency="menhir-frontier source import; offline fixture",
+        dependency="Menhir source on PYTHONPATH (CI pin)",
         evidence_path="benchmarks/menhir-r5-structure-temporal-YYYY-MM-DD.md",
-        status="offline-smoke",
+        status="in-process",
         launch_claim_rule="Fixture evidence demonstrates the oracle; launch claims require tracked repo history evidence.",
     ),
     Capability(
         product="menhir",
-        ability="extraction model selection",
-        runner_command="archolith-bench menhir extraction-models",
-        dependency="Provider API keys; Menhir extraction corpus",
-        evidence_path="benchmarks/menhir-extraction-models-YYYY-MM-DD.md",
+        ability="bootstrap hygiene",
+        runner_command="archolith-bench menhir bootstrap-hygiene --menhir-url <throwaway> --confirm-menhir-reset",
+        dependency="Throwaway Menhir (live only; seeds structural rows through the real ingest API)",
+        evidence_path="results/artifacts/bootstrap_hygiene/<run_id>/menhir-bootstrap-hygiene.json",
         status="live-required",
-        launch_claim_rule="Provider/model recommendations require fresh tracked API-backed evidence.",
+        launch_claim_rule="No bootstrap-scope hygiene claim until a live throwaway run passes every gate and is tracked.",
     ),
     Capability(
         product="archolith-context",

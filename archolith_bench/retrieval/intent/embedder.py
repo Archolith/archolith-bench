@@ -1,6 +1,9 @@
 """Real embedding `SemanticScorer` for the intent bench (LM Studio / OpenAI-compatible).
 
-Swaps the lexical stand-in for a real embedding model so the IntentOracle ladder can be
+Both scorers implement Menhir's `SemanticScorer` protocol
+(`menhir.services.retrieval_oracles.SemanticScorer`: `name` + `similarity`) and are passed to
+Menhir's `SemanticOracle`; they are the only intent-bench pieces that stand in for a product
+seam. Swaps the lexical stand-in for a real embedding model so the IntentOracle ladder can be
 re-confirmed with genuine semantic similarity (the bench's gating discipline: the
 lexical run is a harness sanity check, not a promotion decision).
 

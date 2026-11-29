@@ -1,11 +1,10 @@
-"""Honest baselines for the facet ladder: BM25, embedding seam, fusion, file-context.
+"""Non-Menhir comparison baselines for the facet ladder: BM25, embedding seam, RRF fusion.
 
 These are the conditions facet retrieval has to *beat* (or at least not regress)
-to graduate. Two are fully offline and deterministic (BM25, file-context). The
-"embedding" condition is a pluggable seam: the default here is a deterministic
-lexical stand-in so the ladder runs offline and in CI, but it is **not** a real
-embedding model. Plug a real embedder at home via the `EmbeddingScorer` protocol
-before quoting condition B/C/E as an embedding comparison.
+to graduate. They are labelled benchmark-side comparators, not Menhir code. BM25 is
+offline and deterministic. The embedding condition runs only when a real
+`EmbeddingScorer` is supplied (e.g. `scripts/run_facet_bench.py --embedder openai`);
+offline it is reported "not run", never faked with a stand-in.
 """
 
 from __future__ import annotations
@@ -71,29 +70,6 @@ class BM25:
         return scores
 
 
-class LexicalEmbeddingStub:
-    """Deterministic offline stand-in for an embedding model.
-
-    Cosine similarity over term-frequency vectors. This is **not** a real
-    embedding — it has no semantics beyond shared tokens — but it gives the
-    ladder a runnable, deterministic condition B/E until a real `EmbeddingScorer`
-    is injected. Treated as a baseline seam, clearly labeled in run artifacts.
-    """
-
-    name = "lexical-embedding-stub"
-
-    def score(self, query_text: str, memories: list[Memory]) -> dict[str, float]:
-        q_vec = Counter(tokenize(query_text))
-        q_norm = math.sqrt(sum(v * v for v in q_vec.values())) or 1.0
-        scores: dict[str, float] = {}
-        for memory in memories:
-            d_vec = Counter(tokenize(memory.text))
-            d_norm = math.sqrt(sum(v * v for v in d_vec.values())) or 1.0
-            dot = sum(q_vec[t] * d_vec[t] for t in q_vec.keys() & d_vec.keys())
-            scores[memory.id] = dot / (q_norm * d_norm)
-        return scores
-
-
 def rank_from_scores(scores: dict[str, float]) -> list[str]:
     """Rank memory ids by (descending score, id) — stable and deterministic.
 
@@ -108,32 +84,11 @@ def rank_from_scores(scores: dict[str, float]) -> list[str]:
 def rrf_fuse(rank_lists: list[list[str]], k: int = 60) -> list[str]:
     """Reciprocal-rank fusion of several ranked id lists (rank, not raw score).
 
-    Mirrors the rationale of menhir R1's `weighted_rrf`: fuse on rank to avoid the
-    BM25/cosine scale mismatch. Returns a single ranked list, (−rrf, id) ordered.
+    Only used to combine the two non-Menhir baselines (BM25 + embedding) into condition C.
+    Returns a single ranked list, (−rrf, id) ordered.
     """
     fused: dict[str, float] = {}
     for ranking in rank_lists:
         for position, memory_id in enumerate(ranking, start=1):
             fused[memory_id] = fused.get(memory_id, 0.0) + 1.0 / (k + position)
     return [mid for mid, _ in sorted(fused.items(), key=lambda item: (-item[1], item[0]))]
-
-
-def file_context_rank(query, memories: list[Memory]) -> list[str]:
-    """Stand-in for menhir's existing graph/file-context recall (condition D).
-
-    Ranks memories by how many file/symbol/test values they share with the query,
-    a deterministic proxy for "candidates reachable through the file/structure
-    graph." Labeled as a stand-in: it is not the live menhir graph retriever.
-    """
-    qf = query.facets
-    q_struct = qf.values("file") | qf.values("symbol") | qf.values("test")
-    if not q_struct:
-        return []
-    overlap: dict[str, int] = {}
-    for memory in memories:
-        mf = memory.facets
-        m_struct = mf.values("file") | mf.values("symbol") | mf.values("test")
-        shared = len(q_struct & m_struct)
-        if shared:
-            overlap[memory.id] = shared
-    return [mid for mid, _ in sorted(overlap.items(), key=lambda item: (-item[1], item[0]))]

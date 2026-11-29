@@ -23,6 +23,7 @@ class EvidenceRecord:
     public_copy_allowed: bool
     metric_rows: list[dict[str, Any]]
     artifact: dict[str, Any] = field(default_factory=dict)
+    menhir_commit: str = ""
     generated_at: str = field(default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
 
 
@@ -38,6 +39,45 @@ def current_commit(cwd: Path | None = None) -> str:
     except OSError:
         return "unknown"
     return proc.stdout.strip() if proc.returncode == 0 else "unknown"
+
+
+def menhir_code_provenance() -> dict[str, Any]:
+    """Which Menhir code ran: the imported ``menhir`` package's checkout HEAD plus a dirty flag.
+
+    Resolves ``menhir.__file__`` up to the enclosing git checkout. ``commit`` is ``"unknown"`` when
+    that tree is not a git checkout (e.g. the CI archive) or Menhir is not importable;
+    ``dirty`` is then ``None``.
+    """
+    try:
+        import menhir
+    except ImportError:
+        return {"commit": "unknown", "dirty": None, "root": None}
+    package_file = getattr(menhir, "__file__", None)
+    if not package_file:
+        return {"commit": "unknown", "dirty": None, "root": None}
+    start = Path(package_file).resolve().parent
+    root = next((p for p in (start, *start.parents) if (p / ".git").exists()), None)
+    if root is None:
+        return {"commit": "unknown", "dirty": None, "root": None}
+    commit = current_commit(root)
+    if commit == "unknown":
+        return {"commit": "unknown", "dirty": None, "root": str(root)}
+    try:
+        status = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=str(root), text=True, capture_output=True, check=False
+        )
+    except OSError:
+        return {"commit": commit, "dirty": None, "root": str(root)}
+    dirty = bool(status.stdout.strip()) if status.returncode == 0 else None
+    return {"commit": commit, "dirty": dirty, "root": str(root)}
+
+
+def menhir_commit_label() -> str:
+    """``<sha>``, ``<sha>+dirty``, or ``unknown`` for the Menhir code that ran."""
+    prov = menhir_code_provenance()
+    if prov["commit"] == "unknown":
+        return "unknown"
+    return prov["commit"] + ("+dirty" if prov["dirty"] else "")
 
 
 def publish_evidence(record: EvidenceRecord, path: Path) -> Path:
@@ -57,6 +97,7 @@ def render_evidence_markdown(record: EvidenceRecord) -> str:
         "",
         f"- Command: `{record.command}`",
         f"- Commit: `{record.commit}`",
+        f"- Menhir commit: `{record.menhir_commit or 'n/a'}`",
         f"- Product: `{record.product}`",
         f"- Ability: `{record.ability}`",
         f"- Fixture/live source: `{record.fixture_or_live_source}`",

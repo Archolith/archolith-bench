@@ -10,7 +10,6 @@ import pytest
 
 from archolith_bench.structured_state.scalar_state_view.scalar_phase_d import (
     PhaseDCase,
-    StubPhaseDClient,
     aggregate_phase_d,
     is_current_state_question,
     phase_d_cases,
@@ -18,6 +17,7 @@ from archolith_bench.structured_state.scalar_state_view.scalar_phase_d import (
     score_question,
     value_matches,
 )
+from tests.doubles import StubPhaseDClient
 
 
 # ---------------------------------------------------------------------------- current-state detection

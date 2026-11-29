@@ -1,28 +1,23 @@
-# R1 hybrid retrieval
+# R1 retrieval instruments
 
-**Area:** retrieval. **Status:** historical-active. The offline stub ladder runs anywhere and is a harness sanity device, not a source of headline numbers. The live and dummy runs need a throwaway or dummy Neo4j plus Menhir and are run by hand. Menhir removed its BM25 hybrid path on 2026-10-27 (#57/#96), so the live and dummy scripts now run only `A_current`; the `E_hybrid_a{alpha}` ladder in `runner.py` is Menhir-free (stub retrievers) and stays.
+**Area:** retrieval. **Status:** the R1 hybrid-retrieval ladder is **retired (2026-11-29)**. The live-Menhir instruments remain.
 
-**What it measures.** Whether an attributed hybrid retriever (vector plus BM25 with a source-aware floor, swept over `hybrid_alpha`) beats today's fused recall on exact-string and symbol queries without regressing stale-hit or wrong-scope behaviour. Fixtures are a corpus of memories plus queries in seven families (`exact_error_string`, `symbol_name_query`, `paraphrased_debug_question`, `stale_semantic_neighbor`, `wrong_repo_same_topic`, `buried_relevant_memory`, `historical_only_vs_current_truth`); each memory carries scope, symbols, exact strings and a stale flag.
+**Why retired.** R1 tested whether an attributed BM25 hybrid recall path (swept over `hybrid_alpha`, conditions `E_hybrid_a{alpha}`) beat today's fused recall. Menhir removed that hybrid path on 2026-10-27 (#57/#96), so the alpha sweep had nothing real to test. The offline `StubRetriever` (Jaccard/containment) was only a reimplementation of that path, and the win gate existed only to graduate an `E_hybrid` challenger over `A_current`. Deleted: `StubRetriever`, `build_stub_conditions`, `ALPHA_SWEEP`, `R1BenchmarkRunner`, `evaluate_win_gate`, and the `archolith-bench menhir r1` stub ladder. Old artifacts and run notes under `results/` and `.agent/benchmark-notes/` are kept as history.
 
-Conditions (the ladder):
-- `A_current` today's fused recall (the baseline to beat).
-- `E_hybrid_a{alpha}` attributed hybrid swept over alpha in 0.0, 0.25, 0.5, 0.75, 1.0 (1.0 is vector-only, 0.0 is BM25-only).
+**What remains.**
+- `metrics.py`: recall, exact-string, symbol, stale-hit and wrong-scope metrics.
+- `runner.py`: `ConditionResult` and `aggregate_metrics`, the shared scorer for the live scripts.
+- `models.py`: fixture models (`R1Fixture`, `R1Memory`, `R1Query`).
+- `retriever.py`: `MenhirLiveRetriever`, the seam over a real Menhir `RecallService` (`update_access=False`).
+- `graph_fingerprint.py`: before/after write fingerprint that proves a run did not mutate the graph.
+- `autogen_eval.py`, `autogen_eval_live.py`: library modules (corpus sampling, Neo4j corpus reader).
+- `menhir_source.py`: resolves the Menhir checkout (`$MENHIR_ROOT/src` if set, else sibling `../menhir/src`) and records its commit.
 
-Metrics: `recall_at_5`, `exact_string_recall`, `symbol_recall`, `stale_hit_rate`, `wrong_scope_injection_rate`, plus per-family recall and latency.
+**How to run (hand-run; needs Neo4j, Menhir and paid provider calls).** Both scripts run the single `A_current` condition (`RetrievalTuningConfig()`), call recall with `update_access=False`, and write `menhir: {root, commit, dirty}` into the output JSON. There is no win gate.
+- Live: `python scripts/run_r1_live.py [fixture.json] [--k 5] [--candidate-k 50] [--out ...]` seeds a throwaway Neo4j (bolt 7688) through Menhir ingestion. Default fixture is `fixtures/r1_demo.json` (synthetic, 19 memories, 8 queries; the baseline saturates on it). Writes `r1_live_run.json`.
+- Dummy: `python scripts/run_r1_dummy.py [fixtures/local/r1_dummy_gold.json] [--k 5] [--candidate-k 50] [--out ...]` runs read-only against a clone of the live graph (hard-pinned to `$R1_DUMMY_BOLT`). Writes `r1_dummy_run.json`.
+- Fixture producers: `scripts/mine_r1_gold.py` (mines `fixtures/local/r1_dummy_gold.json`) and `scripts/dump_prod_fixture.py` (writes `fixtures/local/r1_prod.json`). `fixtures/local/` is gitignored by policy.
 
-Win gate: an E config graduates if it strictly beats `A_current` on every unsaturated improvement metric (`exact_string_recall`, `symbol_recall` below the saturation ceiling) without regressing a saturated one, `stale_hit_rate` or `wrong_scope_injection_rate` (within tolerance). A metric saturated at the baseline is exempt from must-beat. The graduating alpha that maximizes exact plus symbol recall is the recommended `hybrid_alpha`.
-
-**Entry points.**
-- CLI: `archolith-bench menhir r1 [fixture] [--k 5] [--out ...]` (offline, deterministic stub ladder).
-- Live: `python scripts/run_r1_live.py [fixture.json] [--k 5] [--candidate-k 50]` seeds a throwaway Neo4j (bolt 7688) through Menhir ingestion and runs `A_current`. Needs Neo4j, Menhir and an extraction LLM.
-- Dummy: `python scripts/run_r1_dummy.py [fixtures/local/r1_dummy_gold.json]` runs `A_current` read-only against a clone of the live graph (hard-pinned to `$R1_DUMMY_BOLT`).
-- Fixture producers: `scripts/mine_r1_gold.py` (mines `fixtures/local/r1_dummy_gold.json`) and `scripts/dump_prod_fixture.py` (writes `fixtures/local/r1_prod.json`).
-- Autogen eval: `autogen_eval.py` and `autogen_eval_live.py` are library modules (corpus sampling and Neo4j corpus reader) with no CLI entry of their own.
-
-**Fixtures.** Bundled in `fixtures/`; `DEFAULT_FIXTURE` in `models.py` names it.
-- `r1_demo.json`: synthetic DEMO fixture (19 memories, 8 queries). The baseline saturates on it, so it cannot graduate a config.
-- `fixtures/local/` (repo root, gitignored): production-derived fixtures produced by `dump_prod_fixture.py` and `mine_r1_gold.py`. Never committed; they stay there by policy.
-
-**Results.** `r1_run.json` (CLI), `r1_live_run.json` and `r1_dummy_run.json`, each in a fresh `results/retrieval/r1/<run_id>/` by default; an explicit `--out` is used as given. Local run notes: `.agent/benchmark-notes/r1-live-demo-run.md`, `r1-dummy-gold-run.md`.
+Results go to a fresh `results/retrieval/r1/<run_id>/` unless `--out` is given.
 
 **Tests.** `tests/test_r1_metrics.py`, `test_r1_runner.py`, `test_autogen_eval.py`, `test_autogen_eval_live.py`, `test_graph_fingerprint.py`, `test_mine_r1_gold.py`.

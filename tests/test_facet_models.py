@@ -8,6 +8,8 @@ from archolith_bench.retrieval.facet.models import (
     FacetFixture,
     Memory,
     MemoryFacetSet,
+    facets_from_dict,
+    facets_to_dict,
     Query,
 )
 
@@ -15,7 +17,7 @@ FIXTURE = DEFAULT_FIXTURE
 
 
 def test_facetset_from_dict_coerces_sets_and_scalars() -> None:
-    fs = MemoryFacetSet.from_dict({"file": "a.py", "symbol": ["X", "y"], "repo": "menhir"})
+    fs = facets_from_dict({"file": "a.py", "symbol": ["X", "y"], "repo": "menhir"})
     assert fs.file == {"a.py"}
     assert fs.symbol == {"X", "y"}
     assert fs.repo == "menhir"
@@ -38,8 +40,8 @@ def test_discrete_pairs_excludes_temporal() -> None:
 
 
 def test_to_dict_round_trips_and_sorts() -> None:
-    fs = MemoryFacetSet.from_dict({"symbol": ["b", "a"], "repo": "menhir"})
-    out = fs.to_dict()
+    fs = facets_from_dict({"symbol": ["b", "a"], "repo": "menhir"})
+    out = facets_to_dict(fs)
     assert out["symbol"] == ["a", "b"]
     assert out["repo"] == "menhir"
     assert "namespace" not in out

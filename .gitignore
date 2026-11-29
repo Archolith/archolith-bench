@@ -1,8 +1,6 @@
 # results/ holds 3.8G of benchmark evidence -- graph snapshots, serve logs, telemetry DBs --
-# which must never be committed. The exceptions below are the narrow set of files that ARE the
-# record rather than its byproducts: the ledger, and the per-run score.json that
-# `ledger.py validate` cross-checks recorded scores against. Without tracking those, a clone
-# can check the ledger's schema but never its numbers.
+# which must never be committed. The KU ledger and its score.json files now live in
+# archolith-fixtures. The few files still tracked under results/ were force-added.
 #
 # `/results/**` rather than `results/` on purpose: a trailing-slash ignore makes git skip the
 # directory entirely, so no `!` exception inside it can ever be reached.

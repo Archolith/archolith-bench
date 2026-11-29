@@ -30,7 +30,20 @@ def test_capability_registry_covers_menhir_ladders() -> None:
         "intent-aware retrieval",
         "institutional artifact memory",
         "structure-temporal blast radius",
+        "bootstrap hygiene",
     }.issubset(abilities)
+    assert "hybrid retrieval tuning" not in abilities
+
+
+def test_bootstrap_hygiene_is_live_required() -> None:
+    row = next(c for c in CAPABILITIES if c.ability == "bootstrap hygiene")
+
+    assert row.status == "live-required"
+
+
+def test_offline_smoke_status_is_gone() -> None:
+    assert "offline-smoke" not in STATUS_VALUES
+    assert "in-process" in STATUS_VALUES
 
 
 def test_capability_statuses_are_valid() -> None:

@@ -16,12 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from pathlib import Path
 
-# L4 artifact code lives on the frontier branch -> use the frontier worktree's src,
-# not the main worktree (which the venv's editable install points at).
-MENHIR_SRC = Path(r"C:\Users\thron\IdeaProjects\projects\archolith\menhir-frontier") / "src"
-sys.path.insert(0, str(MENHIR_SRC))
+from archolith_bench.core.menhir_source import ensure_menhir_importable  # noqa: E402
+
+ensure_menhir_importable()  # real Menhir: PYTHONPATH/installed, else $MENHIR_ROOT, else ../menhir
 
 PASS = "PASS"
 FAIL = "FAIL"

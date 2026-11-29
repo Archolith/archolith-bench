@@ -1,13 +1,9 @@
-"""Benchmark-local R1 ladder — hybrid candidate generation + source-aware priors.
+"""Benchmark-local R1 instruments (the BM25-hybrid ladder is retired, 2026-11-29).
 
-R1 (menhir research ladder) tests whether menhir's *attributed hybrid* recall
-path (vector + BM25 fused on rank, with a source-aware floor) beats today's fused
-baseline on exact-string / symbol recall WITHOUT regressing stale-hit or
-wrong-scope injection — and, if so, what ``hybrid_alpha`` to ship.
-
-Repo-split discipline: this package lives in archolith-bench and consumes menhir
-as a library (via ``recall(trace=True)``, the R0 instrument). It never modifies
-menhir ``src/``. The pure-stdlib core (models, metrics, runner, stub retriever)
-runs anywhere/CI; the live menhir retriever is an opt-in seam that needs a
-throwaway Neo4j + an embedder.
+R1 once tested menhir's attributed hybrid recall path (vector + BM25) against the
+fused baseline. Menhir removed that path on 2026-10-27, so the stub ladder, alpha
+sweep and win gate were deleted. What remains: the shared metrics and scorer, the
+fixture models, the live-Menhir retriever seam, the graph write fingerprint and the
+autogen eval helpers. This package consumes menhir as a library (``recall(trace=True)``)
+and never modifies menhir ``src/``.
 """

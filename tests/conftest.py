@@ -15,12 +15,19 @@ rest of the offline bench suite. When a menhir checkout is on ``PYTHONPATH``
 from __future__ import annotations
 
 import importlib.util
+import os
 
 collect_ignore_glob: list[str] = []
 
 if importlib.util.find_spec("menhir") is None:
+    # CI sets BENCH_REQUIRE_MENHIR=1: a missing Menhir must fail the run, not turn
+    # every real-Menhir test into a silent skip.
+    if os.environ.get("BENCH_REQUIRE_MENHIR") == "1":
+        raise RuntimeError("BENCH_REQUIRE_MENHIR=1 but menhir is not importable (check PYTHONPATH)")
     # r3/ and r5/ bench subpackages import menhir at module import time.
     collect_ignore_glob += ["test_r3_*.py", "test_r5_*.py"]
+    # The facet, oracle and intent ladders run Menhir's real domain code.
+    collect_ignore_glob += ["test_facet_*.py", "test_oracle_*.py", "test_intent_*.py"]
     # engineering_evidence (S4+S5 suite and the longitudinal sprint) does too.
     collect_ignore_glob += [
         "test_engineering_evidence_bench.py",

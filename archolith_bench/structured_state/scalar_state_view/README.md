@@ -1,6 +1,6 @@
 # Scalar state view
 
-**Area:** structured_state. **Status:** live e2e integration benchmark (throwaway Menhir plus Neo4j), with an offline stub smoke and a counterfactual recall evaluation (Phase D). The viewer is a read-only inspection tool.
+**Area:** structured_state. **Status:** live e2e integration benchmark (throwaway Menhir plus Neo4j), with a counterfactual recall evaluation (Phase D). The viewer is a read-only inspection tool.
 
 **What it measures.** The Menhir ScalarStateView (Piece C) path end to end: `/api/memory` ingest -> background scheduler tick -> typed-scalar perception (k-sample LLM, gate, bind) -> durable `:TypedAssertion` log -> deterministic fold -> materialized `scalar_state` Views, verified over bolt (shadow Views are not recall-visible).
 - `menhir_scalar_state`: the driver (`run_scalar_state`), fixture sets (`SCALAR_FIXTURE_SETS`), invariant validators and report writers. It asserts structural invariants (one current View per slot, correct namespace, tier=agent, no duplicate current keys, no default-silo leakage), not exact stochastic values.
@@ -9,8 +9,7 @@
 - `scalar_viewer`: the read-only data model behind the dashboard's one-task scalar-state explorer (evidence -> assertions -> Views).
 
 **Entry points.**
-- `archolith-bench harness menhir-scalar-state --offline-fixture stub`: full driver, invariants and report against a deterministic in-memory stub (`StubScalarStateClient`, which lives in `clients/menhir_client.py`). No Menhir, Neo4j or network. It guards the harness, not Menhir.
-- `archolith-bench harness menhir-scalar-state --menhir-url <throwaway> --neo4j-uri <throwaway> --confirm-menhir-reset`: live mode. Launch profile in `benchmarks/RUNBOOK-scalar-state-e2e.md`; `bash scripts/run_scalar_state_e2e.sh` runs and tears down.
+- `archolith-bench harness menhir-scalar-state --menhir-url <throwaway> --neo4j-uri <throwaway> --confirm-menhir-reset`: live only; it exits with an error without `--menhir-url`. Launch profile in `benchmarks/RUNBOOK-scalar-state-e2e.md`; `bash scripts/run_scalar_state_e2e.sh` runs and tears down.
 - `python scripts/scalar_state_coverage.py`, `python scripts/scalar_phase_d.py`: coverage matrix and Phase D runner (see `.agent/scripts-index.md`).
 - The dashboard imports `scalar_viewer` for its scalar-state explorer.
 

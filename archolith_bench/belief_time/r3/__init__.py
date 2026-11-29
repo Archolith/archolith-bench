@@ -8,5 +8,5 @@ the CE-willow belief-drift failure (belief-layer.md).
 Repo-split discipline: this package lives in archolith-bench and consumes menhir's
 belief domain as a LIBRARY (it does not reimplement the policy, so the bench stays
 the falsifiable spec for menhir's real behavior). Pure-stdlib otherwise; runs in CI
-given menhir-frontier/src on the path.
+given menhir importable (see core/menhir_source.py).
 """

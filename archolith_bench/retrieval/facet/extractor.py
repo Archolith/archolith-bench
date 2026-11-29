@@ -1,4 +1,6 @@
-"""Deterministic facet extraction — cheap rules, no LLM.
+"""BENCH PROTOTYPE, NOT MENHIR. Kept 2026-11-29 because it out-recalled Menhir's derive_facets in extracted mode (0.833 vs 0.500 recall@5 on facet_demo); under investigation, see retrieval/facet/README.md. Suspect: it infers repo/project from fixture vocabulary, which derive_facets does not.
+
+Deterministic facet extraction — cheap rules, no LLM.
 
 This is the "extracted facets" mode from the R2 plan: it answers *can a cheap
 extractor recover enough?* The output is intentionally compared **separately**
@@ -8,6 +10,7 @@ quality (Risk #2 in the plan).
 Every rule here is a regex or a vocabulary lookup. No model calls, no network,
 fully deterministic given the same input + config.
 """
+
 
 from __future__ import annotations
 

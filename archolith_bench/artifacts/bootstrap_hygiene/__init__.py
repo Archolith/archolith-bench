@@ -1,4 +1,4 @@
-"""Deterministic Menhir bootstrap-hygiene benchmark."""
+"""Live Menhir bootstrap-hygiene benchmark."""
 
 from .models import DEFAULT_FIXTURE, BootstrapFixture
 from .runner import BootstrapHygieneRunner

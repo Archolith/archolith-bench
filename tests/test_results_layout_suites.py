@@ -12,7 +12,9 @@ from archolith_bench import cli
 from archolith_bench.core.report import _run_dir_files, write_benchmarks_md
 
 REPO = Path(__file__).resolve().parents[1]
-LME = ["harness", "longmemeval-menhir", "--offline-fixture", str(REPO / "fixtures" / "longmemeval_sample.json")]
+# A non-Menhir adapter: Menhir adapters have no offline mode, so the layout rules are driven
+# through the longbench-v2 proxy A/B with its bundled fixture.
+LME = ["harness", "longbench-v2", "--offline-fixture", str(REPO / "fixtures" / "longbench_v2_sample.json")]
 
 
 def _runs(root: Path) -> list[Path]:
@@ -32,8 +34,8 @@ def test_filter_default_writes_a_fresh_run_dir_each_time(tmp_path: Path, monkeyp
 def test_harness_default_lands_under_the_adapters_area(tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
     monkeypatch.chdir(tmp_path)
     cli.main([*LME, "--format", "json"])
-    (run,) = _runs(tmp_path / "results" / "memory_qa" / "longmemeval")
-    assert json.loads((run / "harness_longmemeval-menhir.json").read_text(encoding="utf-8"))["arms"]
+    (run,) = _runs(tmp_path / "results" / "external" / "longbench_v2")
+    assert json.loads((run / "harness_longbench-v2.json").read_text(encoding="utf-8"))["arms"]
 
 
 def test_harness_explicit_out_creates_no_run_dir(tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
@@ -50,13 +52,13 @@ def test_resume_without_run_id_refuses_and_names_the_newest_run(tmp_path: Path, 
         cli.main([*LME, "--resume"])
     assert exc.value.code == 2
     assert "--run-id first" in capsys.readouterr().err
-    assert _runs(tmp_path / "results" / "memory_qa" / "longmemeval") == [
-        tmp_path / "results" / "memory_qa" / "longmemeval" / "first"]
+    assert _runs(tmp_path / "results" / "external" / "longbench_v2") == [
+        tmp_path / "results" / "external" / "longbench_v2" / "first"]
 
 
 def test_run_id_is_reused_only_with_resume(tmp_path: Path, monkeypatch) -> None:  # noqa: ANN001
     monkeypatch.chdir(tmp_path)
-    run = tmp_path / "results" / "memory_qa" / "longmemeval" / "r1"
+    run = tmp_path / "results" / "external" / "longbench_v2" / "r1"
     with pytest.raises(SystemExit) as exc:
         cli.main([*LME, "--resume", "--run-id", "r1"])
     assert exc.value.code == 2 and not run.exists()
@@ -65,7 +67,7 @@ def test_run_id_is_reused_only_with_resume(tmp_path: Path, monkeypatch) -> None:
         cli.main([*LME, "--run-id", "r1"])
     assert exc.value.code == 2
     cli.main([*LME, "--resume", "--run-id", "r1"])
-    assert list(run.glob(".checkpoint_*.jsonl"))
+    assert run.is_dir()
 
 
 @pytest.mark.parametrize("run_id", ["../escape", "a/b", ".hidden", ""])

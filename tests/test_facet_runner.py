@@ -37,7 +37,7 @@ def test_regular_mode_keeps_scope_discipline_without_structural_facets() -> None
     gold = FacetBenchmarkRunner(fixture).run(include_traces=False)["modes"]["gold"]
     f_scope = gold["F_facet_meet"]["metrics"]["wrong_scope_injection_rate"]
     best_baseline_scope = min(
-        gold[c]["metrics"]["wrong_scope_injection_rate"] for c in BASELINE_CONDITIONS
+        gold[c]["metrics"]["wrong_scope_injection_rate"] for c in BASELINE_CONDITIONS if c in gold
     )
     assert f_scope < best_baseline_scope
 
@@ -45,11 +45,20 @@ def test_regular_mode_keeps_scope_discipline_without_structural_facets() -> None
 def test_run_emits_all_conditions_and_modes() -> None:
     artifact = _runner().run()
     for mode in FACET_MODES:
-        assert set(artifact["modes"][mode].keys()) == set(CONDITIONS)
-        for cond in CONDITIONS:
+        # Embedder conditions are "not run" offline (no stand-in), never faked.
+        ran = {"A_bm25", "F_facet_meet"}
+        assert set(artifact["modes"][mode].keys()) == ran
+        for cond in ran:
             metrics = artifact["modes"][mode][cond]["metrics"]
             assert "recall_at_5" in metrics
             assert "stale_hit_rate" in metrics
+
+
+def test_embedder_conditions_report_not_run_offline() -> None:
+    artifact = _runner().run(include_traces=False)
+    assert set(artifact["not_run"]) == {"B_embedding", "C_hybrid", "E_facet_embed"}
+    assert artifact["config"]["embedder"] is None
+    assert set(CONDITIONS) - set(artifact["not_run"]) == set(artifact["modes"]["gold"])
 
 
 def _strip_latency(artifact: dict) -> dict:
@@ -59,7 +68,20 @@ def _strip_latency(artifact: dict) -> dict:
             cond["metrics"].pop("latency_ms", None)
             for pq in cond["per_query"]:
                 pq.pop("latency_ms", None)
+    for section in artifact["bench_prototypes"].values():
+        for cond in section["conditions"].values():
+            cond["metrics"].pop("latency_ms", None)
+            for pq in cond["per_query"]:
+                pq.pop("latency_ms", None)
     return artifact
+
+
+def test_bench_prototype_is_separate_and_labelled() -> None:
+    artifact = _runner().run(include_traces=False)
+    section = artifact["bench_prototypes"]["extracted_bench_prototype"]
+    assert section["menhir"] is False and section["status"] == "investigate"
+    assert "extracted_bench_prototype" not in artifact["modes"]
+    assert "extracted_bench_prototype" not in artifact["promotion_gate"]
 
 
 def test_run_is_deterministic() -> None:
@@ -91,8 +113,8 @@ def test_gold_meet_point_beats_baselines_on_targeted_metrics() -> None:
     artifact = _runner().run()
     gold = artifact["modes"]["gold"]
     f = gold["F_facet_meet"]["metrics"]
-    best_stale = min(gold[c]["metrics"]["stale_hit_rate"] for c in BASELINE_CONDITIONS)
-    best_wrong = min(gold[c]["metrics"]["wrong_scope_injection_rate"] for c in BASELINE_CONDITIONS)
+    best_stale = min(gold[c]["metrics"]["stale_hit_rate"] for c in BASELINE_CONDITIONS if c in gold)
+    best_wrong = min(gold[c]["metrics"]["wrong_scope_injection_rate"] for c in BASELINE_CONDITIONS if c in gold)
     assert f["stale_hit_rate"] <= best_stale
     assert f["wrong_scope_injection_rate"] <= best_wrong
     assert f["paraphrase_stability"] >= gold["A_bm25"]["metrics"]["paraphrase_stability"]

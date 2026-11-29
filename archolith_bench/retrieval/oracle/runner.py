@@ -11,26 +11,44 @@ log-space role-logit combiner (F) beat the naive weighted sum (E) on the metrics
 the oracle layer exists to move — stale-hit, wrong-scope, current-truth
 suppression — without unacceptable recall loss?
 
-Bench-first: nothing here touches menhir production. The semantic oracle is a
-deterministic lexical stand-in; swap a real embedder before quoting A/E/F as an
-embedding comparison.
+The oracles, executor and the F combiner are Menhir's own product code
+(`menhir.services.retrieval_oracles`, `menhir.services.oracle_executor`,
+`menhir.domain.oracle_combiner`); only the E baseline (`baseline.py`) is bench-side. The
+semantic oracle defaults to Menhir's deterministic lexical stand-in; pass a real embedder
+(Menhir `SemanticScorer`) before quoting A/E/F as an embedding comparison.
 """
 
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass, field
 
-from archolith_bench.core.ranking.combiner import LogSpaceOracleCombiner, WeightedOracleCombiner
-from archolith_bench.core.ranking.executor import OracleExecutor
-from archolith_bench.core.ranking.oracles import RetrievalOracle, SemanticOracle, SemanticScorer, default_oracles
+from menhir.domain.oracle_combiner import LogSpaceOracleCombiner
+from menhir.domain.oracles import CandidateMemory, OracleResult, QueryContext, RetrievalOracle
+from menhir.services.oracle_executor import OracleExecutor
+from menhir.services.retrieval_oracles import SemanticOracle, SemanticScorer, default_oracles
 
 from . import metrics as M
+from .baseline import WeightedOracleCombiner
 from .models import OracleFixture, OracleQuery
 
 CONDITIONS: tuple[str, ...] = ("A_semantic", "E_weighted", "F_logspace")
 BASELINE_CONDITIONS: tuple[str, ...] = ("A_semantic", "E_weighted")
 DEFAULT_K = 5
+# Which arms are Menhir product code. E is a bench control: Menhir ships no weighted-sum combiner.
+ARM_PROVENANCE: dict[str, dict] = {
+    "A_semantic": {"menhir": True},
+    "E_weighted": {"menhir": False, "status": "bench_control", "note": "bench WeightedOracleCombiner (baseline.py)"},
+    "F_logspace": {"menhir": True},
+}
+
+
+def evaluate_oracles(
+    executor: OracleExecutor, ctx: QueryContext, candidates: list[CandidateMemory]
+) -> dict[str, list[OracleResult]]:
+    """Run Menhir's (async) executor from the sync runner."""
+    return asyncio.run(executor.evaluate(ctx, candidates))
 
 
 @dataclass
@@ -75,7 +93,7 @@ class OracleBenchmarkRunner:
             scored = [(c.id, sem.evaluate(ctx, c).probability) for c in self.candidates]
             ranked = [cid for cid, _ in sorted(scored, key=lambda kv: (-kv[1], kv[0]))]
             return ranked, []
-        grouped = self.executor.evaluate(ctx, self.candidates)
+        grouped = evaluate_oracles(self.executor, ctx, self.candidates)
         combiner = self.weighted if condition == "E_weighted" else self.logspace
         ranked, packets = combiner.rank(ctx, grouped)
         trace = [packets[cid].to_dict() for cid in ranked[: self.k]]
@@ -140,6 +158,7 @@ class OracleBenchmarkRunner:
                 cond: _condition_to_dict(res, include_traces) for cond, res in results.items()
             },
             "promotion_gate": evaluate_promotion_gate(results),
+            "arm_provenance": ARM_PROVENANCE,
         }
         return artifact
 
@@ -148,11 +167,13 @@ class OracleBenchmarkRunner:
 # each oracle's MARGINAL contribution; the final two rows hold the oracle set fixed
 # (all) to isolate the COMBINER contribution (E vs F). This separates "where the gains
 # come from" — oracle layer vs combiner — instead of treating the pipeline as opaque.
+# `semantic+evidence` was dropped: Menhir gives the evidence family weight 0.0 and leaves
+# EvidenceOracle out of `default_oracles()` (provenance is an admission concern), so that row
+# would measure nothing.
 ABLATION_SUBSETS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("semantic", ("semantic",)),
     ("semantic+temporal", ("semantic", "temporal")),
     ("semantic+scope", ("semantic", "scope")),
-    ("semantic+evidence", ("semantic", "evidence")),
     ("semantic+structure", ("semantic", "structure")),
 )
 
@@ -217,4 +238,9 @@ def _condition_to_dict(result: ConditionResult, include_traces: bool) -> dict:
         if include_traces and q.trace:
             entry["trace"] = q.trace
         per_query.append(entry)
-    return {"condition": result.condition, "metrics": result.metrics, "per_query": per_query}
+    return {
+        "condition": result.condition,
+        "menhir": ARM_PROVENANCE[result.condition]["menhir"],
+        "metrics": result.metrics,
+        "per_query": per_query,
+    }

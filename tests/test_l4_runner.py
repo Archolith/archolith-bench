@@ -1,62 +1,61 @@
-"""Tests for the L4 benchmark runner — the without/with_l4 contrast and invariant guards."""
+"""Bench-side scoring of recorded Menhir rows (canned dicts: plumbing, not a result)."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
+from archolith_bench.artifacts.l4.brief import build_brief
+from archolith_bench.artifacts.l4.runner import L4Task, _corpus_for, _strip, score_brief
 from archolith_bench.artifacts.l4.models import ArtifactFixture
-from archolith_bench.artifacts.l4.runner import L4Task, run_l4_benchmark, run_task
+from archolith_bench.artifacts.l4.runner import DEFAULT_FIXTURE
 
-FIXTURE = Path(__file__).resolve().parent.parent / "archolith_bench" / "artifacts" / "l4" / "fixtures" / "l4_failure_demo.json"
-
-
-def _result() -> dict:
-    fixture = ArtifactFixture.from_file(FIXTURE)
-    return run_l4_benchmark(fixture)
+_EV = [{"kind": "git", "ref": "e8da67d"}]
 
 
-def test_fixture_loads_and_runs() -> None:
-    out = _result()
-    assert out["fixture"] == "l4_failure_demo"
-    assert len(out["tasks"]) == 1
+def _row(aid, typ, status, superseded_by=None, evidence=_EV):
+    return {"artifact_id": aid, "type": typ, "summary": f"{aid} summary", "body": "", "status": status,
+            "source": "human", "anchors": ["scoring_service.py"], "superseded_by": superseded_by,
+            "evidence": list(evidence)}
 
 
-def test_l4_flips_failed_approach_and_first_action() -> None:
-    # the headline: the Failure artifact flips both metrics 0 -> 1.
-    conds = _result()["tasks"][0]["conditions"]
-    assert conds["without_l4"]["metrics"]["failed_approach_surfaced"] == 0.0
-    assert conds["with_l4"]["metrics"]["failed_approach_surfaced"] == 1.0
-    assert conds["without_l4"]["metrics"]["first_action_quality"] == 0.0
-    assert conds["with_l4"]["metrics"]["first_action_quality"] == 1.0
+_TASK = L4Task.from_dict({"id": "t", "text": "tighten the floor", "anchors": ["scoring_service.py"],
+                          "gold_failure": "floor_fail", "gold_decision": "floor_fix",
+                          "gold_historical": "old_floor"})
+_FULL = [_row("floor_fail", "failure", "trusted"), _row("floor_fix", "decision", "trusted"),
+         _row("old_floor", "decision", "historical", superseded_by="floor_fix")]
 
 
-def test_with_l4_keeps_invariants() -> None:
-    m = _result()["tasks"][0]["conditions"]["with_l4"]["metrics"]
-    assert m["evidence_present"] == 1.0           # every TRUSTED fact carries evidence
-    assert m["stale_or_conflict_flagged"] == 1.0  # superseded reads historical, not fact
+def test_full_corpus_rows_score_one_on_the_flip_metrics() -> None:
+    m = score_brief(build_brief(task=_TASK.text, rows=_FULL), _TASK)
+    assert m["failed_approach_surfaced"] == 1.0 and m["first_action_quality"] == 1.0
+    assert m["evidence_present"] == 1.0 and m["stale_or_conflict_flagged"] == 1.0
     assert m["decision_accuracy_per_token"] > 0.0
 
 
-def test_candidate_never_surfaces_as_fact_in_run() -> None:
-    brief = _result()["tasks"][0]["conditions"]["with_l4"]["brief"]
-    fact_ids = {i["artifact_id"] for bucket in ("failed_approaches", "decisions", "risks")
-                for i in brief[bucket]}
-    # the LLM candidate and the evidence-less human note must be hypotheses, not facts.
-    assert "floor_guess" not in fact_ids
-    assert "floor_hunch" not in fact_ids
-    hyp_ids = {i["artifact_id"] for i in brief["hypotheses"]}
-    assert {"floor_guess", "floor_hunch"} <= hyp_ids
+def test_empty_rows_score_zero_on_the_flip_metrics() -> None:
+    m = score_brief(build_brief(task=_TASK.text, rows=[]), _TASK)
+    assert m["failed_approach_surfaced"] == 0.0 and m["first_action_quality"] == 0.0
+    assert m["decision_accuracy_per_token"] == 0.0
 
 
-def test_run_is_deterministic() -> None:
-    assert _result() == _result()
+def test_fact_without_evidence_fails_the_evidence_invariant() -> None:
+    rows = [_row("floor_fail", "failure", "trusted", evidence=[])]
+    assert score_brief(build_brief(task=_TASK.text, rows=rows), _TASK)["evidence_present"] == 0.0
 
 
-def test_baseline_ids_control_without_l4_corpus() -> None:
-    fixture = ArtifactFixture.from_file(FIXTURE)
-    task = L4Task.from_dict({"id": "t", "text": "tighten the similarity floor",
-                             "anchors": ["scoring_service.py"], "gold_failure": "floor_fail",
-                             "baseline_ids": ["floor_fail"]})
-    conds = run_task(fixture.artifacts, task)["conditions"]
-    # with floor_fail in the baseline, even without_l4 surfaces it.
-    assert conds["without_l4"]["metrics"]["failed_approach_surfaced"] == 1.0
+def test_superseded_gold_surfaced_as_current_fact_is_not_flagged() -> None:
+    rows = [_row("old_floor", "decision", "trusted")]
+    assert score_brief(build_brief(task=_TASK.text, rows=rows), _TASK)["stale_or_conflict_flagged"] == 0.0
+
+
+def test_strip_drops_foreign_rows_and_maps_ids_back() -> None:
+    rows = [_row("p_a", "failure", "trusted"), _row("other_b", "failure", "trusted"),
+            _row("p_c", "decision", "historical", superseded_by="p_a")]
+    out = _strip(rows, "p_")
+    assert [r["artifact_id"] for r in out] == ["a", "c"]
+    assert out[1]["superseded_by"] == "a"
+
+
+def test_baseline_ids_define_the_without_l4_corpus() -> None:
+    fixture = ArtifactFixture.from_file(DEFAULT_FIXTURE)
+    task = L4Task.from_dict({"id": "t", "text": "x", "baseline_ids": ["floor_fail"]})
+    assert [a.id for a in _corpus_for("without_l4", fixture.artifacts, task)] == ["floor_fail"]
+    assert len(_corpus_for("with_l4", fixture.artifacts, task)) == len(fixture.artifacts)
