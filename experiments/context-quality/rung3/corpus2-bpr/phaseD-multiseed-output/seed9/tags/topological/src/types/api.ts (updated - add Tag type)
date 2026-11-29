@@ -1,6 +1,0 @@
-// Add this to the existing types/api.ts file
-
-export type Tag = Entity<{
-  label: string;
-  color: string;
-}>;

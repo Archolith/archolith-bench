@@ -1,5 +1,8 @@
 # Workflow: Context-Quality A/B (does curated context build a better product?)
 
+> **Archived (reorg step 5, 2026-11-28).** `experiments/context-quality/` and `experiments/curator-worker-gate/`
+> are no longer on main; tag `archive/reorg-step5-2026-11-28` keeps them. The method below still applies.
+
 Measures what the **cost bench cannot**: whether a context strategy (curator / mechanical /
 passthrough) makes a real agent produce an **equal-or-better product, faster, at justifiable cost**,
 on an open-ended agentic build. Cost is one axis; **product quality is the other**, and for agentic
