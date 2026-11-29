@@ -19,6 +19,7 @@ EXEMPT = {
     "archolith_bench/__init__.py",
     "archolith_bench/__main__.py",
     "archolith_bench/cli.py",
+    "archolith_bench/harness/__init__.py",  # facade + ADAPTERS registry across areas; dismantled by the external and LME moves
 }
 
 _SHARED = {"core", "clients", "progress", "procindex", "prompts"}
@@ -54,7 +55,7 @@ DIR_UNITS = {
     "suites": "context_proxy",
 }
 # Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
-AREAS = {"artifacts", "belief_time", "retrieval"}
+AREAS = {"artifacts", "belief_time", "consolidation", "retrieval"}
 for _name in _TOP_DIRS - AREAS:
     DIR_UNITS.setdefault(_name, _name)
 

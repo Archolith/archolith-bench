@@ -965,16 +965,17 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
     supersession / idempotence. Requires --menhir-url (throwaway) and --confirm-menhir-reset.
     """
     from .core.targets import assert_not_production
-    from .harness import (
-        Phase3MenhirClient,
-        StubPhase3Client,
+    from .consolidation.phase3.menhir_phase3 import (
         phase3_result_to_dict,
         run_phase3,
+        write_phase3_evidence,
+    )
+    from .consolidation.phase3.phase3_scenarios import (
         run_scenario_suite,
         scenario_result_to_dict,
         suite_verdict,
-        write_phase3_evidence,
     )
+    from .harness import Phase3MenhirClient, StubPhase3Client
 
     # Offline smoke: --offline-fixture (any value) runs the FULL driver + scenario suite + report
     # against a deterministic in-memory stub — no menhir, no Neo4j, no network. CI-safe; it guards
@@ -1215,6 +1216,7 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
 
 def _run_harness(args: argparse.Namespace) -> None:
     from .core.targets import assert_not_production
+    from .consolidation.phase3.menhir_phase3 import is_phase3
     from .harness import (
         ADAPTERS,
         DEFAULT_MEMORY_ARMS,
@@ -1229,7 +1231,6 @@ def _run_harness(args: argparse.Namespace) -> None:
         get_adapter,
         is_external,
         is_memory,
-        is_phase3,
         is_scalar_state,
         run_ab,
         run_external_ab,
