@@ -101,9 +101,14 @@ def main() -> None:
 
     print(f"MTEB {mteb.__version__} | task={TASK} | model={MODEL} | endpoint={BASE}")
     tasks = mteb.get_tasks(tasks=[TASK])
+    from archolith_bench.core.rundir import new_run_dir
+
+    # check_package=False: this standalone script has no archolith_bench/external/mteb package.
+    out_dir = new_run_dir("external", "mteb", check_package=False)
+    print(f"output folder: {out_dir}")
     results = mteb.MTEB(tasks=tasks).run(
         _make_encoder(),
-        output_folder="results/mteb",
+        output_folder=str(out_dir),
         verbosity=2,
         encode_kwargs={"batch_size": 64},
     )

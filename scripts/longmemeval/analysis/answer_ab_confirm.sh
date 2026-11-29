@@ -13,7 +13,7 @@ source "$HERE/../config.sh"
 PORT="${AB_PORT:-8121}"; URL="http://localhost:${PORT}"
 NAME="${LME_NEO4J_NAME}"; BOLT="${LME_BOLT}"; PW="${LME_NEO4J_PW}"
 PY="${MENHIR_FRONTIER_PY}"; SERVE_BIN="${MENHIR_FRONTIER_BIN}"; SRC="${MENHIR_FRONTIER}"
-OUT="${AB_OUT:-${LME_RESULTS_DIR%/lme-ingest}/lme-answer-ab}"; mkdir -p "$OUT"
+OUT="${AB_OUT:-$(cd "${BENCH_DIR}" && "${BENCH_PY}" -m archolith_bench.core.rundir memory_qa longmemeval --subdir analysis/answer_ab_confirm --root "${BENCH_DIR}/results")}"; [ -n "$OUT" ] || exit 1; mkdir -p "$OUT"
 SOURCE_TAG="perception-lme"
 docker start "$NAME" >/dev/null 2>&1
 

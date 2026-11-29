@@ -104,12 +104,18 @@ def _publish_cli_evidence(
     environment_caveats: list[str],
     metric_rows: list[dict],
     artifact: dict,
+    menhir_provenance: dict | None = None,
 ) -> None:
     out_path = getattr(args, "publish_evidence", None)
     if not out_path:
         return
 
-    from .core.evidence import EvidenceRecord, current_commit, publish_evidence
+    from .core.evidence import (
+        EvidenceRecord,
+        current_commit,
+        publish_evidence,
+        served_menhir_commit_label,
+    )
 
     repo_root = Path(__file__).resolve().parents[1]
     record = EvidenceRecord(
@@ -124,9 +130,42 @@ def _publish_cli_evidence(
         public_copy_allowed=bool(getattr(args, "public_copy", False)),
         metric_rows=metric_rows,
         artifact=artifact,
+        menhir_commit=served_menhir_commit_label(menhir_provenance) if menhir_provenance else "",
     )
     path = publish_evidence(record, out_path)
     print(f"  Shared evidence published to {path}")
+
+
+def _served_provenance_for(args: argparse.Namespace) -> dict:
+    """Provenance of the served Menhir the harness is pointed at (``--menhir-root`` asserts a checkout)."""
+    from .core.evidence import served_menhir_provenance
+
+    root = getattr(args, "menhir_root", None)
+    prov = served_menhir_provenance(
+        menhir_url=getattr(args, "menhir_url", None),
+        menhir_root=Path(root) if root else None,
+    )
+    if prov["source"] == "unknown":
+        print(
+            "  note: Menhir commit unknown for this served Menhir; pass --menhir-root <checkout> "
+            "to record the code it claims to run",
+            file=sys.stderr,
+        )
+    return prov
+
+
+def _stamp_served_provenance(out_path: Path, prov: dict, output_format: str) -> None:
+    """Add ``menhir_provenance`` to an already-written evidence file (JSON key / markdown section)."""
+    out_path = Path(out_path)
+    if not out_path.is_file():
+        return
+    if output_format == "json":
+        data = json.loads(out_path.read_text(encoding="utf-8"))
+        data["menhir_provenance"] = prov
+        out_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        return
+    with open(out_path, "a", encoding="utf-8") as f:
+        f.write("\n## Menhir provenance\n\n```json\n" + json.dumps(prov, indent=2) + "\n```\n")
 
 
 def _proxy_metric_rows(results: list[dict]) -> list[dict]:
@@ -259,8 +298,9 @@ def main(argv: list[str] | None = None) -> None:
                             help="Only include launch-relevant implemented/candidate benchmarks")
     industry_p.add_argument("--format", choices=["markdown", "json"], default="markdown",
                             help="Output format (default: markdown)")
-    industry_p.add_argument("--output-dir", type=Path, default=Path("results"),
-                            help="Output directory for generated registry files")
+    industry_p.add_argument("--output-dir", type=Path, default=None,
+                            help="Output directory for generated registry files "
+                                 "(default: a fresh results/gates/industry/<run_id>/)")
     industry_p.add_argument("--out", type=Path, default=None,
                             help="Optional explicit output file")
     _add_evidence_args(industry_p)
@@ -289,6 +329,9 @@ def main(argv: list[str] | None = None) -> None:
                            help="Run offline against a bundled fixture JSON (no API calls)")
     harness_p.add_argument("--menhir-url", default=None,
                            help="Memory benchmarks: throwaway menhir base URL (refuses prod-looking targets)")
+    harness_p.add_argument("--menhir-root", type=Path, default=None,
+                           help="Menhir git checkout the served --menhir-url claims to run; recorded "
+                                "as menhir_provenance (source=asserted-root, not verified against the server)")
     harness_p.add_argument("--neo4j-uri", default="bolt://localhost:7688",
                            help="menhir-scalar-state: throwaway Neo4j bolt URI to verify shadow Views "
                                 "over (refuses prod port 7687; default bolt://localhost:7688)")
@@ -472,6 +515,9 @@ def main(argv: list[str] | None = None) -> None:
         help="Default: the benchmark's bundled fixture (artifacts/bootstrap_hygiene/fixtures/)",
     )
     hygiene_p.add_argument("--menhir-url", default=None, help="Throwaway Menhir URL for live black-box mode")
+    hygiene_p.add_argument("--menhir-root", type=Path, default=None,
+                           help="Menhir git checkout the served --menhir-url claims to run; recorded "
+                                "as menhir_provenance (source=asserted-root, not verified against the server)")
     hygiene_p.add_argument("--confirm-menhir-reset", action="store_true")
     hygiene_p.add_argument("--out", type=Path, default=None,
                            help="Default: results/artifacts/bootstrap_hygiene/<run_id>/menhir-bootstrap-hygiene.json")
@@ -921,10 +967,12 @@ def _run_audit(args: argparse.Namespace) -> None:
 
 def _run_industry(args: argparse.Namespace) -> None:
     from .core.industry import write_industry_benchmarks
+    from .core.rundir import new_run_dir
     from .gates.industry import print_industry_summary, run_industry_suite
 
+    out_dir = args.output_dir or new_run_dir("gates", "industry")
     data = run_industry_suite(
-        output_dir=args.output_dir,
+        output_dir=out_dir,
         product=args.product,
         suite=args.benchmark_suite,
         launch_only=args.launch_only,
@@ -942,7 +990,7 @@ def _run_industry(args: argparse.Namespace) -> None:
         print(f"  Written to {args.out}")
     else:
         suffix = "json" if args.format == "json" else "md"
-        default_out = args.output_dir / f"industry_benchmarks.{suffix}"
+        default_out = out_dir / f"industry_benchmarks.{suffix}"
         print(f"  Written to {default_out}")
 
     _publish_cli_evidence(
@@ -950,7 +998,7 @@ def _run_industry(args: argparse.Namespace) -> None:
         title="Industry benchmark registry evidence",
         product=args.product or "archolith-family",
         ability="launch benchmark coverage",
-        fixture_or_live_source=str(args.output_dir),
+        fixture_or_live_source=str(out_dir),
         model_provider="offline registry",
         environment_caveats=[
             "Registry evidence documents coverage state; it is not a performance result.",
@@ -1052,9 +1100,12 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
     out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
     write_phase3_evidence(result, out_path, output_format=args.format,
                           scenario_suite=scenario_suite_data)
+    served_prov = _served_provenance_for(args)
+    _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
 
     result_data = phase3_result_to_dict(result, scenario_suite_data)
+    result_data["menhir_provenance"] = served_prov
     _publish_cli_evidence(
         args,
         title=f"Harness evidence: {adapter.name}",
@@ -1074,6 +1125,7 @@ def _run_phase3_harness(args: argparse.Namespace, adapter) -> None:  # noqa: ANN
             if not isinstance(value, (list, dict))
         ],
         artifact=result_data,
+        menhir_provenance=served_prov,
     )
 
     if not result.verdict or not scenarios_gate_pass:
@@ -1165,9 +1217,12 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
     suffix = "json" if args.format == "json" else "md"
     out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
     write_scalar_state_evidence(result, out_path, output_format=args.format)
+    served_prov = _served_provenance_for(args)
+    _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
 
     result_data = scalar_state_result_to_dict(result)
+    result_data["menhir_provenance"] = served_prov
     _publish_cli_evidence(
         args,
         title=f"Harness evidence: {adapter.name}",
@@ -1190,6 +1245,7 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
             if not isinstance(value, (list, dict))
         ],
         artifact=result_data,
+        menhir_provenance=served_prov,
     )
 
     if not result.verdict:
@@ -1383,8 +1439,13 @@ def _run_harness(args: argparse.Namespace) -> None:
     suffix = "json" if args.format == "json" else "md"
     out_path = args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
     write_harness_evidence(ab, out_path, output_format=args.format)
+    served_prov = _served_provenance_for(args) if is_memory(adapter) else None
+    if served_prov is not None:
+        _stamp_served_provenance(out_path, served_prov, args.format)
     print(f"  Evidence written to {out_path}")
     ab_data = ab_result_to_dict(ab)
+    if served_prov is not None:
+        ab_data["menhir_provenance"] = served_prov
     _publish_cli_evidence(
         args,
         title=f"Harness evidence: {adapter.name}",
@@ -1399,6 +1460,7 @@ def _run_harness(args: argparse.Namespace) -> None:
         ],
         metric_rows=_harness_metric_rows(ab_data),
         artifact=ab_data,
+        menhir_provenance=served_prov,
     )
 
 
@@ -1651,6 +1713,7 @@ def _run_menhir(args: argparse.Namespace, *, harness_defaults: argparse.Namespac
             menhir_url=args.menhir_url,
             api_key=_resolve_menhir_bearer_key(),
         )
+        artifact["menhir_provenance"] = _served_provenance_for(args)
         menhir_suite.print_summary(cmd, artifact)
         _resolve_default_out(args)
         menhir_suite.write_json_artifact(artifact, args.out)

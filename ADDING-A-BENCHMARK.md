@@ -21,8 +21,11 @@ archolith-mcp-audit, or whatever the result is credited to.
   (<date>)`, report it only under the artifact's `bench_prototypes` section with
   `"menhir": false, "status": "investigate"`, keep it out of every gate, and record the numbers
   and the open question in the benchmark README's "Under investigation" section.
-- Record which product code ran. Menhir ladders call `core.evidence.menhir_code_provenance()`;
-  served runs record the served tree's commit.
+- Record which product code ran. In-process ladders call `core.evidence.menhir_code_provenance()`.
+  Runs against a served Menhir call `core.evidence.served_menhir_provenance()`; its `source` says
+  how the commit is known (`checkout`: bench launched that tree; `asserted-root`: the caller named
+  the tree with `--menhir-root`, not verified against the server; `unknown`). Staged runs and
+  builds record the commit of the tree they serve.
 - Bench-side input shaping (for example LongMemEval's claim segmenter) is allowed only when the
   shaping settings are in run provenance, the README says the score is product plus shaping, and
   a shaping-off arm exists (`builds/no-shaping.yaml`).
@@ -41,10 +44,34 @@ archolith_bench/<area>/<benchmark>/
   `tests/test_import_boundaries.py`.
 - No imports between benchmarks. Code two benchmarks share goes in `archolith_bench/core/`
   (`tests/test_import_boundaries.py`, empty allowlist).
-- Capability fixtures (a corpus with questions, gold, graders and analysis, e.g. F5, KU) belong
-  in the `archolith-fixtures` repo, not here.
 - Results: `core/rundir.new_run_dir(area, benchmark)` gives a fresh
-  `results/<area>/<benchmark>/<run_id>/`. Never write a fixed path that a second run overwrites.
+  `results/<area>/<benchmark>/<run_id>/` (shell scripts: `python -m archolith_bench.core.rundir
+  <area> <benchmark>`). Never write a fixed path that a second run overwrites. An explicit
+  `--out`/`--output-dir` is still honoured.
+
+### Fixture locations
+
+| Kind | Where | Tracked |
+|---|---|---|
+| Small seed fixtures one benchmark reads (and its tests) | `archolith_bench/<area>/<benchmark>/fixtures/` | yes |
+| Samples shared by suites and tests (external benchmark samples, audit before/after, sprint repos) | `fixtures/` | yes |
+| Corpora and scenarios for the context-proxy suites | `corpora/`, `scenarios/` | yes |
+| Test-only goldens | `tests/fixtures/` | yes |
+| LongMemEval item subsets for builds and smokes | `scripts/longmemeval/fixtures/` (generated ones are ignored) | only hand-curated ones |
+| Anything mined from a production or live graph | `fixtures/local/` | never |
+| Capability fixtures (a corpus with questions, gold, graders and analysis, e.g. F5, KU) | the `archolith-fixtures` repo | there |
+
+### Layout exceptions
+
+These keep their own directory scheme because they resume or refuse by design; a fresh run dir
+per invocation would break that. Each still never silently overwrites an earlier run:
+
+- staged runs: `runs/<arm>-<config hash>/` (same config resumes, a different config is refused);
+- LongMemEval builds: `--results-dir` holds an accumulating ingest manifest and graph provenance;
+- CI: `.bench/runs/<PR>/` holds per-PR rate-limit state the PR card points at;
+- sprint v2 (`results/sprint-v2/<fixture>-<UTC>/`, refuses an existing dir), agent-repo-qa (its
+  workdir archives a previous attempt before rerunning), the suburbs fixture, the IR gate and
+  scripts with a required `--out` (they refuse an existing output).
 
 ## Registering it
 

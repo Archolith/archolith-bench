@@ -35,7 +35,19 @@ import perception_tune as pt  # noqa: E402
 
 QIDS = os.getenv("AW_QIDS", "3a704032").split(",")
 K = int(os.getenv("AW_K", "5"))
-OUT = os.getenv("AW_OUT", os.path.expanduser("~/acquisition-window.json"))
+_OUT = os.getenv("AW_OUT")
+
+
+def _out_path() -> str:
+    """AW_OUT, else a fresh analysis/acquisition_window run dir (lazy: importers create nothing)."""
+    global _OUT
+    if not _OUT:
+        from archolith_bench.core.rundir import new_run_dir
+        _OUT = str(new_run_dir("memory_qa", "longmemeval", root=os.path.join(_HERE, "..", "..", "..", "results"),
+                               subdir="analysis/acquisition_window") / "acquisition-window.json")
+    return _OUT
+
+
 
 _PHRASE_RE = re.compile(r"(?:last|past|previous)\s+(?:\d+\s+)?(?:day|week|month|year)s?|this (?:month|year)")
 
@@ -90,8 +102,8 @@ def main():
                         "calendar": {"since": c_since, "until": c_until, "counts": calendar, "mode": c_mode},
                         "hit": hit, "acquisitions": [(e["when"], e["what"]) for e in modal]})
 
-    json.dump(records, open(OUT, "w"), indent=2)
-    print(f"\nrows -> {OUT}")
+    json.dump(records, open(_out_path(), "w"), indent=2)
+    print(f"\nrows -> {_out_path()}")
 
 
 if __name__ == "__main__":

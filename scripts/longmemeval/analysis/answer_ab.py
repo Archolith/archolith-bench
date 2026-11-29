@@ -18,6 +18,7 @@ the committed aggregate is in the graph. Env: MODE, AB_TAG, MENHIR_URL, AB_OUT, 
 JUDGE_MODEL, OPENAI_API_KEY (score only). STOP on 429 per protocol.
 """
 import json, os, re, sys, collections
+from pathlib import Path
 import httpx
 
 _HERE = os.path.dirname(__file__)
@@ -30,7 +31,16 @@ MENHIR_URL = os.getenv("MENHIR_URL", "http://localhost:8120").rstrip("/")
 OPENAI_KEY = os.environ.get("OPENAI_API_KEY", "")
 ANSWER_MODEL = os.getenv("ANSWER_MODEL", "gpt-6-luna")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gpt-6-luna")
-OUT = os.getenv("AB_OUT", os.path.expanduser("~/lme-answer-ab"))
+OUT = os.getenv("AB_OUT")
+if not OUT:
+    # No explicit dir: MODE=collect starts a fresh run dir; later phases must be handed it.
+    if MODE != "collect":
+        raise SystemExit(f"MODE={MODE} requires AB_OUT (the run dir the collect phase printed)")
+    from archolith_bench.core.rundir import new_run_dir  # noqa: E402  (path set by `import entropy`)
+
+    OUT = str(new_run_dir("memory_qa", "longmemeval", root=Path(entropy._BENCH_ROOT) / "results",
+                          subdir="analysis/answer_ab"))
+    print(f"run dir: {OUT}  (export AB_OUT={OUT} for the other phases)")
 os.makedirs(OUT, exist_ok=True)
 
 

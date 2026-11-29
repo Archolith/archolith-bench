@@ -27,7 +27,19 @@ TYPES = os.getenv("BRIEF_TYPES", "temporal-reasoning,knowledge-update,multi-sess
 OPENAI_KEY = os.environ.get("OPENAI_API_KEY", "")  # only required for MODE=score (answer+judge)
 ANSWER_MODEL = os.getenv("ANSWER_MODEL", "gpt-6-luna")
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "gpt-6-luna")
-OUT = os.getenv("BRIEF_OUT_DIR", os.path.expanduser("~/lme-brief-ab"))
+OUT = os.getenv("BRIEF_OUT_DIR")
+if not OUT:
+    # No explicit dir: MODE=collect starts a fresh run dir; later phases must be handed it.
+    if MODE != "collect":
+        raise SystemExit(f"MODE={MODE} requires BRIEF_OUT_DIR (the run dir the collect phase printed)")
+    _root = os.path.abspath(os.path.join(_HERE, "..", "..", ".."))
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
+    from archolith_bench.core.rundir import new_run_dir
+
+    OUT = str(new_run_dir("memory_qa", "longmemeval", root=os.path.join(_root, "results"),
+                          subdir="analysis/brief_ab"))
+    print(f"run dir: {OUT}  (export BRIEF_OUT_DIR={OUT} for the other phases)")
 os.makedirs(OUT, exist_ok=True)
 
 

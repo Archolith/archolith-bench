@@ -40,13 +40,15 @@ def latest_run_dir(parent: Path) -> Path | None:
 
 
 def new_run_dir(area: str, benchmark: str, *, root: Path = Path("results"),
-                check_package: bool = True) -> Path:
-    """Create a fresh `root/<area>/<benchmark>/<UTC time>-<6 hex>/` (layout rule 6).
+                check_package: bool = True, subdir: str | None = None) -> Path:
+    """Create a fresh `root/<area>/<benchmark>[/<subdir>]/<UTC time>-<6 hex>/` (layout rule 6).
 
     The directory is created with exist_ok=False, so a default run can never write into
     an earlier run's directory.
     """
     parent = benchmark_results_root(area, benchmark, root=root, check_package=check_package)
+    if subdir:
+        parent = parent / subdir
     parent.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     for _ in range(8):
@@ -135,3 +137,25 @@ class RunDir:
         for qtype, row in sorted((report.get("per_type") or {}).items()):
             lines.append(f"- {qtype}: n={row['n']} accuracy={row['accuracy']}")
         (self.path / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _main(argv: list[str] | None = None) -> int:
+    """Create a fresh run dir and print its path (for shell scripts)."""
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="python -m archolith_bench.core.rundir",
+                                 description="Create a fresh results run dir and print its path.")
+    ap.add_argument("area")
+    ap.add_argument("benchmark")
+    ap.add_argument("--subdir", default=None)
+    ap.add_argument("--root", default="results")
+    ap.add_argument("--no-check-package", action="store_true")
+    args = ap.parse_args(argv)
+    path = new_run_dir(args.area, args.benchmark, root=Path(args.root),
+                       check_package=not args.no_check_package, subdir=args.subdir)
+    print(path.as_posix())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())

@@ -26,7 +26,12 @@ SS_PERCEIVER_VERSION="${SS_PERCEIVER_VERSION:-v1}"
 SS_CHAT_MODEL="${SS_CHAT_MODEL:-${LME_EXTRACT_MODEL}}"   # gpt-4o-mini by default
 SS_MAX_WAIT_S="${SS_MAX_WAIT_S:-120}"
 SS_FIXTURE="${SS_FIXTURE:-default}"       # default | third-party (Lever 3 binder-isolation)
-SS_OUT="${SS_OUT:-${BENCH_DIR}/results/menhir_scalar_state_e2e.md}"
+# Fresh run dir per invocation (results/structured_state/scalar_state_view/<run_id>/) holding
+# the evidence file, the leads/authority/phase-d JSONs and the menhir logs. SS_RUN_DIR may name
+# an existing dir to reuse; SS_OUT still overrides just the evidence file.
+SS_RUN_DIR="${SS_RUN_DIR:-$(cd "${BENCH_DIR}" && "${BENCH_PY}" -m archolith_bench.core.rundir structured_state scalar_state_view --root "${BENCH_DIR}/results")}"
+mkdir -p "${SS_RUN_DIR}"
+SS_OUT="${SS_OUT:-${SS_RUN_DIR}/menhir_scalar_state_e2e.md}"
 SS_FORMAT="${SS_FORMAT:-markdown}"
 
 KEEP="false"
@@ -80,7 +85,7 @@ curl -sf "http://localhost:${SS_HTTP}" >/dev/null 2>&1 || die "Neo4j not ready"
 
 # ---- throwaway menhir: scheduler ON (benchmark mode OFF) + scalar flag ON ----
 EMPTY_ENV="$(mktemp)"; export ENV_FILE="${EMPTY_ENV}"
-export MENHIR_LOG_DIR="${LME_RESULTS_DIR}/scalar-e2e-logs"; mkdir -p "${MENHIR_LOG_DIR}"
+export MENHIR_LOG_DIR="${SS_RUN_DIR}/scalar-e2e-logs"; mkdir -p "${MENHIR_LOG_DIR}"
 # ISOLATE the scheduler lease. The maintenance-scheduler lease is a cross-process SQLite lease
 # keyed by lease_name in a SHARED telemetry DB (default .agent/mcp_telemetry.db), so a throwaway
 # that shares it is BLOCKED by the operator's live menhir which already holds the lease -> the

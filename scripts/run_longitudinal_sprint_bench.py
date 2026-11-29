@@ -277,7 +277,7 @@ def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
                     )
                 )
                 mcp_url, telemetry_db = f"{url}/mcp-http", rd.path / "mcp_telemetry.db"
-            work = Path(args.work_dir) / f"{fixture.repo.name}-{run_id}"
+            work = Path(args.work_dir or "results/longitudinal-sprint-work") / f"{fixture.repo.name}-{run_id}"
             executor_cls = OpenCodeSprintExecutor
             if args.agent == "archolith-harness":
                 from functools import partial
@@ -355,8 +355,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--work-dir",
-        default="results/longitudinal-sprint-work",
-        help="Working directory for isolated checkouts and session logs in --live mode.",
+        default=None,
+        help="Working directory for isolated checkouts and session logs in --live mode. "
+        "Default: v1 gets a fresh results/agent_tasks/engineering_evidence/<run_id>/ per run; "
+        "v2 keeps results/longitudinal-sprint-work/<repo>-<run_id>.",
     )
     parser.add_argument(
         "--cache-dir",
@@ -434,9 +436,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.live and not args.dry_run:
         env_path = Path(args.env_file) if args.env_file else None
+        if args.work_dir:
+            v1_work_dir = Path(args.work_dir)
+        else:
+            from archolith_bench.core.rundir import new_run_dir
+
+            v1_work_dir = new_run_dir("agent_tasks", "engineering_evidence", root=REPO_ROOT / "results")
         executor = OpenCodeSprintExecutor(
             LiveSprintConfig(
-                work_dir=Path(args.work_dir),
+                work_dir=v1_work_dir,
                 cache_dir=Path(args.cache_dir),
                 model=args.model,
                 menhir_mcp_url=args.menhir_mcp_url,

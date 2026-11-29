@@ -10,16 +10,23 @@ from ..core.industry import (
     render_industry_benchmarks_markdown,
     write_industry_benchmarks,
 )
+from ..core.rundir import new_run_dir
 
 
 def run_industry_suite(
-    output_dir: Path = Path("results"),
+    output_dir: Path | None = None,
     *,
     product: str | None = None,
     suite: str | None = None,
     launch_only: bool = False,
 ) -> dict:
-    """Write the industry benchmark matrix to results/ and return it."""
+    """Write the industry benchmark matrix and return it.
+
+    With no `output_dir` a fresh `results/gates/industry/<run_id>/` is created; an explicit
+    `output_dir` is used as given.
+    """
+    if output_dir is None:
+        output_dir = new_run_dir("gates", "industry")
     output_dir.mkdir(parents=True, exist_ok=True)
     data = industry_benchmarks_json(product=product, suite=suite, launch_only=launch_only)
     path = output_dir / "industry_benchmarks.json"

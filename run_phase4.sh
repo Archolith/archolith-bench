@@ -5,9 +5,15 @@
 # upstream + the live summary; traces are re-priced across the ladder afterward.
 set -u
 cd "$(dirname "$0")"
-ROOT="results/phase4-$(date +%Y%m%d)"
+# Default: a fresh results/context_proxy/proxy/<run_id>/. Set PHASE4_RUN_DIR to an existing
+# dir to resume it (finished scenarios are skipped).
+if [ -n "${PHASE4_RUN_DIR:-}" ]; then
+  ROOT="$PHASE4_RUN_DIR"
+  mkdir -p "$ROOT"
+else
+  ROOT="$(python -m archolith_bench.core.rundir context_proxy proxy)" || exit 1
+fi
 LOG="$ROOT/run.log"
-mkdir -p "$ROOT"
 echo "[phase4] start $(date)" | tee "$LOG"
 
 for n in 1 2 3; do

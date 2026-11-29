@@ -297,8 +297,10 @@ def _report(rows: list[dict]) -> None:
     abstractive = sum(1 for r in ok_rows if r["judge"].get("answer_type") == "abstractive")
     print(f"  answer_type: literal={literal} abstractive={abstractive}")
 
-    out_dir = Path("results/lme-recall-lab-investigate")
-    out_dir.mkdir(parents=True, exist_ok=True)
+    from archolith_bench.core.rundir import new_run_dir
+
+    out_dir = new_run_dir("memory_qa", "longmemeval", root=Path(_BENCH_ROOT) / "results",
+                          subdir="analysis/recall_lab_investigate")
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     json_path = out_dir / f"investigate-{date}.json"
     json.dump({"n": n, "rows": rows}, open(json_path, "w", encoding="utf-8"), indent=2)

@@ -10,6 +10,6 @@
 
 **Fixtures.** None; the matrix is code (`core/industry.py`).
 
-**Results.** JSON and markdown under `--output-dir` (default `results/`).
+**Results.** JSON and markdown under `--output-dir`; by default a fresh `results/gates/industry/<run_id>/` per run.
 
 **Tests.** `tests/test_industry_benchmarks.py`.

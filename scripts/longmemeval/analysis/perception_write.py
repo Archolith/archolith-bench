@@ -16,7 +16,7 @@ Cleanup (all writes carry source='perception-capstone'):
 
 Env: LME_BOLT (bolt://localhost:7689), LME_NEO4J_PW, PT_MODEL=gpt-6-luna / PT_TEMP (via
      perception_tune), PC_K=5,
-     PC_THRESHOLD=1.0, PC_COUNT_LIMIT=14, PC_HELDOUT_LIMIT=12, PC_OUT (~/perception-write.json).
+     PC_THRESHOLD=1.0, PC_COUNT_LIMIT=14, PC_HELDOUT_LIMIT=12, PC_OUT (default a fresh analysis/perception_write run dir).
      OPENAI_API_KEY else archolith-bench/.env. STOP on 429 per protocol.
 """
 
@@ -58,7 +58,19 @@ K = int(os.getenv("PC_K", "5"))
 THRESHOLD = float(os.getenv("PC_THRESHOLD", "1.0"))
 COUNT_LIMIT = int(os.getenv("PC_COUNT_LIMIT", "14"))
 HELDOUT_LIMIT = int(os.getenv("PC_HELDOUT_LIMIT", "12"))
-OUT = os.getenv("PC_OUT", os.path.expanduser("~/perception-write.json"))
+_OUT = os.getenv("PC_OUT")
+
+
+def _out_path() -> str:
+    """PC_OUT, else a fresh analysis/perception_write run dir (lazy: importers create nothing)."""
+    global _OUT
+    if not _OUT:
+        from archolith_bench.core.rundir import new_run_dir
+        _OUT = str(new_run_dir("memory_qa", "longmemeval", root=os.path.join(_BENCH_ROOT, "results"),
+                               subdir="analysis/perception_write") / "perception-write.json")
+    return _OUT
+
+
 SOURCE = os.getenv("PC_SOURCE", "perception-capstone")
 SCOPE = os.getenv("PC_SCOPE", "counting+heldout")  # or "all" (the full stratified sample)
 
@@ -138,10 +150,10 @@ def main():
     finally:
         driver.close()
 
-    json.dump(results, open(OUT, "w"), indent=2)
+    json.dump(results, open(_out_path(), "w"), indent=2)
     n_views = sum(len(r["committed"]) for r in results)
     print(f"\nArm C done in {time.time()-t0:.0f}s: {n_views} Views written "
-          f"(source={SOURCE}) across {sum(1 for r in results if r['committed'])} namespaces -> {OUT}")
+          f"(source={SOURCE}) across {sum(1 for r in results if r['committed'])} namespaces -> {_out_path()}")
     print(f"cleanup: MATCH (n:Entity {{source:'{SOURCE}'}}) DETACH DELETE n")
 
 

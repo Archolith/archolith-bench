@@ -4,8 +4,8 @@
 #
 # Usage:
 #   capstone.sh run              full sequence (baseline -> write -> post -> delta)
-#   capstone.sh run --reuse-baseline   skip the baseline probe (reuse an existing rows file)
-#   capstone.sh delta            re-print the delta report from existing files (free)
+#   capstone.sh run --reuse-baseline   skip the baseline probe (needs CAPSTONE_RUN_DIR; reuses its rows file)
+#   capstone.sh delta            re-print the delta report (needs CAPSTONE_RUN_DIR, the dir `run` printed)
 #   capstone.sh cleanup          delete every View this capstone wrote (source tag scoped)
 #
 # Cost: the two entropy probes are GPT-free (recall + query embeds); the write phase is the only
@@ -15,14 +15,34 @@ set -uo pipefail
 HERE="$(dirname "${BASH_SOURCE[0]}")"
 source "$HERE/../config.sh"
 
-OUT="${LME_RESULTS_DIR%/lme-ingest}/lme-capstone"; mkdir -p "$OUT"
-BASE_ROWS="${PD_BASELINE:-$OUT/baseline-rows.json}"
-POST_ROWS="${PD_POST:-$OUT/post-rows.json}"
-WRITE_MANIFEST="${PD_WRITES:-$OUT/perception-write.json}"
 PY="${MENHIR_FRONTIER_PY}"
 SOURCE_TAG="perception-capstone"
 
 cmd="${1:-run}"; shift || true
+
+# Run dir: `run` starts a fresh results/memory_qa/longmemeval/analysis/capstone/<run_id>/ and
+# prints it. The later phases (delta, and run --reuse-baseline) never pick "latest": they
+# REQUIRE CAPSTONE_RUN_DIR (export the dir the first `run` printed).
+case "$cmd" in
+  run)
+    if [ "${1:-}" = "--reuse-baseline" ]; then
+      [ -n "${CAPSTONE_RUN_DIR:-}" ] || { echo "capstone.sh run --reuse-baseline requires CAPSTONE_RUN_DIR (the dir an earlier run printed)" >&2; exit 2; }
+    fi
+    if [ -z "${CAPSTONE_RUN_DIR:-}" ]; then
+      CAPSTONE_RUN_DIR="$(cd "${BENCH_DIR}" && "${BENCH_PY}" -m archolith_bench.core.rundir memory_qa longmemeval --subdir analysis/capstone --root "${BENCH_DIR}/results")" || exit 1
+      [ -n "$CAPSTONE_RUN_DIR" ] || exit 1
+    fi
+    echo "capstone run dir: $CAPSTONE_RUN_DIR  (export CAPSTONE_RUN_DIR=\"$CAPSTONE_RUN_DIR\" for delta / --reuse-baseline)" ;;
+  delta)
+    [ -n "${CAPSTONE_RUN_DIR:-}" ] || { echo "capstone.sh delta requires CAPSTONE_RUN_DIR (the dir 'run' printed)" >&2; exit 2; } ;;
+esac
+OUT="${CAPSTONE_RUN_DIR:-}"
+if [ -n "$OUT" ]; then
+  mkdir -p "$OUT"
+  BASE_ROWS="${PD_BASELINE:-$OUT/baseline-rows.json}"
+  POST_ROWS="${PD_POST:-$OUT/post-rows.json}"
+  WRITE_MANIFEST="${PD_WRITES:-$OUT/perception-write.json}"
+fi
 
 delta() {
   PD_BASELINE="$BASE_ROWS" PD_POST="$POST_ROWS" PD_WRITES="$WRITE_MANIFEST" \

@@ -66,7 +66,7 @@ teardown.
 
 ```bash
 cd <archolith-bench>
-bash scripts/run_scalar_state_e2e.sh            # runs + tears down; evidence -> results/menhir_scalar_state_e2e.md
+bash scripts/run_scalar_state_e2e.sh            # runs + tears down; evidence + logs -> a fresh results/structured_state/scalar_state_view/<run_id>/ (SS_RUN_DIR to reuse one)
 bash scripts/run_scalar_state_e2e.sh --keep     # leave menhir + Neo4j up afterwards for debugging
 ```
 

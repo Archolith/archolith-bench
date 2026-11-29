@@ -27,7 +27,7 @@ API-RATE PROTOCOL: on a 429 we STOP immediately and report — never keep hammer
 Env: OPENAI_API_KEY (else read from archolith-bench/.env), PT_MODEL=gpt-6-luna, PT_TEMP=0.7 (not
      sent to reasoning models), PT_K=5, BENCHMARK_SERVICE_TIER (default flex),
      PT_THRESHOLDS=0.6,0.8,1.0, PT_COUNT_LIMIT=14, PT_HELDOUT_LIMIT=12, PT_EMBED=1 (dedup on),
-     PT_CROSS=1 (Lever B cross-check on; 0 = prior baseline), PT_OUT (~/perception-tune.json).
+     PT_CROSS=1 (Lever B cross-check on; 0 = prior baseline), PT_OUT (default a fresh analysis/perception_tune run dir).
      Reuses entropy._items/_evidence_prefixes for the same slice.
 """
 
@@ -68,7 +68,19 @@ HELDOUT_LIMIT = int(os.getenv("PT_HELDOUT_LIMIT", "12"))
 EMBED_ON = os.getenv("PT_EMBED", "1") == "1"
 CROSS_ON = os.getenv("PT_CROSS", "1") == "1"  # Lever B holistic cross-check (veto-4); 0 = prior baseline
 EMBED_MODEL = os.getenv("PT_EMBED_MODEL", "text-embedding-3-small")
-OUT = os.getenv("PT_OUT", os.path.expanduser("~/perception-tune.json"))
+_OUT = os.getenv("PT_OUT")
+
+
+def _out_path() -> str:
+    """PT_OUT, else a fresh analysis/perception_tune run dir (lazy: importers create nothing)."""
+    global _OUT
+    if not _OUT:
+        from archolith_bench.core.rundir import new_run_dir
+        _OUT = str(new_run_dir("memory_qa", "longmemeval", root=os.path.join(_BENCH_ROOT, "results"),
+                               subdir="analysis/perception_tune") / "perception-tune.json")
+    return _OUT
+
+
 MAX_TURN_CHARS = 2000
 
 
@@ -253,7 +265,7 @@ def main():
 
     json.dump({"config": {"model": MODEL, "temp": TEMP, "k": K, "thresholds": THRESHOLDS,
                           "embed": bool(embed), "cross_check": CROSS_ON}, "records": records},
-              open(OUT, "w"), indent=2)
+              open(_out_path(), "w"), indent=2)
 
     # ---- sweep report ----
     print(f"\n===== PERCEPTION THRESHOLD SWEEP (elapsed {time.time()-t0:.0f}s) =====")
@@ -268,7 +280,7 @@ def main():
             c[v] += 1
         print("{:>6.2f} | {:>4d}/{:<2d} {:>5d} {:>7d} | {:>8d}/{:<3d}".format(
             th, c["correct"], n_count, c["wrong"], c["abstain"], c["over_extracted"], n_held))
-    print(f"\ntarget operating point: highest thresh with wrong=0 AND heldout_FP=0 (rows -> {OUT})")
+    print(f"\ntarget operating point: highest thresh with wrong=0 AND heldout_FP=0 (rows -> {_out_path()})")
 
 
 if __name__ == "__main__":

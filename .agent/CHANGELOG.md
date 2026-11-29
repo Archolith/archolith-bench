@@ -24,6 +24,16 @@ runs the actual code of the product it measures. Rule, layout and registration:
   gone. CI sets `BENCH_REQUIRE_MENHIR=1` so a missing Menhir fails instead of skipping.
 - extraction-bench is labelled a bench prototype; the `menhir extraction-models` command and capability
   row are removed. LongMemEval shaping is documented, and `builds/no-shaping.yaml` is the shaping-off arm.
+- Served-Menhir provenance: `core.evidence.served_menhir_provenance()` labels how the commit is known
+  (`checkout`, `asserted-root`, `unknown`). harness memory/phase3/scalar-state and bootstrap-hygiene take
+  an optional `--menhir-root` and record `menhir_provenance`; CI results.json records the served tree.
+  Both provenance helpers refuse a parent repo's commit for a Menhir export nested inside it.
+- Overwriting producers now default to fresh run dirs: industry (`results/gates/industry/`), mteb,
+  `run_phase4.sh`, `run_scalar_state_e2e.sh`, the LME analysis scripts
+  (`results/memory_qa/longmemeval/analysis/<name>/`; capstone/answer_ab later phases need the run dir
+  in an env var) and sprint v1 live. `python -m archolith_bench.core.rundir` serves shell scripts.
+  Resume-by-design producers are listed as exceptions in `ADDING-A-BENCHMARK.md`, with the fixture
+  location policy.
 
 ## 2026-11-29 - Reorg step 7b: suites and harness write fresh run dirs
 

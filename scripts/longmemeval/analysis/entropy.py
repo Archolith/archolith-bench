@@ -30,7 +30,7 @@ so a pass can say "dropped session-dispersion 3->1" not just "fewer memories".
 
 Modes:  MODE=floor  (Neo4j + dataset)   |   MODE=delivered (+ MENHIR_URL)   |   MODE=both
 Env: LME_BOLT, LME_NEO4J_PW, LME_NS_PREFIX, LME_ENTROPY_PER_TYPE, LME_ENTROPY_K, MENHIR_URL,
-     LME_ENTROPY_OUT (rows json), LME_ENTROPY_TYPES (comma; default all 6).
+     LME_ENTROPY_OUT (rows json; default a fresh results/memory_qa/longmemeval/analysis/entropy/<run_id>/), LME_ENTROPY_TYPES (comma; default all 6).
 """
 import os, re, json, glob, statistics, collections, sys
 from neo4j import GraphDatabase
@@ -57,7 +57,20 @@ PREFIX = os.getenv("LME_NS_PREFIX", "lme-")
 PER = int(os.getenv("LME_ENTROPY_PER_TYPE", "15"))
 K = int(os.getenv("LME_ENTROPY_K", "20"))
 MENHIR_URL = os.getenv("MENHIR_URL", "").rstrip("/")
-OUT = os.getenv("LME_ENTROPY_OUT", os.path.expanduser("~/lme-entropy-rows.json"))
+_OUT = os.getenv("LME_ENTROPY_OUT")
+
+
+def _out_path() -> str:
+    """Rows file: LME_ENTROPY_OUT, else a fresh analysis/entropy run dir (resolved lazily so
+    importers of this module do not create a run dir)."""
+    global _OUT
+    if not _OUT:
+        from archolith_bench.core.rundir import new_run_dir
+        _OUT = str(new_run_dir("memory_qa", "longmemeval", root=os.path.join(_BENCH_ROOT, "results"),
+                               subdir="analysis/entropy") / "entropy_rows.json")
+    return _OUT
+
+
 TYPES = os.getenv("LME_ENTROPY_TYPES",
                   "temporal-reasoning,multi-session,knowledge-update,"
                   "single-session-user,single-session-assistant,single-session-preference").split(",")
@@ -196,7 +209,7 @@ def main():
             rows.append(row)
     finally:
         driver.close()
-    json.dump(rows, open(OUT, "w"), indent=2)
+    json.dump(rows, open(_out_path(), "w"), indent=2)
 
     # ---- report ----
     def med(vals): return round(statistics.median(vals), 1) if vals else 0
@@ -226,7 +239,7 @@ def main():
             print("{:26s}{:>4d}{:>10.1f}{:>7.1f}{:>9.0f}{:>9.0f}%".format(
                 t[:26], len(sub), med([x["memories"] for x in got]), med([x["rank"] for x in got]),
                 med([x["tokens"] for x in got]), reached))
-    print(f"\n(rows -> {OUT}; re-run before/after a consolidation pass and diff the FLOOR vector)")
+    print(f"\n(rows -> {_out_path()}; re-run before/after a consolidation pass and diff the FLOOR vector)")
 
 
 if __name__ == "__main__":

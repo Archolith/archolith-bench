@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ....core import neo4j as core_neo4j
+from ....core.evidence import served_menhir_provenance
 from ....core.serve import Launch, ServeError, served_menhir, stop_tree
 from ....core.targets import ProdBoltRefused, TargetRefused
 from .budget_proxy import BudgetProxy
@@ -202,6 +203,7 @@ def run_bench_for_pr(config: OrchestratorConfig) -> OrchestratorResult:
                 for t in result.type_results
             ],
             "llm_calls_used": proxy.state.calls,
+            "menhir_provenance": _menhir_provenance(config),
         }
         results_path.write_text(json.dumps(results_payload, indent=2), encoding="utf-8")
 
@@ -255,6 +257,15 @@ def run_bench_for_pr(config: OrchestratorConfig) -> OrchestratorResult:
             watchdog.join(timeout=2.0)
         stack.close()
         proxy.stop()
+
+
+def _menhir_provenance(config: OrchestratorConfig) -> dict:
+    """Provenance of the Menhir checkout this orchestrator launched and serves on its port."""
+    return served_menhir_provenance(
+        menhir_url=f"http://127.0.0.1:{config.menhir_port}",
+        menhir_root=Path(config.menhir_dir) if config.menhir_dir else None,
+        launched_from_root=True,
+    )
 
 
 def _build_menhir_env(config: OrchestratorConfig, proxy_base_url: str) -> dict[str, str]:

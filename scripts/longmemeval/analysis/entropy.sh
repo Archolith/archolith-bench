@@ -14,7 +14,11 @@ PORT="${LME_PORT_ENTROPY}"; URL="http://localhost:${PORT}"
 NAME="${LME_NEO4J_NAME}"; BOLT="${LME_BOLT}"; PW="${LME_NEO4J_PW}"
 PY="${MENHIR_FRONTIER_PY}"; BIN="${MENHIR_FRONTIER_BIN}"; SRC="${MENHIR_FRONTIER}"
 EVAL="$(dirname "${BASH_SOURCE[0]}")/entropy.py"
-OUT="${LME_RESULTS_DIR%/lme-ingest}/lme-entropy"; mkdir -p "$OUT"
+# Fresh run dir per invocation, unless LME_ENTROPY_OUT names the rows file (capstone does): then
+# the logs go beside it. Nothing here reads an earlier invocation's output.
+if [ -n "${LME_ENTROPY_OUT:-}" ]; then OUT="$(dirname "$LME_ENTROPY_OUT")"
+else OUT="$(cd "${BENCH_DIR}" && "${BENCH_PY}" -m archolith_bench.core.rundir memory_qa longmemeval --subdir analysis/entropy --root "${BENCH_DIR}/results")"; fi
+[ -n "$OUT" ] || exit 1; mkdir -p "$OUT"
 docker start "$NAME" >/dev/null 2>&1
 
 export LME_BOLT="bolt://localhost:${BOLT}" LME_NEO4J_PW="$PW" LME_NS_PREFIX="${LME_NS_PREFIX}" \
@@ -37,7 +41,7 @@ PYK
       NEO4J_URI="bolt://localhost:$BOLT" NEO4J_USER=neo4j NEO4J_PASSWORD="$PW" NEO4J_DATABASE=neo4j \
       GRAPHITI_EMBED_PROVIDER=openai MEMORY_GRAPHITI_EMBED_PROVIDER=openai \
       OPENAI_API_KEY="$KEY" OPENAI_EMBED_MODEL="${LME_EMBED_MODEL}" PYTHONPATH="$SRC/src" ; \
-    cd "$SRC" && "$BIN" serve --port "$PORT" ) >"$OUT/serve.log" 2>&1 & PID=$!
+    cd "$SRC" && "$BIN" serve --port "$PORT" ) >>"$OUT/serve.log" 2>&1 & PID=$!
   for _ in $(seq 1 90); do curl -sf "$URL/api/health" >/dev/null 2>&1 && break; sleep 2; done
   curl -sf "$URL/api/health" >/dev/null 2>&1 || { echo "menhir NOT healthy; see $OUT/serve.log" >&2; exit 1; }
   export MENHIR_URL="$URL"
