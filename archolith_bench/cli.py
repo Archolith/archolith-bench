@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from .arms import ARMS
+from .core.arms import ARMS
 from .harness.presets import (
     PresetConflict,
     apply_preset,

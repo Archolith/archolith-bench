@@ -20,7 +20,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from .base import TaskResult
+from ..core.ab import TaskResult
 
 
 def _slug(value: str) -> str:

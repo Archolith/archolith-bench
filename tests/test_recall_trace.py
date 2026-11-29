@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from archolith_bench.harness.base import TaskResult
+from archolith_bench.core.ab import TaskResult
 from archolith_bench.harness.checkpoint import (
     MemoryCheckpoint,
     checkpoint_path_for,

@@ -17,8 +17,8 @@ from pathlib import Path
 from statistics import mean
 from typing import Protocol, runtime_checkable
 
-from ..arms import ARMS
-from ..core.api import (
+from .arms import ARMS
+from .api import (
     API_KEY,
     DIRECT_URL,
     MODEL,
@@ -27,7 +27,7 @@ from ..core.api import (
     apply_arm_config,
     send_chat,
 )
-from ..core.metrics import PRICING_DEFAULTS, PricingModel, compute_arm_cost
+from .metrics import PRICING_DEFAULTS, PricingModel, compute_arm_cost
 
 # send_fn signature mirrors core.api.send_chat:
 #   (client, base_url, api_key, messages, model) -> (text, latency_ms, usage)

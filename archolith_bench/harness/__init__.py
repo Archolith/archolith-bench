@@ -10,7 +10,7 @@ All benchmarks live under one roof here behind ExternalBenchmarkAdapter.
 
 from __future__ import annotations
 
-from .base import (
+from ..core.ab import (
     ABResult,
     ArmResult,
     ExternalBenchmarkAdapter,

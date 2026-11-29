@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from ..arms import ARMS
+from ..core.arms import ARMS
 from ..core.api import (
     API_KEY,
     get_proxy_trace,

@@ -4,7 +4,7 @@ import pytest
 
 from archolith_bench.core.api import SERVICE_TIER_ENV
 from archolith_bench.core.metrics import PRICING_DEFAULTS
-from archolith_bench.harness.base import _pick_pricing
+from archolith_bench.core.ab import _pick_pricing
 
 
 @pytest.fixture(autouse=True)

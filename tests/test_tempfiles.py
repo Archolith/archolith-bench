@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from archolith_bench.harness.tempfiles import secure_temporary_directory
+from archolith_bench.core.tempfiles import secure_temporary_directory
 
 
 def test_secure_temporary_directory_is_writable_and_ephemeral():

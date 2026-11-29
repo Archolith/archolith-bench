@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..arms import ARMS
+from ..core.arms import ARMS
 from ..core.metrics import PricingModel
 from ..core.scenario import Scenario
 from .proxy import run_benchmark
