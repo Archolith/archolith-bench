@@ -8,13 +8,13 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.core.opencode.process import EventLog, RateLimited
-from archolith_bench.engineering_evidence.live_executor import (
+from archolith_bench.agent_tasks.engineering_evidence.live_executor import (
     LiveSprintConfig,
     OpenCodeSprintExecutor,
     apply_drift_patch,
     parse_sprint_tool_telemetry,
 )
-from archolith_bench.engineering_evidence.sprint import (
+from archolith_bench.agent_tasks.engineering_evidence.sprint import (
     SPRINT_ARMS,
     DriftPatch,
     SprintFixture,
@@ -76,7 +76,7 @@ def test_dry_run_longitudinal_sprint_scores_and_tracks_downstream_tokens() -> No
 
 
 def test_rubric_flags_accuracy_drop_even_when_tokens_and_turns_drop() -> None:
-    from archolith_bench.engineering_evidence.sprint import DryRunExecutor, SessionExecution
+    from archolith_bench.agent_tasks.engineering_evidence.sprint import DryRunExecutor, SessionExecution
 
     class _CheapButWrongExecutor(DryRunExecutor):
         def run_session(self, *, fixture, session, arm, session_index, namespace):

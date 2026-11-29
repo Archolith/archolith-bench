@@ -11,10 +11,10 @@ import argparse
 import importlib.util
 from pathlib import Path
 
-# Loaded by file: the engineering_evidence package imports Menhir, and comparing reports needs none.
+# Loaded by file: the agent_tasks.engineering_evidence package imports Menhir, and comparing reports needs none.
 _SPEC = importlib.util.spec_from_file_location(
     "sprint_compare",
-    Path(__file__).resolve().parent.parent / "archolith_bench" / "engineering_evidence" / "sprint_compare.py",
+    Path(__file__).resolve().parent.parent / "archolith_bench" / "agent_tasks" / "engineering_evidence" / "sprint_compare.py",
 )
 _MOD = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_MOD)

@@ -1,6 +1,6 @@
 """Rescore a saved sprint v2 run from its saved answers; no model calls, never overwrites.
 
-The sprint counterpart of `beacon_eval.runner.rescore`: the saved answer text comes from each
+The sprint counterpart of `agent_tasks.agent_repo_qa.runner.rescore`: the saved answer text comes from each
 session's `events.jsonl[.gz]` (parsed with the same `EventLog`), the checkout is rebuilt from the
 fixture pin with `export_commit` (the call `rebuild_checkout` makes) and the fixture's drift
 patches are applied cumulatively per chain, then `score_execution` scores it. Results go to a
@@ -28,14 +28,14 @@ if str(REPO_ROOT) not in sys.path:
 
 from archolith_bench.core.agent_task.checkout import export_commit  # noqa: E402
 from archolith_bench.core.opencode.process import EventLog  # noqa: E402
-from archolith_bench.engineering_evidence.live_executor import apply_drift_patch  # noqa: E402
-from archolith_bench.engineering_evidence.sprint import (  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.live_executor import apply_drift_patch  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.sprint import (  # noqa: E402
     SessionExecution,
     SessionOutcome,
     SprintFixture,
     score_execution,
 )
-from archolith_bench.engineering_evidence.sprint_rubric import ChainView, build_verdict_report  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import ChainView, build_verdict_report  # noqa: E402
 from archolith_bench.staged.rundir import StageFile  # noqa: E402
 
 

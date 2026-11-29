@@ -22,13 +22,13 @@ from urllib.request import urlopen
 
 import pytest
 
-from archolith_bench.beacon_eval import CONDITIONS, DEFAULT_CONDITIONS
-from archolith_bench.beacon_eval import runner as runner_mod
-from archolith_bench.beacon_eval.mcp_servers import beacon_remote_server
+from archolith_bench.agent_tasks.agent_repo_qa import CONDITIONS, DEFAULT_CONDITIONS
+from archolith_bench.agent_tasks.agent_repo_qa import runner as runner_mod
+from archolith_bench.agent_tasks.agent_repo_qa.mcp_servers import beacon_remote_server
 from archolith_bench.core.opencode.isolation import empty_cwd
 from archolith_bench.core.agent_task.models import Gold, RepoPin, Task
-from archolith_bench.beacon_eval.report import render
-from archolith_bench.beacon_eval.runner import (
+from archolith_bench.agent_tasks.agent_repo_qa.report import render
+from archolith_bench.agent_tasks.agent_repo_qa.runner import (
     BUILTIN_TOOLS,
     HTTP_READY_LINE,
     MCP_HTTP_READY_LINE,

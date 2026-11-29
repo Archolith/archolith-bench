@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.beacon_eval import runner as runner_mod
-from archolith_bench.beacon_eval.mcp_servers import beacon_server
+from archolith_bench.agent_tasks.agent_repo_qa import runner as runner_mod
+from archolith_bench.agent_tasks.agent_repo_qa.mcp_servers import beacon_server
 from archolith_bench.core.agent_task.models import Gold, RepoPin, Task
-from archolith_bench.beacon_eval.report import render
-from archolith_bench.beacon_eval.runner import (
+from archolith_bench.agent_tasks.agent_repo_qa.report import render
+from archolith_bench.agent_tasks.agent_repo_qa.runner import (
     Budget,
     BudgetExhausted,
     TOOL_NOTE,
@@ -421,7 +421,7 @@ def test_in_dollar_mode_a_run_without_cost_stops_the_matrix(harness) -> None:
 
 
 def test_rescore_recomputes_scores_from_saved_answers(harness) -> None:
-    from archolith_bench.beacon_eval.runner import rescore
+    from archolith_bench.agent_tasks.agent_repo_qa.runner import rescore
 
     config, pin = harness
     task = Task(repo="demo", task_id="rs", kind="k", prompt="fine", gold=GOLD)
@@ -470,7 +470,7 @@ def test_condition_d_has_beacon_and_no_builtin_tools(harness) -> None:
 
 
 def test_d_is_opt_in() -> None:
-    from archolith_bench.beacon_eval import CONDITIONS, DEFAULT_CONDITIONS
+    from archolith_bench.agent_tasks.agent_repo_qa import CONDITIONS, DEFAULT_CONDITIONS
 
     assert "D" in CONDITIONS and "D" not in DEFAULT_CONDITIONS
 
@@ -485,7 +485,7 @@ def test_matrix_stops_at_the_budget(harness) -> None:
 
 
 def test_grounding_check_flags_uncited_items_bad_ranges_and_missing_quotes(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.grounding import check_task_file
+    from archolith_bench.agent_tasks.agent_repo_qa.grounding import check_task_file
 
     checkout = _repo(tmp_path)
     task = {
@@ -565,7 +565,7 @@ def test_acceptable_files_keep_precision_without_counting_for_recall(tmp_path: P
 
 
 def test_grounding_flags_a_missing_acceptable_file(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.grounding import check_task_file
+    from archolith_bench.agent_tasks.agent_repo_qa.grounding import check_task_file
 
     (tmp_path / "real.py").write_text("x\n", encoding="utf-8")
     task = tmp_path / "t.json"
@@ -649,7 +649,7 @@ def test_every_condition_asks_for_findings() -> None:
 
 
 def test_grounding_requires_a_citation_for_each_point(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.grounding import check_task_file
+    from archolith_bench.agent_tasks.agent_repo_qa.grounding import check_task_file
 
     task = tmp_path / "t.json"
     task.write_text(json.dumps({"gold": {"points": [["backend owns the runtime", "alt"]]}}), encoding="utf-8")
@@ -657,7 +657,7 @@ def test_grounding_requires_a_citation_for_each_point(tmp_path: Path) -> None:
 
 
 def test_grounding_takes_the_first_wording_as_the_cited_guardrail(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.grounding import check_task_file
+    from archolith_bench.agent_tasks.agent_repo_qa.grounding import check_task_file
 
     (tmp_path / "AGENTS.md").write_text("Online tests are opt-in.\n", encoding="utf-8")
     task = tmp_path / "t.json"
@@ -686,7 +686,7 @@ def test_why_task_set_loads_apart_and_gold_wordings_score(tmp_path: Path) -> Non
 
 
 def test_adr_task_set_loads_apart_on_its_own_pin(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.cli import TASK_SETS
+    from archolith_bench.agent_tasks.agent_repo_qa.cli import TASK_SETS
     from archolith_bench.core.agent_task.models import load_repos, load_tasks
 
     root = Path(runner_mod.__file__).parent
@@ -810,7 +810,7 @@ def _fake_call(replies: list[dict], seen: list[str]):
 
 
 def test_judge_counts_only_verdicts_whose_evidence_is_in_the_answer(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.judge import judge_workdir
+    from archolith_bench.agent_tasks.agent_repo_qa.judge import judge_workdir
 
     workdir, task_root = _judge_fixture(
         tmp_path, ["About 62% of paid input went to deduplication, 17% to extraction."]
@@ -832,7 +832,7 @@ def test_judge_counts_only_verdicts_whose_evidence_is_in_the_answer(tmp_path: Pa
 
 
 def test_judge_reuses_cached_verdicts_without_calls(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.judge import judge_workdir
+    from archolith_bench.agent_tasks.agent_repo_qa.judge import judge_workdir
 
     workdir, task_root = _judge_fixture(tmp_path, ["deduplication dominated cost at 62 percent"])
     seen: list[str] = []
@@ -844,7 +844,7 @@ def test_judge_reuses_cached_verdicts_without_calls(tmp_path: Path) -> None:
 
 
 def test_judge_stops_on_rate_limit_and_before_passing_the_cap(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.judge import (
+    from archolith_bench.agent_tasks.agent_repo_qa.judge import (
         JudgeBudgetExhausted,
         JudgeRateLimited,
         judge_workdir,
@@ -867,7 +867,7 @@ def test_judge_stops_on_rate_limit_and_before_passing_the_cap(tmp_path: Path) ->
 def test_judge_call_omits_temperature_for_reasoning_models(monkeypatch: pytest.MonkeyPatch) -> None:
     import io
 
-    from archolith_bench.beacon_eval import judge as judge_mod
+    from archolith_bench.agent_tasks.agent_repo_qa import judge as judge_mod
 
     sent: list[dict] = []
 
@@ -924,7 +924,7 @@ def test_resume_reuses_completed_runs_counts_their_spend_and_logs_once(
 
 
 def test_one_answer_passage_credits_only_one_point(tmp_path: Path) -> None:
-    from archolith_bench.beacon_eval.judge import judge_workdir
+    from archolith_bench.agent_tasks.agent_repo_qa.judge import judge_workdir
 
     workdir, task_root = _judge_fixture(tmp_path, ["Check deployed configs before changing behavior."])
     seen: list[str] = []
@@ -942,7 +942,7 @@ def test_one_answer_passage_credits_only_one_point(tmp_path: Path) -> None:
 def test_a_new_judge_prompt_version_invalidates_cached_verdicts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from archolith_bench.beacon_eval import judge as judge_mod
+    from archolith_bench.agent_tasks.agent_repo_qa import judge as judge_mod
 
     workdir, task_root = _judge_fixture(tmp_path, ["something specific happened"])
     seen: list[str] = []

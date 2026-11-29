@@ -153,7 +153,7 @@ def test_compare_flags_different_menhir_builds(tmp_path: Path, capsys) -> None:
 
 
 def test_compare_same_build_reports_only_intended_differences(tmp_path: Path) -> None:
-    sc = _load("sprint_compare_t", "archolith_bench/engineering_evidence/sprint_compare.py")
+    sc = _load("sprint_compare_t", "archolith_bench/agent_tasks/engineering_evidence/sprint_compare.py")
     a, b = _report("v0.3.20", "aaa", "sprint-v2"), _report("v0.3.20", "aaa", "sprint-v2.1")
     assert sc.mismatches([a, b]) == {"prompt_set": ["sprint-v2", "sprint-v2.1"]}
     # A run from before menhir_release existed is never silently matched to a recorded release.

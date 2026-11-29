@@ -1,4 +1,4 @@
-"""Run budget: a token and/or USD cap with a per-run reserve (moved from beacon_eval.runner)."""
+"""Run budget: a token and/or USD cap with a per-run reserve (moved from agent_tasks.agent_repo_qa.runner)."""
 
 from __future__ import annotations
 

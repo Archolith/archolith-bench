@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.beacon_eval import runner as runner_mod
+from archolith_bench.agent_tasks.agent_repo_qa import runner as runner_mod
 from archolith_bench.core.opencode.isolation import isolated_config_home
 from archolith_bench.core.agent_task.models import Gold, RepoPin, Task
 from archolith_bench.core.agent_task.checkout import export_commit
-from archolith_bench.beacon_eval.runner import (
+from archolith_bench.agent_tasks.agent_repo_qa.runner import (
     RunnerConfig,
     rescore,
     run_matrix,

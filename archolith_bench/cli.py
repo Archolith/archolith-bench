@@ -441,9 +441,9 @@ def main(argv: list[str] | None = None) -> None:
                          help="Show every listening port, not just menhir/neo4j/bench/etc.")
     ports_p.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON")
 
-    from .beacon_eval.cli import add_parser as _add_beacon_eval
+    from .agent_tasks.agent_repo_qa.cli import add_parser as _add_agent_repo_qa
 
-    _add_beacon_eval(subparsers)
+    _add_agent_repo_qa(subparsers)
 
     # ---- menhir subcommand group ----
     menhir_p = subparsers.add_parser("menhir", help="Menhir capability evidence runners")
@@ -581,10 +581,10 @@ def main(argv: list[str] | None = None) -> None:
         _run_menhir(args)
     elif args.suite == "report":
         _run_report(args)
-    elif args.suite == "beacon-eval":
-        from .beacon_eval.cli import run as _run_beacon_eval
+    elif args.suite in ("agent-repo-qa", "beacon-eval"):
+        from .agent_tasks.agent_repo_qa.cli import run as _run_agent_repo_qa
 
-        sys.exit(_run_beacon_eval(args))
+        sys.exit(_run_agent_repo_qa(args))
     else:
         print(f"Unknown suite: {args.suite}")
         sys.exit(1)

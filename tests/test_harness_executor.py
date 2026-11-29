@@ -11,9 +11,9 @@ import pytest
 from cth_flex import Deferred, ErrorInfo, Kind, Stopped, TierMismatch
 
 from archolith_bench.core.opencode.process import RateLimited
-from archolith_bench.engineering_evidence.harness_executor import HarnessSprintExecutor
-from archolith_bench.engineering_evidence.live_executor import LiveSprintConfig
-from archolith_bench.engineering_evidence.sprint import NOTES_FILE, SprintFixture
+from archolith_bench.agent_tasks.engineering_evidence.harness_executor import HarnessSprintExecutor
+from archolith_bench.agent_tasks.engineering_evidence.live_executor import LiveSprintConfig
+from archolith_bench.agent_tasks.engineering_evidence.sprint import NOTES_FILE, SprintFixture
 from archolith_harness.tools import ToolResult
 
 ROOT = Path(__file__).resolve().parent.parent

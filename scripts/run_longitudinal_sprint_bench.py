@@ -1,7 +1,7 @@
 """Run the 3-arm x 4-session Longitudinal Frozen-Repo Coding-Sprint benchmark.
 
 Defaults to `--dry-run` (zero LLM spend) to validate the fixture, deterministic
-`beacon_eval` scoring, and token/redundant-read accounting before any live run.
+`agent_tasks.agent_repo_qa` scoring, and token/redundant-read accounting before any live run.
 
 Usage:
     python scripts/run_longitudinal_sprint_bench.py --dry-run
@@ -25,13 +25,14 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from archolith_bench.core.budget import DEFAULT_RUN_RESERVE  # noqa: E402
+from archolith_bench.core.opencode.isolation import service_tier_from_env  # noqa: E402
 from archolith_bench.core.opencode.process import DEFAULT_MODEL  # noqa: E402
-from archolith_bench.engineering_evidence.live_executor import (  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.live_executor import (  # noqa: E402
     LiveSprintConfig,
     OpenCodeSprintExecutor,
 )
 from archolith_bench.core.budget import Budget  # noqa: E402
-from archolith_bench.engineering_evidence.campaign import (  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.campaign import (  # noqa: E402
     Campaign,
     ProgressFeed,
     RunDirInUse,
@@ -40,8 +41,8 @@ from archolith_bench.engineering_evidence.campaign import (  # noqa: E402
     prompt_hash,
     prompt_manifest,
 )
-from archolith_bench.engineering_evidence.server_usage import ServerRates  # noqa: E402
-from archolith_bench.engineering_evidence.sprint import (  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.server_usage import ServerRates  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.sprint import (  # noqa: E402
     SPRINT_ARMS,
     V2_ARMS,
     PROMPT_SET,
@@ -49,7 +50,7 @@ from archolith_bench.engineering_evidence.sprint import (  # noqa: E402
     SprintFixture,
     run_longitudinal_sprint,
 )
-from archolith_bench.engineering_evidence.sprint_rubric import RUBRIC_VERSION  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import RUBRIC_VERSION  # noqa: E402
 from archolith_bench.staged.rundir import RunConfigMismatch  # noqa: E402
 from archolith_bench.staged.serve import graph_settings  # noqa: E402
 
@@ -244,7 +245,7 @@ def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
         # (fallback mode may resend on Standard); only OpenCode's tier comes from the environment.
         "client_service_tier": ("flex" if args.harness_flex == "open" else "flex+standard-fallback")
         if args.agent == "archolith-harness"
-        else os.environ.get("BEACON_EVAL_SERVICE_TIER", "").strip() or "default",
+        else service_tier_from_env() or "default",
         "server_service_tier": graph_settings(args.graph, dict(os.environ))["service_tier"]
         if args.serve and args.graph else None,
         "server_benchmark_mode": False if args.serve else None,
@@ -281,7 +282,7 @@ def _run_v2(args: argparse.Namespace, fixture: SprintFixture) -> int:
             if args.agent == "archolith-harness":
                 from functools import partial
 
-                from archolith_bench.engineering_evidence.harness_executor import HarnessSprintExecutor
+                from archolith_bench.agent_tasks.engineering_evidence.harness_executor import HarnessSprintExecutor
 
                 executor_cls = partial(HarnessSprintExecutor, flex_mode=args.harness_flex)
             executor = executor_cls(

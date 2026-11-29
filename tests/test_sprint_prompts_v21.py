@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.engineering_evidence.sprint import (
+from archolith_bench.agent_tasks.engineering_evidence.sprint import (
     PROMPT_SET,
     SprintFixture,
     compose_full_prompt,

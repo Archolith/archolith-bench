@@ -1,6 +1,6 @@
 """Longitudinal frozen-repo multi-session coding-sprint benchmark (LLM-ready + dry-run).
 
-Extends the single-shot frozen-repo harness in `archolith_bench.beacon_eval` into a
+Extends the single-shot frozen-repo harness in `archolith_bench.agent_tasks.agent_repo_qa` into a
 stateful 4-session sprint over a pinned external OSS repository (e.g. `simonw/llm`
 at `764dc386`) comparing three arms:
 

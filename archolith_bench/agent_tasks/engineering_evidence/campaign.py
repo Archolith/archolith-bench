@@ -32,15 +32,15 @@ from archolith_bench.core.opencode.process import (
     _cancel_scope,
     _kill_live_children,
 )
-from archolith_bench.engineering_evidence.server_usage import ServerRates
-from archolith_bench.engineering_evidence.sprint import (
+from archolith_bench.agent_tasks.engineering_evidence.server_usage import ServerRates
+from archolith_bench.agent_tasks.engineering_evidence.sprint import (
     SessionOutcome,
     SprintFixture,
     compose_full_prompt,
     is_notes_path,
     score_execution,
 )
-from archolith_bench.engineering_evidence.sprint_rubric import (
+from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import (
     RUBRIC_VERSION,
     ChainView,
     build_verdict_report,

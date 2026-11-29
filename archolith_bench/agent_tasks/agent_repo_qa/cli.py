@@ -1,4 +1,4 @@
-"""``archolith-bench beacon-eval plan|run|rescore|judge``."""
+"""``archolith-bench agent-repo-qa plan|run|rescore|judge`` (``beacon-eval`` is a deprecated alias)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from archolith_bench.beacon_eval import CONDITIONS, DEFAULT_CONDITIONS
-from archolith_bench.beacon_eval.judge import (
+from archolith_bench.agent_tasks.agent_repo_qa import CONDITIONS, DEFAULT_CONDITIONS
+from archolith_bench.agent_tasks.agent_repo_qa.judge import (
     DEFAULT_JUDGE_MODEL,
     JudgeBudgetExhausted,
     JudgeRateLimited,
@@ -17,8 +17,8 @@ from archolith_bench.beacon_eval.judge import (
     openai_call,
 )
 from archolith_bench.core.agent_task.models import RunResult, load_repos, load_tasks
-from archolith_bench.beacon_eval.report import METRICS, render
-from archolith_bench.beacon_eval.runner import (
+from archolith_bench.agent_tasks.agent_repo_qa.report import METRICS, render
+from archolith_bench.agent_tasks.agent_repo_qa.runner import (
     DEFAULT_BUDGET_TOKENS,
     DEFAULT_MIN_FREE_GB,
     DEFAULT_RUN_RESERVE,
@@ -36,8 +36,13 @@ TASK_SETS = {"main": "tasks", "why": "why_tasks", "adr": "why_tasks_adr", "pins"
 
 def add_parser(subparsers: argparse._SubParsersAction) -> None:
     parser = subparsers.add_parser(
-        "beacon-eval",
-        help="Beacon agent-task evaluation (A: docs, B: +Beacon MCP, C: +pasted; H/R: HTTP opt-ins)",
+        "agent-repo-qa",
+        aliases=["beacon-eval"],
+        help=(
+            "Agent repo-QA benchmark: a coding agent answers questions about a pinned repo "
+            "(A: docs, B: +Beacon MCP, C: +pasted; H/R: HTTP opt-ins). Beacon is one of its "
+            "conditions. 'beacon-eval' is a deprecated alias."
+        ),
     )
     parser.add_argument("action", choices=("plan", "run", "rescore", "judge"))
     parser.add_argument("--repos", default="", help="Comma-separated repo names (default: all)")
@@ -76,7 +81,7 @@ def add_parser(subparsers: argparse._SubParsersAction) -> None:
         "--run-reserve-usd", type=float, default=0.10,
         help="Dollars set aside per run under --budget-usd; a run past it is killed",
     )
-    parser.add_argument("--workdir", default="results/beacon-eval")
+    parser.add_argument("--workdir", default="results/agent_tasks/agent_repo_qa")
     parser.add_argument("--beacon-python", default=sys.executable)
     parser.add_argument("--beacon-src", default=None, help="PYTHONPATH for a Beacon source tree")
     parser.add_argument(
@@ -147,6 +152,8 @@ def _split(value: str) -> tuple[str, ...]:
 
 
 def run(args: argparse.Namespace) -> int:
+    if getattr(args, "suite", None) == "beacon-eval":
+        print("beacon-eval is deprecated; use agent-repo-qa", file=sys.stderr)
     pins = load_repos(HERE / "repos.json")
     task_root = HERE / TASK_SETS[args.task_set]
     tasks = load_tasks(task_root, _split(args.repos), _split(args.tasks))

@@ -1,6 +1,6 @@
 """Live OpenCode executor for the 3-arm x 4-session Longitudinal Frozen-Repo Sprint.
 
-Reuses `archolith_bench.beacon_eval`'s pinned repo export, per-session isolated
+Reuses `archolith_bench.agent_tasks.agent_repo_qa`'s pinned repo export, per-session isolated
 OpenCode config homes, managed Menhir MCP config, streaming token/429 guards,
 and deterministic JSON answer contract.
 """
@@ -39,7 +39,7 @@ from archolith_bench.core.opencode.process import (
     resolve_opencode,
     stream_opencode,
 )
-from archolith_bench.engineering_evidence.server_usage import (
+from archolith_bench.agent_tasks.engineering_evidence.server_usage import (
     ServerRates,
     attribute_server_usage,
     backend_post,
@@ -47,7 +47,7 @@ from archolith_bench.engineering_evidence.server_usage import (
     read_usage_rows,
     wait_for_enrichment_drain,
 )
-from archolith_bench.engineering_evidence.sprint import (
+from archolith_bench.agent_tasks.engineering_evidence.sprint import (
     DriftPatch,
     SessionExecution,
     SprintFixture,
@@ -592,7 +592,7 @@ class OpenCodeSprintExecutor:
         ) as config_home:
             env = isolated_env(extra_env, config_home)
             # An inherited PWD (Git Bash, MSYS) roots OpenCode in the caller's repo instead of
-            # the checkout (same fix as beacon_eval.runner); test_sprint_v2 pins it.
+            # the checkout (same fix as agent_repo_qa.runner); test_sprint_v2 pins it.
             env["PWD"] = str(checkout)
             log, stop_reason, exit_code = self._stream_fn(
                 cmd,

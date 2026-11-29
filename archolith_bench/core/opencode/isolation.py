@@ -12,7 +12,7 @@ never write into the user's own OpenCode history and parallel runs never share a
 only the downloaded ripgrep is copied in, so a run need not fetch it.
 
 OpenCode also searches parent directories for project config up to the git root, so
-the agent's checkout is made its own git repository (see ``beacon_eval.runner.seal_checkout``).
+the agent's checkout is made its own git repository (see ``agent_tasks.agent_repo_qa.runner.seal_checkout``).
 
 The provider block may hold a credential. The temp directory lives in the system temp
 directory (never the results tree) for one run and is removed afterwards; nothing here
@@ -38,7 +38,23 @@ class IsolationError(RuntimeError):
 
 
 #: Optional OpenAI service tier (e.g. "flex") written into the run's model options.
-SERVICE_TIER_ENV = "BEACON_EVAL_SERVICE_TIER"
+SERVICE_TIER_ENV = "BENCH_AGENT_SERVICE_TIER"
+#: Deprecated spelling of SERVICE_TIER_ENV, read for one release because operators set it.
+LEGACY_SERVICE_TIER_ENV = "BEACON_EVAL_SERVICE_TIER"
+
+
+def service_tier_from_env() -> str:
+    """The OpenAI service tier: the new variable, else the deprecated one (with a notice), else ""."""
+    value = os.environ.get(SERVICE_TIER_ENV, "").strip()
+    if value:
+        return value
+    legacy = os.environ.get(LEGACY_SERVICE_TIER_ENV, "").strip()
+    if legacy:
+        print(
+            f"{LEGACY_SERVICE_TIER_ENV} is deprecated; set {SERVICE_TIER_ENV}",
+            file=sys.stderr,
+        )
+    return legacy
 
 
 def default_config_source() -> Path:
@@ -72,7 +88,7 @@ def minimal_config(
         raise IsolationError(f"provider {provider_id!r} is not defined in {source_config}")
     if "$schema" in real:
         config["$schema"] = real["$schema"]
-    service_tier = os.environ.get(SERVICE_TIER_ENV, "").strip()
+    service_tier = service_tier_from_env()
     if service_tier:
         # OpenCode passes model options to the provider as providerOptions (serviceTier ->
         # service_tier); a partial provider block merges with the built-in catalog.
@@ -103,7 +119,7 @@ def minimal_config(
 
 
 #: Environment variable carrying condition M's memory key to the OpenCode process only.
-MEMORY_KEY_ENV = "BEACON_EVAL_MEMORY_KEY"
+MEMORY_KEY_ENV = "BENCH_AGENT_MEMORY_KEY"
 
 
 def memory_stdio_server(

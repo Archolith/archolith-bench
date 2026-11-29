@@ -11,10 +11,10 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.core.opencode import isolation as isolation_mod
-from archolith_bench.beacon_eval import runner as runner_mod
+from archolith_bench.agent_tasks.agent_repo_qa import runner as runner_mod
 from archolith_bench.core.opencode.isolation import isolated_config_home, isolated_env
 from archolith_bench.core.agent_task.models import Gold, RepoPin, RunResult, Task
-from archolith_bench.beacon_eval.runner import RunnerConfig, run_matrix
+from archolith_bench.agent_tasks.agent_repo_qa.runner import RunnerConfig, run_matrix
 from archolith_bench.core.opencode.process import RateLimited
 
 GOLD = Gold(docs=("README.md",))
