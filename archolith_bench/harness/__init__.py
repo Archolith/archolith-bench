@@ -49,20 +49,8 @@ from .menhir_client import (
     StubPhase3Client,
     StubScalarStateClient,
 )
-from .menhir_scalar_state import (
-    SCALAR_FIXTURE_SETS,
-    MenhirScalarStateAdapter,
-    ScalarStateCase,
-    ScalarStateResult,
-    default_scalar_state_cases,
-    is_scalar_state,
-    run_scalar_state,
-    scalar_state_result_to_dict,
-    third_party_scalar_state_cases,
-    write_scalar_state_evidence,
-)
-from .scalar_bolt import ScalarBoltReader
 from ..consolidation.phase3.menhir_phase3 import MenhirPhase3Adapter
+from ..structured_state.scalar_state_view.menhir_scalar_state import MenhirScalarStateAdapter
 from .scoring import LLMJudgeScorer, UnofficialJudgeScorer
 
 # Registry of available real-harness adapters, keyed by benchmark_id (the one roof).
@@ -128,16 +116,6 @@ __all__ = [
     "MenhirScalarStateAdapter",
     "MtebAdapter",
     "Phase3MenhirClient",
-    "ScalarBoltReader",
-    "ScalarStateCase",
-    "ScalarStateResult",
-    "SCALAR_FIXTURE_SETS",
-    "default_scalar_state_cases",
-    "third_party_scalar_state_cases",
-    "is_scalar_state",
-    "run_scalar_state",
-    "scalar_state_result_to_dict",
-    "write_scalar_state_evidence",
     "checkpoint_path_for",
     "checkpoint_prompt_tag",
     "NO_MEMORY",

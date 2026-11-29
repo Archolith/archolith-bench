@@ -22,7 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Mapping, Sequence
 
-from archolith_bench.dependency_evidence_spacy import (
+from archolith_bench.structured_state.scalar_research.dependency_evidence_spacy import (
     CandidateLocator,
     PINNED_MODEL_HASH,
     PINNED_MODEL_NAME,
@@ -33,7 +33,7 @@ from archolith_bench.dependency_evidence_spacy import (
 )
 
 
-FIXTURE_PATH = Path(__file__).parents[1] / "fixtures" / "dependency_evidence_bridge_ops_v1.json"
+FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "dependency_evidence_bridge_ops_v1.json"
 FIXTURE_SHA256 = "bde118508cf55c94bbd10fc88fbc625a0f465859a545f3ca79deb391a25ba57b"
 FIXTURE_SCHEMA_VERSION = "dependency-evidence-bridge-ops-v1"
 FIXTURE_VERSION = "1.0.0"
@@ -151,7 +151,7 @@ def resolve_menhir_root(value: str | Path | None = None) -> Path:
         candidates = [
             Path.cwd() / "menhir",
             Path.cwd().parent / "menhir",
-            Path(__file__).resolve().parents[2] / "menhir",
+            Path(__file__).resolve().parents[4] / "menhir",
         ]
     valid = sorted({candidate.resolve() for candidate in candidates if (candidate / "src" / "menhir").is_dir()})
     if len(valid) != 1:
@@ -401,8 +401,8 @@ def _git_identity(root: Path) -> dict[str, Any]:
 
 def _artifact_anchors(bench_root: Path, menhir_root: Path) -> list[dict[str, str]]:
     paths = [
-        (bench_root, Path("archolith_bench/dependency_scalar_bridge_measurement.py")),
-        (bench_root, Path("archolith_bench/dependency_evidence_spacy.py")),
+        (bench_root, Path("archolith_bench/structured_state/scalar_research/dependency_scalar_bridge_measurement.py")),
+        (bench_root, Path("archolith_bench/structured_state/scalar_research/dependency_evidence_spacy.py")),
         (menhir_root, Path("src/menhir/services/research_scalar_adapter.py")),
         (menhir_root, Path("src/menhir/domain/scalar_dependency_evidence.py")),
         (menhir_root, Path("src/menhir/services/research_scalar_dependency_bridge.py")),
@@ -425,7 +425,7 @@ def _artifact_anchors(bench_root: Path, menhir_root: Path) -> list[dict[str, str
 
 
 def _environment_identity(menhir_root: Path) -> dict[str, Any]:
-    bench_root = Path(__file__).resolve().parents[1]
+    bench_root = Path(__file__).resolve().parents[3]
     return {
         "python": platform.python_version(),
         "platform": platform.platform(),

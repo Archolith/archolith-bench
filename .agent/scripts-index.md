@@ -128,7 +128,8 @@ provenance under `results/lme-ku-buildout/`.
 `scripts/scalar_state_coverage.py` and its siblings (`run_scalar_state_e2e.sh`,
 `inspect_scalar_state_graph.py`, `scalar_view_authority_live.py`, `scalar_leads_authority_live.py`,
 `scalar_phase_d.py`) measure menhir's scalar/View ingest path. They live here because they import
-`archolith_bench.harness.menhir_scalar_state` fixtures and the `scalar_bolt` prod guard.
+`archolith_bench.structured_state.scalar_state_view.menhir_scalar_state` fixtures and the
+`scalar_bolt` prod guard (same package).
 
 Anyone working in menhir looks for them there and does not find them, then re-derives the answers by
 hand. The index that prevents that is

@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import pytest
 
-from archolith_bench.harness.menhir_scalar_state import (
+from archolith_bench.structured_state.scalar_state_view.menhir_scalar_state import (
     _validate_case,
     default_scalar_state_cases,
 )
-from archolith_bench.harness.scalar_bolt import _Q_VIEWS
+from archolith_bench.structured_state.scalar_state_view.scalar_bolt import _Q_VIEWS
 
 pytestmark = pytest.mark.unit
 

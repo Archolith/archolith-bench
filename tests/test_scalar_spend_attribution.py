@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from archolith_bench.scalar_spend_attribution import AttributionError, measure, render_markdown, write_outputs
+from archolith_bench.structured_state.scalar_research.scalar_spend_attribution import AttributionError, measure, render_markdown, write_outputs
 
 
 def _manifest_rows() -> list[dict[str, object]]:

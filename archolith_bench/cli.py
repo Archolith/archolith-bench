@@ -1091,15 +1091,14 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
     Neo4j) + --confirm-menhir-reset. See benchmarks/RUNBOOK-scalar-state-e2e.md for the launch profile.
     """
     from .core.targets import assert_not_production
-    from .harness import (
+    from .harness import HttpMenhirClient, StubScalarStateClient
+    from .structured_state.scalar_state_view.menhir_scalar_state import (
         SCALAR_FIXTURE_SETS,
-        HttpMenhirClient,
-        ScalarBoltReader,
-        StubScalarStateClient,
         run_scalar_state,
         scalar_state_result_to_dict,
         write_scalar_state_evidence,
     )
+    from .structured_state.scalar_state_view.scalar_bolt import ScalarBoltReader
 
     fixture_name = getattr(args, "scalar_fixture", "default")
     cases = SCALAR_FIXTURE_SETS[fixture_name]()
@@ -1217,6 +1216,7 @@ def _run_scalar_state_harness(args: argparse.Namespace, adapter) -> None:  # noq
 def _run_harness(args: argparse.Namespace) -> None:
     from .core.targets import assert_not_production
     from .consolidation.phase3.menhir_phase3 import is_phase3
+    from .structured_state.scalar_state_view.menhir_scalar_state import is_scalar_state
     from .harness import (
         ADAPTERS,
         DEFAULT_MEMORY_ARMS,
@@ -1231,7 +1231,6 @@ def _run_harness(args: argparse.Namespace) -> None:
         get_adapter,
         is_external,
         is_memory,
-        is_scalar_state,
         run_ab,
         run_external_ab,
         run_memory_ab,
@@ -1449,7 +1448,7 @@ def _run_dashboard(args: argparse.Namespace) -> None:
                         file=sys.stderr,
                     )
                     raise SystemExit(2)
-                from .scalar_viewer import ScalarTaskReader
+                from .structured_state.scalar_state_view.scalar_viewer import ScalarTaskReader
 
                 scalar_reader = ScalarTaskReader(
                     neo4j_uri=args.scalar_neo4j_uri,
