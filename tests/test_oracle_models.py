@@ -4,13 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from archolith_bench.retrieval.oracle.models import (
-    CandidateMemory,
-    OracleFixture,
-    OracleMemory,
-    OracleQuery,
-    QueryContext,
-)
+from archolith_bench.core.ranking.models import CandidateMemory, QueryContext
+from archolith_bench.retrieval.oracle.models import OracleFixture, OracleMemory, OracleQuery
 
 FIXTURE = Path(__file__).resolve().parent.parent / "archolith_bench" / "retrieval" / "oracle" / "fixtures" / "oracle_demo.json"
 

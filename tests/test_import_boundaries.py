@@ -33,7 +33,6 @@ _SHARED = {"core", "clients", "progress", "procindex", "prompts"}
 
 # Allowlist: (importer unit, importee unit) -> reason. Today's couplings; may only shrink.
 ALLOWLIST: dict[tuple[str, str], str] = {
-    ("intent", "oracle"): "intent reuses oracle's combiner, executor and scorer; needs a shared ranking core",
     ("longmemeval", "scalar_state_view"): "dashboard.py renders the scalar viewer; hidden until the top-level lookup fix, step 4; settle when the dashboard moves with LME",
 }
 

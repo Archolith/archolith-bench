@@ -2,20 +2,15 @@
 
 from __future__ import annotations
 
-from archolith_bench.retrieval.oracle.combiner import (
+from archolith_bench.core.ranking.combiner import (
     MAX_FAMILY_CONTRIBUTION,
     LogSpaceOracleCombiner,
     WeightedOracleCombiner,
 )
-from archolith_bench.retrieval.oracle.executor import OracleExecutor
-from archolith_bench.retrieval.oracle.models import (
-    OracleMemory,
-    OraclePolarity,
-    OracleResult,
-    OracleTarget,
-    QueryContext,
-)
-from archolith_bench.retrieval.oracle.oracles import default_oracles
+from archolith_bench.core.ranking.executor import OracleExecutor
+from archolith_bench.core.ranking.models import OraclePolarity, OracleResult, OracleTarget, QueryContext
+from archolith_bench.core.ranking.oracles import default_oracles
+from archolith_bench.retrieval.oracle.models import OracleMemory
 
 
 def _grouped(query: QueryContext, memories: list[OracleMemory]):

@@ -2,7 +2,7 @@
 
 **Area:** retrieval. **Status:** active (bench-first prototype, not wired into Menhir production).
 
-Builds on the oracle framework in `../oracle` (models, combiner, executor, oracles); that cross-benchmark import is on the boundary allowlist until the framework moves to shared code.
+Builds on the shared ranking core in `archolith_bench/core/ranking/` (models, combiner, executor, oracles), the same framework the `oracle` benchmark uses.
 
 **What it measures.** Whether a deterministic, no-LLM task-intent signal changes which artifact surfaces first, for the right reason. Each fixture holds one topic's corpus with artifacts spanning content roles, so topic is constant and only the query's task intent varies. Headline is role-based intent-correct@1: the top result carries a role preferred for the true intent.
 

@@ -14,7 +14,7 @@ Promotion gate: `F_logspace` must improve on the best of A and E on the oracle-l
 **Entry points.**
 - CLI: `archolith-bench menhir oracle [fixture] [--no-traces] [--out ...]` (offline, deterministic).
 - Script: `python scripts/run_oracle_bench.py [fixture_path] [--out results/oracle_run.json] [--no-traces]`.
-- The oracle models, combiners, executor and oracles are also the framework the `intent` benchmark builds on.
+- The interface models, combiners, executor and oracles live in `archolith_bench/core/ranking/`, shared with the `intent` benchmark; this package keeps the fixture model, metrics, runner and validator.
 
 **Fixtures.** Bundled in `fixtures/`; `DEFAULT_FIXTURE` in `models.py` names `oracle_demo.json`.
 - `oracle_demo.json`: smoke and illustration fixture (10 memories, 6 queries) covering stale neighbour, wrong repo, historical-only, structure recovery and an anergic distractor.
