@@ -17,7 +17,7 @@ def _reload_without(monkeypatch, module: str, *blocked: str):
 
 
 def test_filter_suite_imports_and_refuses_clearly_without_archolith_filter(monkeypatch, tmp_path: Path) -> None:
-    mod = _reload_without(monkeypatch, "archolith_bench.suites.filter", "archolith_filter")
+    mod = _reload_without(monkeypatch, "archolith_bench.context_proxy.filter", "archolith_filter")
     with pytest.raises(ImportError, match="archolith-filter"):
         mod.run_filter_suite(corpora_dir=tmp_path, output_dir=tmp_path)
     with pytest.raises(ImportError, match="archolith-filter"):
@@ -26,7 +26,7 @@ def test_filter_suite_imports_and_refuses_clearly_without_archolith_filter(monke
 
 def test_audit_suite_imports_and_refuses_clearly_without_archolith_mcp_audit(monkeypatch, tmp_path: Path) -> None:
     mod = _reload_without(
-        monkeypatch, "archolith_bench.suites.audit", "archolith_mcp_audit", "archolith_mcp_audit.comparator"
+        monkeypatch, "archolith_bench.context_proxy.audit", "archolith_mcp_audit", "archolith_mcp_audit.comparator"
     )
     with pytest.raises(ImportError, match="archolith-audit"):
         mod.run_audit_comparison(tmp_path / "before.json", tmp_path / "after.json", output_dir=tmp_path)

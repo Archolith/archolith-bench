@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from archolith_bench.core.scenario import Scenario
-from archolith_bench.suites import restart
+from archolith_bench.context_proxy import restart
 
 
 def _scenario() -> Scenario:

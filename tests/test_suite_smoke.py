@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.core.corpus import list_corpora
-from archolith_bench.suites.audit import run_audit_comparison
-from archolith_bench.suites.filter import run_filter_suite
+from archolith_bench.context_proxy.audit import run_audit_comparison
+from archolith_bench.context_proxy.filter import run_filter_suite
 
 
 @pytest.fixture

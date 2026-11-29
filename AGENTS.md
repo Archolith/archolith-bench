@@ -65,8 +65,8 @@ See `.agent/workflows/code_conventions.md` for full rules. Key points:
 - Configuration lives in `.env`; see README Configuration for `UPSTREAM_API_KEY`, `PROXY_URL`, `UPSTREAM_BASE_URL`, and `BENCHMARK_MODEL`.
 - Token counting uses `archolith-maintenance` primitives with tiktoken when available and the shared fallback otherwise.
 - Scenario files in `scenarios/` define multi-turn conversations with optional fact probes. Keep scenarios deterministic and reproducible.
-- The ContinuityTracker in `suites/proxy.py` measures repeat file reads, diagnostics, decision retention, and verification continuity across turns.
-- The industry suite in `suites/industry.py` maps each product to trusted external benchmark families and launch gates; update it when benchmark standards or product scope change.
+- The ContinuityTracker in `context_proxy/proxy.py` measures repeat file reads, diagnostics, decision retention, and verification continuity across turns.
+- The industry suite in `gates/industry.py` maps each product to trusted external benchmark families and launch gates; update it when benchmark standards or product scope change.
 - Experiment arms in `arms.py` map named configurations to proxy `/admin/config` overrides. Add new arms there, not inline.
 - Checkpoint files (`.checkpoint_*.json`) enable resumable benchmark runs. They live in the working directory.
 - Headline numbers must be sourced from `HEADLINE-NUMBERS.md` before appearing in any marketing copy or README.

@@ -591,7 +591,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _run_proxy(args: argparse.Namespace) -> None:
-    from .suites.proxy import run_benchmark, run_experiment
+    from .context_proxy.proxy import run_benchmark, run_experiment
 
     if args.list:
         print("Available scenarios:")
@@ -742,7 +742,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
 
 
 def _run_filter(args: argparse.Namespace) -> None:
-    from .suites.filter import print_filter_summary, run_filter_suite
+    from .context_proxy.filter import print_filter_summary, run_filter_suite
 
     corpora_dir = args.corpora
     if not corpora_dir.exists():
@@ -784,7 +784,7 @@ def _run_filter(args: argparse.Namespace) -> None:
 
 
 def _run_stack(args: argparse.Namespace) -> None:
-    from .suites.stack import run_stack_suite
+    from .context_proxy.stack import run_stack_suite
 
     if args.list:
         print("Available scenarios:")
@@ -855,7 +855,7 @@ def _run_stack(args: argparse.Namespace) -> None:
 
 
 def _run_audit(args: argparse.Namespace) -> None:
-    from .suites.audit import print_audit_summary, run_audit_comparison
+    from .context_proxy.audit import print_audit_summary, run_audit_comparison
 
     before_path = args.before
     after_path = args.after
@@ -910,7 +910,7 @@ def _run_audit(args: argparse.Namespace) -> None:
 
 def _run_industry(args: argparse.Namespace) -> None:
     from .core.industry import write_industry_benchmarks
-    from .suites.industry import print_industry_summary, run_industry_suite
+    from .gates.industry import print_industry_summary, run_industry_suite
 
     data = run_industry_suite(
         output_dir=args.output_dir,
@@ -1576,7 +1576,7 @@ def _run_ports(args: argparse.Namespace) -> None:
 def _run_menhir(args: argparse.Namespace) -> None:
     from .core.capabilities import render_capabilities_markdown
     from .core.targets import assert_not_production
-    from .suites import menhir as menhir_suite
+    from . import menhir_ladders as menhir_suite
 
     cmd = getattr(args, "menhir_command", None)
     if not cmd:

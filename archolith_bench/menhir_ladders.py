@@ -7,10 +7,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from ..core.evidence import EvidenceRecord, current_commit, publish_evidence
+from .core.evidence import EvidenceRecord, current_commit, publish_evidence
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = REPO_ROOT / "fixtures"
 # The menhir package moved out of a separate menhir-frontier checkout; that
 # directory no longer exists, which silently made the r3 and r5 ladders
@@ -26,8 +26,8 @@ def ensure_menhir_frontier_path() -> None:
 
 
 def run_r1(fixture_path: Path | None = None, *, k: int = 5) -> dict:
-    from ..retrieval.r1.models import DEFAULT_FIXTURE, R1Fixture
-    from ..retrieval.r1.runner import R1BenchmarkRunner, build_stub_conditions
+    from .retrieval.r1.models import DEFAULT_FIXTURE, R1Fixture
+    from .retrieval.r1.runner import R1BenchmarkRunner, build_stub_conditions
 
     fixture = R1Fixture.from_file(fixture_path or DEFAULT_FIXTURE)
     return R1BenchmarkRunner(fixture, build_stub_conditions(fixture), k=k).run()
@@ -40,14 +40,14 @@ def run_bootstrap_hygiene(
     api_key: str = "",
 ) -> dict:
     """Run the deterministic policy gate or a live black-box throwaway probe."""
-    from ..artifacts.bootstrap_hygiene import DEFAULT_FIXTURE, BootstrapFixture, BootstrapHygieneRunner
+    from .artifacts.bootstrap_hygiene import DEFAULT_FIXTURE, BootstrapFixture, BootstrapHygieneRunner
 
     fixture = BootstrapFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     if menhir_url is None:
         return BootstrapHygieneRunner(fixture).run()
 
-    from ..core.targets import assert_not_production
-    from ..harness.menhir_client import HttpMenhirClient
+    from .core.targets import assert_not_production
+    from .harness.menhir_client import HttpMenhirClient
 
     # Live probe against a real instance would read the operator's memories.
     # Guarded here because the check belongs at every client construction, not
@@ -65,8 +65,8 @@ def run_r2_facet(
     no_traces: bool = False,
     facet_scope: str = "all",
 ) -> dict:
-    from ..retrieval.facet.models import DEFAULT_FIXTURE, FacetFixture
-    from ..retrieval.facet.runner import FacetBenchmarkRunner
+    from .retrieval.facet.models import DEFAULT_FIXTURE, FacetFixture
+    from .retrieval.facet.runner import FacetBenchmarkRunner
 
     fixture = FacetFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     if facet_scope == "regular":
@@ -76,17 +76,17 @@ def run_r2_facet(
 
 def run_r3_belief(fixture_path: Path | None = None) -> dict:
     ensure_menhir_frontier_path()
-    from ..belief_time.r3.models import DEFAULT_FIXTURE, BeliefFixture
-    from ..belief_time.r3.runner import R3BenchmarkRunner
+    from .belief_time.r3.models import DEFAULT_FIXTURE, BeliefFixture
+    from .belief_time.r3.runner import R3BenchmarkRunner
 
     fixture = BeliefFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     return R3BenchmarkRunner(fixture).run()
 
 
 def run_oracle(fixture_path: Path | None = None, *, no_traces: bool = False) -> dict:
-    from ..retrieval.oracle.models import DEFAULT_FIXTURE, OracleFixture
-    from ..retrieval.oracle.runner import OracleBenchmarkRunner
-    from ..retrieval.oracle.validate import has_errors, validate_oracle_fixture
+    from .retrieval.oracle.models import DEFAULT_FIXTURE, OracleFixture
+    from .retrieval.oracle.runner import OracleBenchmarkRunner
+    from .retrieval.oracle.validate import has_errors, validate_oracle_fixture
 
     fixture = OracleFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     findings = validate_oracle_fixture(fixture)
@@ -96,9 +96,9 @@ def run_oracle(fixture_path: Path | None = None, *, no_traces: bool = False) -> 
 
 
 def run_intent(fixture_path: Path | None = None) -> dict:
-    from ..retrieval.intent.models import DEFAULT_FIXTURE, IntentFixture
-    from ..retrieval.intent.runner import IntentBenchmarkRunner
-    from ..retrieval.intent.validate import has_errors, validate_intent_fixture
+    from .retrieval.intent.models import DEFAULT_FIXTURE, IntentFixture
+    from .retrieval.intent.runner import IntentBenchmarkRunner
+    from .retrieval.intent.validate import has_errors, validate_intent_fixture
 
     fixture = IntentFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     findings = validate_intent_fixture(fixture)
@@ -108,8 +108,8 @@ def run_intent(fixture_path: Path | None = None) -> dict:
 
 
 def run_l4_artifacts(fixture_path: Path | None = None) -> dict:
-    from ..artifacts.l4.models import ArtifactFixture
-    from ..artifacts.l4.runner import DEFAULT_FIXTURE, run_l4_benchmark
+    from .artifacts.l4.models import ArtifactFixture
+    from .artifacts.l4.runner import DEFAULT_FIXTURE, run_l4_benchmark
 
     fixture = ArtifactFixture.from_file(fixture_path or DEFAULT_FIXTURE)
     return run_l4_benchmark(fixture)
@@ -117,7 +117,7 @@ def run_l4_artifacts(fixture_path: Path | None = None) -> dict:
 
 def run_r5_structure_temporal(fixture_path: Path | None = None, *, k: int = 3) -> dict:
     ensure_menhir_frontier_path()
-    from ..belief_time.r5.runner import DEFAULT_FIXTURE, R5BenchRunner, R5Fixture
+    from .belief_time.r5.runner import DEFAULT_FIXTURE, R5BenchRunner, R5Fixture
 
     fixture = R5Fixture.from_file(fixture_path or DEFAULT_FIXTURE)
     return R5BenchRunner(fixture, k=k).run()

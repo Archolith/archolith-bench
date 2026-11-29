@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.core.metrics import estimate_messages_tokens, estimate_tokens
-from archolith_bench.suites.token_estimator import (
+from archolith_bench.context_proxy.token_estimator import (
     TokenEstimatorSample,
     compare_message_shapes,
     measure_sample,

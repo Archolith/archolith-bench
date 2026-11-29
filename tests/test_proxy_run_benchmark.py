@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.core.scenario import Scenario
-from archolith_bench.suites.checkpoints import checkpoint_path, save_checkpoint
-from archolith_bench.suites import proxy
+from archolith_bench.context_proxy.checkpoints import checkpoint_path, save_checkpoint
+from archolith_bench.context_proxy import proxy
 
 
 def _scenario(turns: list[str]) -> Scenario:

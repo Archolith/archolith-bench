@@ -10,7 +10,7 @@ import pytest
 from archolith_bench.core.display import print_summary
 from archolith_bench.core.metrics import PricingModel
 from archolith_bench.core.report import write_benchmarks_md
-from archolith_bench.suites.proxy import _compute_cost_summary
+from archolith_bench.context_proxy.proxy import _compute_cost_summary
 
 
 def test_cost_summary_persists_passthrough_delta_fields() -> None:

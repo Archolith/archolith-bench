@@ -245,7 +245,7 @@ A single tool-output sample loaded from `corpora/`.
 | `path` | `Path` | Full file path |
 | `raw_text` | `str` | Full raw text content |
 
-## Filter Suite Models (`suites/filter.py`)
+## Filter Suite Models (`context_proxy/filter.py`)
 
 ### FilterResult
 

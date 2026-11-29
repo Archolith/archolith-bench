@@ -10,7 +10,7 @@ from archolith_bench.core.industry import (
     render_industry_benchmarks_markdown,
     write_industry_benchmarks,
 )
-from archolith_bench.suites.industry import run_industry_suite
+from archolith_bench.gates.industry import run_industry_suite
 
 
 def test_registry_covers_launch_products() -> None:
