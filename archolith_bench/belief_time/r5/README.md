@@ -10,8 +10,7 @@
 
 **Entry points.**
 - `archolith-bench menhir r5-structure-temporal [--k 3]`
-- `python scripts/run_r5_bench.py [fixture.json]`. This is the old wrapper; step 5 of the reorg retires it.
-- Both import `menhir.domain.structure_temporal` from the sibling `../menhir` checkout. They make no network or LLM calls.
+- It imports `menhir.domain.structure_temporal` from the sibling `../menhir` checkout. It makes no network or LLM calls.
 
 **Fixtures.** `fixtures/r5_seed_blast_radius.json` (`DEFAULT_FIXTURE` in `runner.py`).
 
