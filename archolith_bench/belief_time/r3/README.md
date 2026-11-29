@@ -24,10 +24,9 @@
 - Metrics: `temporal_recall` and `temporal_precision` (higher), `leak_rate` (lower).
 - Gate: B beats A on precision without losing recall.
 
-**Warden (`warden.py`).** Does the composed `WardenChain` (most-restrictive wins) catch what each single warden misses (`menhir.domain.warden`)?
+**Warden (archived).** The warden sub-ladder measured Menhir's `CurrentnessWarden`, which Menhir removed on 2026-10-29 (ed0846a5). Reorg step 5 archived it (#105); tag `archive/reorg-step5-2026-11-28` keeps it.
 - Conditions: `currentness_only`, `exhaustion_only`, `scope_only`, `chain`.
 - Metrics: `refuse_recall` (higher), `admit_retention` (must stay 1.0).
-- Gate: the chain's `refuse_recall` beats every single warden with `admit_retention == 1.0`.
 
 ## Entry points
 
@@ -37,7 +36,6 @@
 | Session / exhaustion | `python scripts/run_r3_exhaustion_bench.py [fixture.json]` | `results/r3_exhaustion_run.json` |
 | Structural | `python scripts/run_r3_structural_bench.py [fixture.json]` | `results/r3_structural_run.json` |
 | Temporal | `python scripts/run_r3_temporal_bench.py [fixture.json]` | `results/r3_temporal_run.json` |
-| Warden | `python scripts/run_r3_warden_bench.py [fixture.json]` | `results/r3_warden_run.json` |
 
 The scripts are old wrappers; step 5 of the reorg retires them. The `results/<area>/<benchmark>/<run_id>/` layout comes in a later reorg step.
 
@@ -54,8 +52,7 @@ All in `fixtures/`; `models.FIXTURES_DIR` is the directory and `models.DEFAULT_F
 - `r3_session_loop.json`: session trace for the exhaustion ladder.
 - `r3_structural_graph.json`: seed hits plus structural graph for the expansion ladder.
 - `r3_temporal_ce_willow.json`: bitemporally stamped CE-willow facts with lens queries.
-- `r3_warden_chain.json`: one safe candidate and three that each trip a different warden.
 
 ## Tests
 
-`tests/test_r3_runner.py` (also runs every belief fixture), `tests/test_r3_exhaustion.py`, `tests/test_r3_structural.py`, `tests/test_r3_temporal.py`, `tests/test_r3_warden.py`. Findings from the first runs: `.agent/benchmark-notes/r3-belief-currentness-demo-run.md`.
+`tests/test_r3_runner.py` (also runs every belief fixture), `tests/test_r3_exhaustion.py`, `tests/test_r3_structural.py`, `tests/test_r3_temporal.py`. Findings from the first runs: `.agent/benchmark-notes/r3-belief-currentness-demo-run.md`.

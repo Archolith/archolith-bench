@@ -17,65 +17,8 @@ and reconciles Luna Flex telemetry offline. Run instructions are in the experime
 
 ## Scalar-identity / dependency-bridge research instruments
 
-The research scalar-identity acceptance panel is deliberately smaller and has no runtime lane. It
-feeds source-bound raw candidates through Menhir's pure research adapter and structural composer:
-
-```bash
-python scripts/measure_scalar_identity_acceptance_panel.py \
-  fixtures/scalar_identity_acceptance_v1.json \
-  --menhir-root ../menhir \
-  --json-out results/scalar-identity-acceptance/report.json \
-  --markdown-out results/scalar-identity-acceptance/report.md
-```
-
-The report is source-free and keeps `promotion_status=not_evaluable`; it is a regression panel, not
-a population estimate or permission to route/persist deterministic candidates.
-
-The paired noisy-language companion keeps clean and informal cases in separately reported slices:
-
-```bash
-python scripts/measure_scalar_identity_noisy_panel.py \
-  fixtures/scalar_identity_noisy_v1.json \
-  --menhir-root ../menhir \
-  --json-out results/scalar-identity-noisy/report.json \
-  --markdown-out results/scalar-identity-noisy/report.md
-```
-
-It reports paired invariance, perturbation coverage, and false-current-state errors. It remains a
-bounded regression panel with `promotion_status=not_evaluable`, not a population estimate.
-
-The opt-in mapped-isolation comparison runs the same fixture through both research paths and reports
-identity differences and composition gains without source quotes:
-
-```bash
-python scripts/measure_scalar_identity_isolated_comparison.py \
-  fixtures/scalar_identity_noisy_v1.json \
-  --menhir-root ../menhir \
-  --json-out results/scalar-identity-isolated/report.json \
-  --markdown-out results/scalar-identity-isolated/report.md
-```
-
-The isolated adapter must be present in the selected Menhir checkout; the runner fails loudly rather
-than falling back to the canonical adapter. This is research evidence only and never enables routing,
-persistence, or scalar authority.
-
-The cumulative-completion holdout reuses the same source-free comparison runner:
-
-```bash
-python scripts/measure_scalar_identity_isolated_comparison.py \
-  fixtures/scalar_identity_cumulative_v1.json \
-  --menhir-root ../menhir \
-  --json-out results/scalar-identity-cumulative/report.json \
-  --markdown-out results/scalar-identity-cumulative/report.md
-```
-
-`fixtures/scalar_identity_cumulative_v1.json` is a 24-case, 12-pair non-LME contract with six
-train and six holdout pairs. Positive cases use only source-authored present-perfect completion
-forms with strict `so far`/`to date` wording and typed operation `absolute`; adversarial cases
-cover past, negation, modality/future, history, coordination, and subset/empty-target risks.
-The validated result is baseline clean 12/12 (6 composed), baseline noisy 6/12 (0 composed), and
-isolated clean/noisy 12/12 (6 composed each), with a +6 noisy composition gain and 0/0
-false-current-state errors. It is a bounded regression instrument, not a production-promotion gate.
+The scalar-identity acceptance, noisy, isolated and cumulative panels (`measure_scalar_identity_*`)
+were archived in reorg step 5 (#97); tag `archive/reorg-step5-2026-11-28` keeps them.
 
 The dependency-evidence bridge has a separate offline measurement runner:
 
