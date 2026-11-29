@@ -34,6 +34,8 @@ runs the actual code of the product it measures. Rule, layout and registration:
   in an env var) and sprint v1 live. `python -m archolith_bench.core.rundir` serves shell scripts.
   Resume-by-design producers are listed as exceptions in `ADDING-A-BENCHMARK.md`, with the fixture
   location policy.
+- The tracked F5 evidence record (`results/f5-supersession/`, 58 files) moved to archolith-fixtures
+  `results/f5/` (fixtures d21fd6d); blobs verified identical, the README's paths rewritten.
 
 ## 2026-11-29 - Reorg step 7b: suites and harness write fresh run dirs
 
