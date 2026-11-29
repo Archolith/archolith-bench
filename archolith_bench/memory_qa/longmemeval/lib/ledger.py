@@ -18,7 +18,7 @@ The schema refuses to launder messy reality into clean numbers:
 
 Verbs::
 
-    ledger.py render   [--csv P] [--markdown P]   # CSV -> the table in LEDGER.md
+    ledger.py render   [--csv P] [--markdown P] [--results D] # CSV -> the table in LEDGER.md
     ledger.py validate [--csv P] [--results D]    # rows vs. what is on disk
     ledger.py join A B [--csv P] [--results D]    # score delta + surface blame
     ledger.py import-markdown <LEDGER.md> --csv P # one-time migration
@@ -742,11 +742,12 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="verb", required=True)
 
     render_parser = subparsers.add_parser("render")
-    render_parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
-    render_parser.add_argument("--markdown", type=Path, default=DEFAULT_MARKDOWN)
+    render_parser.add_argument("--csv", type=Path, default=None)
+    render_parser.add_argument("--markdown", type=Path, default=None)
+    render_parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
 
     validate_parser = subparsers.add_parser("validate")
-    validate_parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
+    validate_parser.add_argument("--csv", type=Path, default=None)
     validate_parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
     validate_parser.add_argument(
         "--strict", action="store_true", help="exit non-zero on WARN as well as FAIL"
@@ -755,12 +756,12 @@ def _build_parser() -> argparse.ArgumentParser:
     join_parser = subparsers.add_parser("join")
     join_parser.add_argument("run_a")
     join_parser.add_argument("run_b")
-    join_parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
+    join_parser.add_argument("--csv", type=Path, default=None)
     join_parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
 
     import_parser = subparsers.add_parser("import-markdown")
     import_parser.add_argument("markdown", type=Path)
-    import_parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
+    import_parser.add_argument("--csv", type=Path, default=None)
     import_parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
 
     return parser
@@ -768,6 +769,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    # --csv / --markdown default to files inside --results, so --results alone relocates them.
+    if args.csv is None:
+        args.csv = args.results / "ledger.csv"
+    if getattr(args, "markdown", None) is None and args.verb == "render":
+        args.markdown = args.results / "LEDGER.md"
 
     if args.verb == "render":
         render(args.csv, args.markdown)

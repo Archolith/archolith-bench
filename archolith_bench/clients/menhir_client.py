@@ -222,7 +222,7 @@ def _provenance_label(item: dict[str, Any]) -> str | None:
     return _PROVENANCE_LABELS.get(said_by)
 
 
-def _recall_item_text(item: dict[str, Any]) -> str:
+def recall_item_text(item: dict[str, Any]) -> str:
     """Return the best human-readable text from one Menhir recall result."""
     name = item.get("name") if isinstance(item.get("name"), str) else ""
     body = next(
@@ -287,7 +287,7 @@ def _iso_day(value: Any) -> str:
     return text[:10]
 
 
-def _format_authority_record(record: dict[str, Any], *, drill_down: bool = False) -> str:
+def format_authority_record(record: dict[str, Any], *, drill_down: bool = False) -> str:
     """Render structured scalar authority as compact, provenance-rich LLM context.
 
     With ``drill_down``, a View whose items were collapsed away gets Menhir's own drill-down
@@ -633,7 +633,7 @@ def render_recall_snippets(
 
     snippets: list[str] = []
     for record in authority_records:
-        rendered = _format_authority_record(record, drill_down=drill_down)
+        rendered = format_authority_record(record, drill_down=drill_down)
         if rendered:
             snippets.append(rendered)
 
@@ -661,7 +661,7 @@ def render_recall_snippets(
                 continue
             if str(item.get("uuid") or "") in counted_view_ids:
                 continue  # rendered as its verdict after the memories
-            text = _recall_item_text(item)
+            text = recall_item_text(item)
             if not text:
                 continue
             if has_authority:
@@ -682,7 +682,7 @@ def render_recall_snippets(
     counted = [
         rendered
         for record in counted_records[:effective_verdict_limit]
-        if (rendered := _format_authority_record(record, drill_down=drill_down))
+        if (rendered := format_authority_record(record, drill_down=drill_down))
     ]
     sources = []
     if source_memories and isinstance(data, dict):
