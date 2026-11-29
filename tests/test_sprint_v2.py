@@ -16,7 +16,7 @@ import pytest
 
 from archolith_bench.core.budget import Budget
 from archolith_bench.core.opencode.process import EventLog
-from archolith_bench.engineering_evidence.campaign import (
+from archolith_bench.agent_tasks.engineering_evidence.campaign import (
     Campaign,
     ProgressFeed,
     RunDirInUse,
@@ -24,8 +24,8 @@ from archolith_bench.engineering_evidence.campaign import (
     chain_namespace,
     prepare_run_dir,
 )
-from archolith_bench.engineering_evidence.live_executor import LiveSprintConfig, OpenCodeSprintExecutor
-from archolith_bench.engineering_evidence.server_usage import (
+from archolith_bench.agent_tasks.engineering_evidence.live_executor import LiveSprintConfig, OpenCodeSprintExecutor
+from archolith_bench.agent_tasks.engineering_evidence.server_usage import (
     NON_EPISODE_KEY,
     ServerRates,
     attribute_server_usage,
@@ -33,7 +33,7 @@ from archolith_bench.engineering_evidence.server_usage import (
     read_usage_rows,
     wait_for_enrichment_drain,
 )
-from archolith_bench.engineering_evidence.sprint import (
+from archolith_bench.agent_tasks.engineering_evidence.sprint import (
     NOTES_FILE,
     V2_ARMS,
     DryRunExecutor,
@@ -46,7 +46,7 @@ from archolith_bench.engineering_evidence.sprint import (
     score_execution,
     snapshot_tree,
 )
-from archolith_bench.engineering_evidence.sprint_rubric import (
+from archolith_bench.agent_tasks.engineering_evidence.sprint_rubric import (
     ChainView,
     accuracy_verdict,
     build_verdict_report,

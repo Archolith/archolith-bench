@@ -21,7 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from archolith_bench.engineering_evidence.runner import (  # noqa: E402
+from archolith_bench.agent_tasks.engineering_evidence.runner import (  # noqa: E402
     CONDITIONS,
     run_engineering_evidence_benchmark,
 )

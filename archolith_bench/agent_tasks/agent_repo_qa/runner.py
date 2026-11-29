@@ -46,8 +46,8 @@ from pathlib import Path
 from typing import IO, Any
 from urllib.parse import urlsplit
 
-from archolith_bench.beacon_eval import CONDITIONS, DEFAULT_CONDITIONS
-from archolith_bench.beacon_eval.mcp_servers import beacon_remote_server, beacon_server
+from archolith_bench.agent_tasks.agent_repo_qa import CONDITIONS, DEFAULT_CONDITIONS
+from archolith_bench.agent_tasks.agent_repo_qa.mcp_servers import beacon_remote_server, beacon_server
 from archolith_bench.core.agent_task.checkout import _checkout_git, _ensure_source, export_commit
 from archolith_bench.core.agent_task.models import ANSWER_INSTRUCTIONS, RepoPin, RunResult, Task
 from archolith_bench.core.agent_task.scoring import extract_answer, score

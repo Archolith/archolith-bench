@@ -139,9 +139,9 @@ adding, renaming, or removing an instrument here.**
 Frozen methodology: every measured run uses a FRESH ISOLATED menhir+neo4j stack. Stacking rounds on
 one stack is invalid for comparative yield.
 
-## Beacon agent-task evaluation (P3)
+## Agent repo-QA benchmark (formerly Beacon agent-task evaluation, P3)
 
-`archolith-bench beacon-eval plan|run` (`archolith_bench/beacon_eval/`) answers: does a Beacon
+`archolith-bench agent-repo-qa plan|run` (`archolith_bench/agent_tasks/agent_repo_qa/`; `beacon-eval` is a deprecated alias) answers: does a Beacon
 endpoint help a coding agent orient, compared with `AGENTS.md` and docs alone, and with the beacon
 pasted into the prompt? Conditions A (docs), B (+ Beacon MCP, the only MCP server), C (+
 `beacon.generated.yaml` in the prompt); same model (`deepseek/deepseek-v4-flash` via OpenCode), same

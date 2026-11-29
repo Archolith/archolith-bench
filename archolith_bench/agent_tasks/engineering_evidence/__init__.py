@@ -11,7 +11,7 @@ Runs 100% deterministically against real `menhir` modules with zero LLM calls an
 zero external database required.
 """
 
-from archolith_bench.engineering_evidence.runner import (
+from archolith_bench.agent_tasks.engineering_evidence.runner import (
     CONDITIONS,
     PILLARS,
     run_engineering_evidence_benchmark,

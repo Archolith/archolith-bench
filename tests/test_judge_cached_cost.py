@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from archolith_bench.beacon_eval.judge import call_cost
+from archolith_bench.agent_tasks.agent_repo_qa.judge import call_cost
 from archolith_bench.core.pricing import RATES_PER_1M
 
 

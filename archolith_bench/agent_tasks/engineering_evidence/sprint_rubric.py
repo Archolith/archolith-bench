@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from statistics import fmean
 from typing import Any, Iterable, Sequence
 
-from archolith_bench.engineering_evidence.sprint import SessionOutcome
+from archolith_bench.agent_tasks.engineering_evidence.sprint import SessionOutcome
 
 RUBRIC_VERSION = "sprint-v2"
 ACCURACY_DELTA_THRESHOLD = 0.02

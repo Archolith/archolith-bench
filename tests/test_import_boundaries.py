@@ -51,12 +51,10 @@ DIR_UNITS = {
     "build": "longmemeval",
     "ci": "longmemeval",
     "memory_qa": "longmemeval",  # step 3: lib moved; step 4 moves the rest of LME here
-    "beacon_eval": "beacon_eval",
-    "engineering_evidence": "engineering_evidence",
     "suites": "context_proxy",
 }
 # Step 4 areas: a benchmark inside an area is its own unit (belief_time/r5 -> "r5").
-AREAS = {"artifacts", "belief_time", "consolidation", "retrieval", "structured_state"}
+AREAS = {"agent_tasks", "artifacts", "belief_time", "consolidation", "retrieval", "structured_state"}
 for _name in _TOP_DIRS - AREAS:
     DIR_UNITS.setdefault(_name, _name)
 

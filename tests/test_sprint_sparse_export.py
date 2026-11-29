@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from archolith_bench.core.agent_task.models import RepoPin
-from archolith_bench.engineering_evidence.live_executor import LiveSprintConfig, OpenCodeSprintExecutor
-from archolith_bench.engineering_evidence.sprint import SprintFixture
+from archolith_bench.agent_tasks.engineering_evidence.live_executor import LiveSprintConfig, OpenCodeSprintExecutor
+from archolith_bench.agent_tasks.engineering_evidence.sprint import SprintFixture
 
 
 def _git(*args: str, cwd: Path) -> str:
