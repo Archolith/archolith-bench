@@ -110,6 +110,7 @@ MENHIR_ENV: tuple[tuple[str, str], ...] = (
     # Typed-scalar vote threshold (see config.sh for the grid and the 0.67-vs-2/3 trap).
     ("MENHIR_PERSONAL_MEMORY_SCALAR_THRESHOLD", "${LME_SCALAR_THRESHOLD}"),
     ("MENHIR_CANONICAL_SELF_BINDING_MODE", "${LME_CANONICAL_SELF_BINDING_MODE}"),
+    ("MENHIR_GRAPHITI_REPLAY_CAPTURE", "${LME_GRAPHITI_REPLAY_CAPTURE}"),
     ("MENHIR_PERSONAL_MEMORY_CHAT_MODEL", "${LME_EXTRACT_MODEL}"),
     ("LME_REQUIRE_TURN_EVIDENCE", "${LME_REQUIRE_TURN_EVIDENCE}"),
     ("LME_STORE_ONLY_CONTEXT", "${LME_STORE_ONLY_CONTEXT}"),
@@ -178,6 +179,7 @@ ATTEMPT_RECORD: tuple[tuple[str, str, str], ...] = (
     ("scalar_consolidation_k", "${LME_SCALAR_CONSOLIDATION_K}", "int"),
     ("scalar_threshold", "${LME_SCALAR_THRESHOLD}", "str"),
     ("canonical_self_binding_mode", "${LME_CANONICAL_SELF_BINDING_MODE}", "str"),
+    ("graphiti_replay_capture", "${LME_GRAPHITI_REPLAY_CAPTURE}", "int"),
     ("extract_model", "${LME_EXTRACT_MODEL}", "str"),
     ("anchored_time_resolver_enabled", "${LME_ANCHORED_TIME_RESOLVER}", "int"),
     ("anchored_time_model", "${LME_ANCHORED_TIME_MODEL}", "str"),
@@ -203,7 +205,7 @@ ATTEMPT_RECORD: tuple[tuple[str, str, str], ...] = (
 RETRY_RECORD_KEYS = (
     "container", "scalar_state_enabled", "counter_state_enabled", "event_history_enabled",
     "canonical_self_binding_mode", "extract_model", "anchored_time_resolver_enabled",
-    "anchored_time_model", "anchored_time_attach_model", "menhir_commit", "bench_commit", "surface_digest",
+    "anchored_time_model", "anchored_time_attach_model", "graphiti_replay_capture", "menhir_commit", "bench_commit", "surface_digest",
 )
 
 # ``phase-start --phase ingest-graph`` settings, after the optional fixture settings.
@@ -258,6 +260,8 @@ def validate(s: dict[str, str], limit: str) -> None:
     """Refuse bad settings before Docker or any paid call. Sets INGEST_TARGET and LIMIT."""
     if s.get("LME_CANONICAL_SELF_BINDING_MODE") not in ("off", "observe", "enforce"):
         raise Die("LME_CANONICAL_SELF_BINDING_MODE must be off, observe, or enforce")
+    if s.get("LME_GRAPHITI_REPLAY_CAPTURE") not in ("0", "1"):
+        raise Die("LME_GRAPHITI_REPLAY_CAPTURE must be 0 or 1")
     for name in ("LME_COUNTER_STATE_ENABLED", "LME_SCALAR_STATE_ENABLED", "LME_EVENT_HISTORY_ENABLED"):
         if s.get(name) not in ("0", "1"):
             raise Die("processing lane settings must be 0 or 1")

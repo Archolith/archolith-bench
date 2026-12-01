@@ -1331,3 +1331,32 @@ def test_build_binding_mode_selection_and_early_validation(selection, inherited,
         assert pipeline.menhir_env(s, {})["MENHIR_CANONICAL_SELF_BINDING_MODE"] == expected
     # The exact forwarded value is also retained in the attempt record.
     assert ("canonical_self_binding_mode", "${LME_CANONICAL_SELF_BINDING_MODE}", "str") in pipeline.ATTEMPT_RECORD
+
+
+def test_graphiti_replay_capture_defaults_on_and_reaches_menhir_env() -> None:
+    """#469 replay capture: bench default is on (D1) and is forwarded as MENHIR_GRAPHITI_REPLAY_CAPTURE."""
+    from archolith_bench.memory_qa.longmemeval.build import pipeline, settings
+    from .test_build_pipeline import make_settings
+
+    default = dict(settings.DEFAULTS)["LME_GRAPHITI_REPLAY_CAPTURE"]
+    assert default == "${LME_GRAPHITI_REPLAY_CAPTURE:-${MENHIR_GRAPHITI_REPLAY_CAPTURE:-1}}"
+    s = {**make_settings(Path("t"), Path("f")), "LME_GRAPHITI_REPLAY_CAPTURE": pipeline.expand(default, {}),
+         "EMPTY_ENV": "e", "OPENAI_KEY": "k", "MENHIR_PORT": "1", "RESULTS_DIR_NAME": "r"}
+    assert s["LME_GRAPHITI_REPLAY_CAPTURE"] == "1"
+    assert pipeline.menhir_env(s, {})["MENHIR_GRAPHITI_REPLAY_CAPTURE"] == "1"
+    assert ("graphiti_replay_capture", "${LME_GRAPHITI_REPLAY_CAPTURE}", "int") in pipeline.ATTEMPT_RECORD
+
+
+@pytest.mark.parametrize("value", ["2", "on", "", None])
+def test_validate_rejects_graphiti_replay_capture_not_0_or_1(value) -> None:
+    from archolith_bench.memory_qa.longmemeval.build import pipeline
+    from .test_build_pipeline import make_settings
+
+    s = {**make_settings(Path("t"), Path("f")), "LME_ANCHORED_TIME_RESOLVER": "0"}
+    if value is None:
+        del s["LME_GRAPHITI_REPLAY_CAPTURE"]
+    else:
+        s["LME_GRAPHITI_REPLAY_CAPTURE"] = value
+    with pytest.raises(pipeline.Die) as exc:
+        pipeline.validate(s, "1")
+    assert "LME_GRAPHITI_REPLAY_CAPTURE must be 0 or 1" in exc.value.message

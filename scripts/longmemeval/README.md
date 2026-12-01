@@ -124,6 +124,8 @@ changed or previously unrecorded mode. `observe` records decisions without apply
 `enforce` applies the automatic-memory identity contract, not a guarantee of fact attribution.
 Choose and freeze the mode before the final ingest; no mode or feature default is promoted here.
 
+`LME_GRAPHITI_REPLAY_CAPTURE=0|1` (default `1`, falling back to an explicitly supplied `MENHIR_GRAPHITI_REPLAY_CAPTURE`) turns on Menhir's #469 Graphiti replay capture for ingest. It is on for bench only (owner decision D1; off in production) and needs a Menhir build that has the setting.
+
 Anchored time is on by default for builds: `LME_ANCHORED_TIME_RESOLVER=1`, with
 `LME_ANCHORED_TIME_MODEL` (and `_ATTACH_MODEL`) defaulting to `gpt-6-luna`. Since the #168 freeze
 Menhir runs the attach check and expiry whenever the resolver is on; neither is a separate setting.

@@ -37,6 +37,7 @@ ingest:
   writer_rates: null                # LME_WRITER_RATES ("IN,OUT" $/1M)
   concurrency: 30                   # LME_INGEST_CONCURRENCY
   require_turn_evidence: true       # LME_REQUIRE_TURN_EVIDENCE
+  graphiti_replay_capture: true     # LME_GRAPHITI_REPLAY_CAPTURE (#469 replay capture; on for bench only, D1)
 
 consolidation:
   scalar_state: false               # LME_SCALAR_STATE_ENABLED
