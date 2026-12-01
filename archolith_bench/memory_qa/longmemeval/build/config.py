@@ -68,6 +68,7 @@ SCHEMA: tuple[Field, ...] = (
     _f("ingest", "writer_rates", "LME_WRITER_RATES", "str", True),
     _f("ingest", "concurrency", "LME_INGEST_CONCURRENCY", "int"),
     _f("ingest", "require_turn_evidence", "LME_REQUIRE_TURN_EVIDENCE", "bool"),
+    _f("ingest", "graphiti_replay_capture", "LME_GRAPHITI_REPLAY_CAPTURE", "bool"),
     _f("consolidation", "scalar_state", "LME_SCALAR_STATE_ENABLED", "bool"),
     _f("consolidation", "scalar_history", "LME_SCALAR_HISTORY_ENABLED", "bool"),
     _f("consolidation", "counter_state", "LME_COUNTER_STATE_ENABLED", "bool"),

@@ -29,7 +29,7 @@ ANCHORED = {
     "anchored_time_attach_model": "gpt-6-luna",
 }
 # Recorded later than the original identity: a graph without them is refused.
-RECORDED_LATER = dict(ANCHORED)
+RECORDED_LATER = {**ANCHORED, "graphiti_replay_capture": 1}
 # No longer settings since the #168 freeze; old provenance files still carry them.
 RETIRED_RECORD_KEYS = {
     "anchored_time_attach_enabled": 1,
@@ -140,6 +140,7 @@ def test_retry_with_build_settings_is_allowed(tmp_path: Path) -> None:
     ("anchored_time_resolver_enabled", 0),
     ("anchored_time_model", "gpt-4o-mini"),
     ("anchored_time_attach_model", "gpt-4o-mini"),
+    ("graphiti_replay_capture", 0),
 ])
 @pytest.mark.parametrize("noncanonical", [False, True])
 def test_retry_refuses_different_ingest_behavior(tmp_path: Path, field, value, noncanonical) -> None:
@@ -246,7 +247,7 @@ def test_retry_record_renders_each_key_as_the_build_attempt_record_does() -> Non
         "LIMIT": "1", "INGEST_TARGET": "1", "LME_NS_PREFIX": "lme-", "LME_SEGMENTATION": "adaptive",
         "LME_INGEST_CONCURRENCY": "8", "LME_COUNTER_STATE_ENABLED": "0", "LME_EVENT_HISTORY_ENABLED": "0",
         "LME_SCALAR_STATE_ENABLED": "1", "LME_SCALAR_HISTORY_ENABLED": "0", "LME_SCALAR_CONSOLIDATION_K": "3",
-        "LME_SCALAR_THRESHOLD": "2/3", "LME_CANONICAL_SELF_BINDING_MODE": "off", "LME_EXTRACT_MODEL": "m",
+        "LME_SCALAR_THRESHOLD": "2/3", "LME_CANONICAL_SELF_BINDING_MODE": "off", "LME_GRAPHITI_REPLAY_CAPTURE": "1", "LME_EXTRACT_MODEL": "m",
         "LME_ANCHORED_TIME_RESOLVER": "1", "LME_ANCHORED_TIME_MODEL": "a", "LME_ANCHORED_TIME_ATTACH_MODEL": "a",
         "LME_OPENAI_SERVICE_TIER": "flex", "LME_MAX_LLM_CALLS_PER_JOB": "100", "LME_REQUIRE_SCALAR_OUTPUT": "1",
         "LME_REQUIRE_TURN_EVIDENCE": "1", "LME_CONSOLIDATION_AUDIT_ENABLED": "1", "LME_RECALL_AUDIT_ENABLED": "1",
@@ -332,7 +333,7 @@ def test_build_validates_anchored_settings_before_any_work(overrides, message) -
     result = subprocess.run([_bash(), "-c", command], env=_clean_env(**overrides),
                             capture_output=True, text=True, check=True)
     settings = {
-        "LME_CANONICAL_SELF_BINDING_MODE": "off", "LME_COUNTER_STATE_ENABLED": "0",
+        "LME_CANONICAL_SELF_BINDING_MODE": "off", "LME_GRAPHITI_REPLAY_CAPTURE": "1", "LME_COUNTER_STATE_ENABLED": "0",
         "LME_SCALAR_STATE_ENABLED": "0", "LME_EVENT_HISTORY_ENABLED": "0",
         "LME_INGEST_CONCURRENCY": "30", "LME_RESUME": "0", "LME_INGEST_STOP_AFTER_ITEMS": "0",
         **dict(zip(names, result.stdout.split(), strict=True)),

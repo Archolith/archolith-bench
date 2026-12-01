@@ -1,3 +1,9 @@
+## 2026-12-01 - Menhir #469 replay capture on for bench ingest
+
+- `LME_GRAPHITI_REPLAY_CAPTURE` (default `1`; build YAML `ingest.graphiti_replay_capture`) sets Menhir's `MENHIR_GRAPHITI_REPLAY_CAPTURE` for LME ingest. Replay is bench-only for now (owner decision D1; Menhir keeps it off in production). Capture changes extraction prompts (declared attributes), seeds uuids from the twin, uses an exact vector scan and keeps raw responses and vectors in the run's telemetry sidecar, so capture-on builds are not comparable with earlier graphs.
+- The setting is part of the run identity and a recorded-later key: a resume or retry that changes it, or that targets a graph built before it was recorded, is refused.
+- `CHANGELOG-archive.md`: the oldest dated entry moved there (10-entry limit).
+
 ## 2026-11-28 - Sprint v2: archolith-harness agent, sprint-v2.1 prompts, served Menhir releases, run comparison
 
 - `run_longitudinal_sprint_bench.py --agent archolith-harness` runs each session in the in-process harness (Responses API, Flex); `--harness-flex open|fallback` picks no session clock, or `--timeout-s` with a Standard resend. Rate-limit, quota and auth 429s halt the campaign; Flex capacity 429s are retried.
@@ -59,9 +65,3 @@
 - `--source-memories` is now on by default; `--no-source-memories` restores the old context. Every harness run, including `run_stratified_slice`, gets the source block, and the checkpoint tag gains `sm`: scores from here on are not like-for-like with earlier baselines.
 - o500 recall-only A/B (#39, Menhir 37e309a3, #37 prompt, limit 20, #38 said time, one run per arm, paired): 0.738 without, 0.804 with Menhir's default 10 source memories (+6.6 points, 95% CI +3.6 to +9.6, 46 wins, 13 losses), 0.808 with 20 (within noise of 10). Multi-session gained most (+16); 31 items wrong in at least 6 of the 7 earlier runs now pass. Answer input tokens +24%.
 - `tests/test_longmemeval_answer_prompt.py`: `test_harness_source_memories_default_on_with_opt_out`.
-
-## 2026-10-25 - Optionally render Menhir source memories (`--source-memories`)
-
-- `--source-memories` renders the recall response's `source_memories` (raw episodes, oldest first) as one block after the memories and counted verdicts, outside `--recall-limit`, in Menhir's own `build_context` format without the pool tag. Off by default; off leaves the context and `prompt_fingerprint` unchanged, on adds `sm` to the checkpoint tag. A blocking event advisory still suppresses it; agentic recall keeps one block.
-- Why: Menhir sends these by default and its agent context shows them, but the bench dropped them. On o500 stable multi-session failures the rendered context held 68% of the evidence numbers (92% with source memories); temporal 57% (93%).
-- `tests/test_menhir_client_source_memories.py`.

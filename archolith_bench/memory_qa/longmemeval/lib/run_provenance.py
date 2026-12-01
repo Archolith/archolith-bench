@@ -53,6 +53,7 @@ IMMUTABLE_KEYS = (
     "anchored_time_resolver_enabled",
     "anchored_time_model",
     "anchored_time_attach_model",
+    "graphiti_replay_capture",
 )
 
 # Ingest behaviors that later code started recording. A graph whose record predates one of
@@ -65,6 +66,8 @@ MUST_BE_RECORDED_KEYS = (
     "anchored_time_resolver_enabled",
     "anchored_time_model",
     "anchored_time_attach_model",
+    # Menhir #469 replay capture changes extraction prompts and uuids.
+    "graphiti_replay_capture",
 )
 # Attach, expiry and the assistant-turn policy are no longer recorded: since the #168 freeze they
 # are not settings (attach and expiry follow the resolver), so menhir_commit decides them.

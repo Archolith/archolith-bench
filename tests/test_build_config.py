@@ -28,6 +28,8 @@ NON_LITERAL = {
     "LME_ANCHORED_TIME_ATTACH_MODEL": None,
     # config.sh: ${MENHIR_CANONICAL_SELF_BINDING_MODE:-off}; "off" is the no-env result.
     "LME_CANONICAL_SELF_BINDING_MODE": "off",
+    # config.sh: ${MENHIR_GRAPHITI_REPLAY_CAPTURE:-1}; on is the no-env result (D1: bench on).
+    "LME_GRAPHITI_REPLAY_CAPTURE": True,
     # config.sh: "not-needed" placeholder. null leaves it unset; the openai path never reads it.
     "LME_EXTRACT_API_KEY": None,
     # Read only in pipeline.py as ${VAR:-}, never defaulted in config.sh: absent = null.

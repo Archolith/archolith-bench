@@ -191,6 +191,8 @@ LME_SCALAR_RECONCILE_SUBJECT="${LME_SCALAR_RECONCILE_SUBJECT:-1}"
 # Menhir always reconciles since the #168 freeze; build_graph.sh no longer exports the three above.
 # Graphiti author-node binding (off | observe | enforce).
 LME_CANONICAL_SELF_BINDING_MODE="${LME_CANONICAL_SELF_BINDING_MODE:-${MENHIR_CANONICAL_SELF_BINDING_MODE:-off}}"
+# #469 replay capture, on for bench only (D1); needs a Menhir build that has the setting.
+LME_GRAPHITI_REPLAY_CAPTURE="${LME_GRAPHITI_REPLAY_CAPTURE:-${MENHIR_GRAPHITI_REPLAY_CAPTURE:-1}}"
 # A one-item plumbing smoke may validly abstain at the consistency gate. Canonical/full builds keep
 # this on so promotion refuses a corpus that produced no durable scalar assertion/View at all.
 LME_REQUIRE_SCALAR_OUTPUT="${LME_REQUIRE_SCALAR_OUTPUT:-1}"
