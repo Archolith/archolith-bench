@@ -9,6 +9,7 @@ Usage: <NUL-separated name/value pairs on stdin> pipeline.py <limit>
 
 The settings Menhir, the attempt record and the ingest phase receive are tables of the shell
 expressions build_graph.sh used. LME_RETRY_FAILED=1 (build --retry-failed) runs retry_failed instead of a build.
+LME_REBUILD=1 (build --rebuild) runs rebuild: Menhir's ``ingest-reextract`` (#469) on the existing graph.
 """
 
 from __future__ import annotations
@@ -34,6 +35,8 @@ from archolith_bench.core import serve as core_serve  # noqa: E402
 from archolith_bench.core.evidence import checkout_state  # noqa: E402
 from archolith_bench.core.serve import Launch, ServeError, http_ok  # noqa: E402
 from archolith_bench.core.targets import ProdBoltRefused, TargetRefused  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.lib import run_provenance  # noqa: E402
+from archolith_bench.memory_qa.longmemeval.lib.promote import manifest_namespaces  # noqa: E402
 
 LME_DIR = Path(__file__).resolve().parents[4] / "scripts" / "longmemeval"
 LIB = Path(__file__).resolve().parents[1] / "lib"
@@ -609,6 +612,20 @@ def retry_record(s: dict[str, str]) -> dict[str, object]:
     return {key: _record_value(key, expr, kind, s) for key, expr, kind in ATTEMPT_RECORD if key in RETRY_RECORD_KEYS}
 
 
+def check_retry_record(s: dict[str, str], base: dict[str, str], provenance: str, *, noncanonical: bool,
+                       what: str) -> None:
+    """Die unless the build's retry record matches the graph's recorded ingest behavior."""
+    record = Path(s["LME_RESULTS_DIR"]) / f".graph-retry-{s['LME_NEO4J_NAME']}.json"
+    record.write_text(json.dumps(retry_record(s), indent=2) + "\n", encoding="utf-8", newline="\n")
+    check = [s["BENCH_PY"], (LIB / "run_provenance.py").as_posix(), "check-retry", provenance, record.as_posix()]
+    if noncanonical:
+        check.append("--noncanonical")
+    refused = subprocess.run(check, env=base).returncode != 0
+    record.unlink(missing_ok=True)
+    if refused:
+        raise Die(f"graph provenance refused this {what} (settings, commit, or surface mismatch); see above")
+
+
 def retry_failed(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
     """Re-enrich this build's FAILED episodes with the build's own settings and serve."""
     py = s["BENCH_PY"]
@@ -630,15 +647,7 @@ def retry_failed(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
     untracked_preflight(s, menhir_facts, bench_facts)
 
     # ---- provenance: refuse a retry that would mix configurations, before Menhir starts ----
-    record = results / f".graph-retry-{name}.json"
-    record.write_text(json.dumps(retry_record(s), indent=2) + "\n", encoding="utf-8", newline="\n")
-    check = [py, tool, "check-retry", provenance, record.as_posix()]
-    if s.get("LME_NONCANONICAL") == "1":
-        check.append("--noncanonical")
-    refused = subprocess.run(check, env=base).returncode != 0
-    record.unlink(missing_ok=True)
-    if refused:
-        raise Die("graph provenance refused this retry (settings, commit, or surface mismatch); see above")
+    check_retry_record(s, base, provenance, noncanonical=s.get("LME_NONCANONICAL") == "1", what="retry")
 
     timeout = s.get("LME_RETRY_DRAIN_TIMEOUT") or "86400"
     _run([py, tool, "phase-start", provenance, "--phase", "retry-failed",
@@ -657,6 +666,215 @@ def retry_failed(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
         write_ingest_manifest(s, env, provenance)
     log("retry pass complete.")
     return 0
+
+
+REBUILD_LABEL = "re-extracted in place (not a fresh ingest)"
+_REBUILD_NAME = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
+_REBUILD_SPEND = re.compile(r"[0-9]+(\.[0-9]+)?")
+_REBUILD_SHA = re.compile(r"[A-Za-z0-9]+")
+STDERR_TAIL_CHARS = 2000
+
+
+def rebuild_arg_problem(name: str, max_spend: str, approval_sha: str | None) -> str | None:
+    """Why these --rebuild values are unusable, or None. ``name`` becomes a directory name."""
+    if not _REBUILD_NAME.fullmatch(name):
+        return "--rebuild-run-name is required and must match [A-Za-z0-9._-]+ (not starting with '-')"
+    if not _REBUILD_SPEND.fullmatch(max_spend):
+        return "--rebuild-max-spend is required and must be a plain non-negative USD amount such as 5 or 2.50"
+    if approval_sha is not None and not _REBUILD_SHA.fullmatch(approval_sha):
+        return "--approval-sha must be alphanumeric"
+    return None
+
+
+def read_json_object(path: Path) -> dict:
+    """The JSON object in ``path``; {} when it is absent, unreadable or not an object."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def count_of(value: object) -> object:
+    return len(value) if isinstance(value, (list, dict)) else value
+
+
+def stderr_tail(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")[-STDERR_TAIL_CHARS:].strip()
+    except OSError:
+        return ""
+
+
+def replayed_graph_commit(provenance: str) -> str:
+    """The Menhir commit that built the graph; Die unless its provenance records replay capture as on."""
+    document = read_json_object(Path(provenance))
+    if not document:
+        raise Die(f"rebuild refused: no readable graph provenance at {provenance}")
+    if run_provenance.identity_of(document).get("graphiti_replay_capture") not in (1, True, "1", "true"):
+        raise Die("rebuild refused: the graph's provenance does not record graphiti_replay_capture as enabled, so "
+                  "it holds no captured answers to replay; build it fresh with ingest.graphiti_replay_capture: 1")
+    return str(run_provenance.commits_of(document).get("menhir_commit") or "unknown")
+
+
+def rebuild_namespaces(s: dict[str, str]) -> list[str]:
+    try:
+        return manifest_namespaces(Path(s["LME_MANIFEST_PATH"]))
+    except (OSError, ValueError, SystemExit) as exc:
+        raise Die(f"rebuild refused: no namespaces to re-extract: {exc}") from exc
+
+
+def reextract_command(s: dict[str, str], namespaces: list[str], run_dir: Path, approval_sha: str | None) -> list[str]:
+    """``menhir ingest-reextract``; a dry run unless ``approval_sha`` is given."""
+    cmd = [s["MENHIR_FRONTIER_BIN"], "ingest-reextract", f"bolt://localhost:{s['LME_BOLT']}"]
+    for namespace in namespaces:
+        cmd += ["--namespace", namespace]
+    cmd += ["--run-name", s["LME_REBUILD_RUN_NAME"], "--max-spend", s["LME_REBUILD_MAX_SPEND"],
+            "--run-db", (run_dir / "run.db").as_posix(), "--journal-db", (run_dir / "journal.db").as_posix()]
+    if approval_sha:
+        cmd += ["--apply", "--approval-sha", approval_sha, "--offline-snapshot"]
+    return cmd
+
+
+def run_reextract(s: dict[str, str], env: dict[str, str], cmd: list[str], out: Path, err: Path) -> int:
+    with out.open("wb") as stdout, err.open("wb") as stderr:
+        return subprocess.run(cmd, env=env, cwd=s["MENHIR_FRONTIER"], stdout=stdout, stderr=stderr).returncode
+
+
+def usage_cost(s: dict[str, str], env: dict[str, str], out: Path) -> float | None:
+    """The run's provider-reported LLM cost so far (summarize_llm_usage), or None when unavailable."""
+    out.unlink(missing_ok=True)
+    if summarize_usage(s, env, out) != 0:
+        return None
+    usage = read_json_object(out)
+    cost = usage.get("cost_usd")
+    return float(cost) if usage.get("available") and isinstance(cost, (int, float)) else None
+
+
+def rebuild_summary(s: dict[str, str], applied: dict, *, exit_code: int, spend_delta: float | None,
+                    from_commit: str, namespaces: int) -> dict[str, object]:
+    """What a rebuild did, without Menhir's per-episode lists."""
+    erased = applied.get("erased") or {}
+    refused = applied.get("erase_refused") or {}
+    return {
+        "label": REBUILD_LABEL,
+        "run_name": s["LME_REBUILD_RUN_NAME"],
+        "approval_sha": s["LME_REBUILD_APPROVAL_SHA"],
+        "exit_code": exit_code,
+        "state": applied.get("state"),
+        "spent_usd": applied.get("spent_usd"),
+        "spend_delta_usd": spend_delta,
+        "max_spend_usd": applied.get("max_spend_usd", float(s["LME_REBUILD_MAX_SPEND"])),
+        "from_menhir_commit": from_commit,
+        "to_menhir_commit": s["MENHIR_COMMIT"],
+        "to_surface_digest": s["GRAPH_SURFACE_DIGEST"],
+        "namespaces": namespaces,
+        "erased_namespaces": len(erased),
+        "erase_refused_count": len(refused),
+        "erase_refused": refused,
+        "scope_restored": applied.get("scope_restored"),
+    }
+
+
+def log_rebuild_result(summary: dict[str, object]) -> None:
+    refused = summary["erase_refused"]
+    log(f"rebuild {summary['state']}: spent ${summary['spent_usd']} (telemetry delta ${summary['spend_delta_usd']}) "
+        f"of max ${summary['max_spend_usd']}; erased {summary['erased_namespaces']} of {summary['namespaces']} "
+        f"namespaces, {len(refused)} refused")
+    for namespace, reason in refused.items():
+        log(f"  erase refused {namespace}: {reason}")
+
+
+def rebuild_dry_run(s: dict[str, str], env: dict[str, str], namespaces: list[str], run_dir: Path) -> int:
+    dry, err = run_dir / "dry.json", run_dir / "dry.err"
+    rc = run_reextract(s, env, reextract_command(s, namespaces, run_dir, None), dry, err)
+    if rc != 0:
+        raise Die(f"ingest-reextract dry run failed (exit {rc}): {stderr_tail(err)}")
+    plan = read_json_object(dry)
+    sha = plan.get("approval_sha")
+    if not sha:
+        raise Die(f"ingest-reextract dry run printed no approval_sha; see {dry.as_posix()}")
+    log(f"dry run: approval_sha={sha} episodes={count_of(plan.get('episodes'))} "
+        f"namespaces={count_of(plan.get('namespaces'))} estimate={json.dumps(plan.get('estimate'))}")
+    log(f"nothing changed. To apply, rerun the same command with --approval-sha {sha}")
+    return 0
+
+
+def rebuild_apply(s: dict[str, str], base: dict[str, str], env: dict[str, str], provenance: str,
+                  namespaces: list[str], run_dir: Path, from_commit: str) -> int:
+    py, tool = s["BENCH_PY"], (LIB / "run_provenance.py").as_posix()
+    cost_before = usage_cost(s, env, run_dir / "usage-before.json")
+    _run([py, tool, "phase-start", provenance, "--phase", "rebuild",
+          "--setting", f"run_name={s['LME_REBUILD_RUN_NAME']}",
+          "--setting", f"approval_sha={s['LME_REBUILD_APPROVAL_SHA']}",
+          "--setting", f"max_spend={s['LME_REBUILD_MAX_SPEND']}",
+          "--setting", f"from_menhir_commit={from_commit}",
+          "--setting", f"to_menhir_commit={s['MENHIR_COMMIT']}",
+          "--setting", f"to_surface_digest={s['GRAPH_SURFACE_DIGEST']}",
+          "--setting", "noncanonical=1"], env=base)
+    apply_json, apply_err = run_dir / "apply.json", run_dir / "apply.err"
+    rc = run_reextract(s, env, reextract_command(s, namespaces, run_dir, s["LME_REBUILD_APPROVAL_SHA"]),
+                       apply_json, apply_err)
+    cost_after = usage_cost(s, env, run_dir / "usage-after.json")
+    delta = None if cost_before is None or cost_after is None else round(cost_after - cost_before, 6)
+    summary = rebuild_summary(s, read_json_object(apply_json), exit_code=rc, spend_delta=delta,
+                              from_commit=from_commit, namespaces=len(namespaces))
+    summary_path = run_dir / "rebuild-summary.json"
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
+    log_rebuild_result(summary)
+    if rc == 0:
+        _run([py, tool, "phase-end", provenance, "--phase", "rebuild", "--status", "completed"], env=env)
+    elif rc != 3:
+        raise Die(f"ingest-reextract failed (exit {rc}): {stderr_tail(apply_err)}")
+    # Incomplete (3) leaves the phase `started`; the same command resumes it.
+    write_ingest_manifest(s, env, provenance, rebuild=summary_path)
+    if rc == 3:
+        log("rebuild INCOMPLETE: rerun the same command (same --approval-sha) to resume; the manifest records the state.")
+    return rc
+
+
+def rebuild(s: dict[str, str], limit: str, base: dict[str, str]) -> int:
+    """Re-extract this build's namespaces in place with Menhir's ``ingest-reextract`` (#469).
+
+    Dry run without LME_REBUILD_APPROVAL_SHA, apply with it. The graph is changed in place, so
+    results from it are labelled REBUILD_LABEL. Embedding backfill, promotion and date backfill are
+    skipped: Menhir restores entity scope itself and episodes keep their embeddings.
+    """
+    validate(s, limit)
+    approval_sha = s.get("LME_REBUILD_APPROVAL_SHA") or None
+    problem = rebuild_arg_problem(s.get("LME_REBUILD_RUN_NAME", ""), s.get("LME_REBUILD_MAX_SPEND", ""), approval_sha)
+    if problem:
+        raise Die(problem)
+    s["OPENAI_KEY"] = openai_key(s, base)
+    s["MENHIR_PORT"] = s["LME_PORT_BUILD"]
+    s["MENHIR_URL"] = expand("http://localhost:${MENHIR_PORT}", s)
+    name = s["LME_NEO4J_NAME"]
+    # A rebuild works on an existing graph: it never creates, starts or resets one.
+    spec, denv = neo4j_spec(s), neo4j_env(s, base)
+    if not core_neo4j.probe(spec, denv).running:
+        raise Die(f"{name} is not running; a rebuild never creates or starts the graph (docker start {name})")
+    if not core_neo4j.wait_ready(spec, denv):
+        raise Die("Neo4j not ready")
+    results = Path(s["LME_RESULTS_DIR"])
+    provenance = (results / f"graph-provenance-{name}.json").as_posix()
+    menhir_facts, bench_facts = code_facts(s, base)
+    untracked_preflight(s, menhir_facts, bench_facts)
+    # The rebuild runs a different Menhir commit on purpose, so code drift is allowed; every ingest
+    # behavior key (replay capture included) must still match, and capture must have been on.
+    check_retry_record(s, base, provenance, noncanonical=True, what="rebuild")
+    from_commit = replayed_graph_commit(provenance)
+    # --offline-snapshot attests that no Menhir runtime is attached to the graph.
+    if http_ok(f"{s['MENHIR_URL']}/api/health"):
+        raise Die(f"something serves {s['MENHIR_URL']}; stop it before a rebuild (it attests no Menhir is attached)")
+    namespaces = rebuild_namespaces(s)
+    run_dir = results / f"rebuild-{s['LME_REBUILD_RUN_NAME']}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with menhir_build_env(s, base, results) as env:
+        Path(env["MENHIR_LOG_DIR"]).mkdir(parents=True, exist_ok=True)
+        if approval_sha is None:
+            return rebuild_dry_run(s, env, namespaces, run_dir)
+        s["LME_REBUILD_APPROVAL_SHA"] = approval_sha
+        return rebuild_apply(s, base, env, provenance, namespaces, run_dir, from_commit)
 
 
 def surface_env(s: dict[str, str], base: dict[str, str]) -> dict[str, str]:
@@ -700,14 +918,22 @@ def untracked_preflight(s: dict[str, str], menhir_facts: tuple, bench_facts: tup
 
 
 @contextmanager
-def ingest_menhir(s: dict[str, str], base: dict[str, str], results: Path) -> Iterator[dict[str, str]]:
-    """Serve the build's Menhir (MENHIR_FRONTIER, menhir_env) until the block exits; Neo4j persists."""
-    py = s["BENCH_PY"]
+def menhir_build_env(s: dict[str, str], base: dict[str, str], results: Path) -> Iterator[dict[str, str]]:
+    """``menhir_env`` for this results dir (its name is the run id); the empty ENV_FILE goes on exit."""
     with tempfile.NamedTemporaryFile(prefix="lme-empty-env-", delete=False) as handle:
         s["EMPTY_ENV"] = handle.name
     s["RESULTS_DIR_NAME"] = results.name
     try:
-        env = menhir_env(s, base)
+        yield menhir_env(s, base)
+    finally:
+        Path(s["EMPTY_ENV"]).unlink(missing_ok=True)
+
+
+@contextmanager
+def ingest_menhir(s: dict[str, str], base: dict[str, str], results: Path) -> Iterator[dict[str, str]]:
+    """Serve the build's Menhir (MENHIR_FRONTIER, menhir_env) until the block exits; Neo4j persists."""
+    py = s["BENCH_PY"]
+    with menhir_build_env(s, base, results) as env:
         Path(env["MENHIR_LOG_DIR"]).mkdir(parents=True, exist_ok=True)
         log(f"telemetry DB: {env['MENHIR_MCP_TELEMETRY_DB']}")
         # A Menhir already on the port (a killed attempt's serve?) would answer the health check
@@ -733,8 +959,6 @@ def ingest_menhir(s: dict[str, str], base: dict[str, str], results: Path) -> Ite
                 raise Die(str(e)) from e
             stack.callback(log, f"stopping ingest menhir (Neo4j {s['LME_NEO4J_NAME']} stays up)...")
             yield env
-    finally:
-        Path(s["EMPTY_ENV"]).unlink(missing_ok=True)
 
 
 def post_ingest(s: dict[str, str], env: dict[str, str], provenance: str) -> None:
@@ -782,20 +1006,32 @@ def post_ingest(s: dict[str, str], env: dict[str, str], provenance: str) -> None
           "--status", "completed", "--setting", f"backfill_dates={s['LME_BACKFILL_DATES']}"], env=env)
 
     # Ingest cost from Menhir's provider-reported usage telemetry (the expensive half of a run).
-    usage_tool, db = LIB / "summarize_llm_usage.py", Path(env["MENHIR_MCP_TELEMETRY_DB"])
-    if usage_tool.is_file() and db.is_file():
-        out = Path(s["LME_RESULTS_DIR"]) / "run_llm_usage.json"
-        rc = subprocess.run([py, usage_tool.as_posix(), db.as_posix(), "--run-id", env["MENHIR_BENCH_ACTIVE_RUN_ID"],
-                             "--output", out.as_posix()], env=env, stdout=subprocess.DEVNULL).returncode
+    out = Path(s["LME_RESULTS_DIR"]) / "run_llm_usage.json"
+    rc = summarize_usage(s, env, out)
+    if rc is not None:
         log(f"ingest LLM usage: {out.as_posix()}" if rc == 0
             else "WARNING: ingest LLM usage summary failed; cost for this build is unrecorded")
     write_ingest_manifest(s, env, provenance)
 
 
-def write_ingest_manifest(s: dict[str, str], env: dict[str, str], provenance: str) -> None:
+def summarize_usage(s: dict[str, str], env: dict[str, str], out: Path) -> int | None:
+    """Write this run's provider-reported LLM usage (the telemetry DB) to ``out``.
+
+    Returns the summarizer's exit status, or None when it or the telemetry DB is absent.
+    """
+    usage_tool, db = LIB / "summarize_llm_usage.py", Path(env["MENHIR_MCP_TELEMETRY_DB"])
+    if not (usage_tool.is_file() and db.is_file()):
+        return None
+    return subprocess.run([s["BENCH_PY"], usage_tool.as_posix(), db.as_posix(), "--run-id",
+                           env["MENHIR_BENCH_ACTIVE_RUN_ID"], "--output", out.as_posix()],
+                          env=env, stdout=subprocess.DEVNULL).returncode
+
+
+def write_ingest_manifest(s: dict[str, str], env: dict[str, str], provenance: str, rebuild: Path | None = None) -> None:
     """ADR 0011 ingestion manifest (core.ingest_manifest), while Neo4j still serves the graph.
 
-    A warning, not a failure: the ingest has already completed and been paid for.
+    A warning, not a failure: the ingest has already completed and been paid for. ``rebuild`` is a
+    rebuild summary JSON, recorded as the manifest's ``rebuild`` section.
     """
     results = Path(s["LME_RESULTS_DIR"])
     out = results / f"ingestion-manifest-{s['LME_NEO4J_NAME']}.json"
@@ -809,6 +1045,8 @@ def write_ingest_manifest(s: dict[str, str], env: dict[str, str], provenance: st
            "--reranker-provider", env.get("GRAPHITI_RERANKER_PROVIDER", "")]
     if usage.is_file():
         cmd += ["--llm-usage", usage.as_posix()]
+    if rebuild is not None:
+        cmd += ["--rebuild", rebuild.as_posix()]
     rc = subprocess.run(cmd, env=neo4j_env(s, env), stdout=subprocess.DEVNULL).returncode
     log(f"ingestion manifest: {out.as_posix()}" if rc == 0
         else "WARNING: ingestion manifest failed; this build has no ADR 0011 manifest")
@@ -822,6 +1060,8 @@ def main(argv: list[str] | None = None) -> int:
     base = dict(os.environ)
     try:
         settings = read_settings(sys.stdin.buffer, base)
+        if settings.get("LME_REBUILD") == "1":
+            return rebuild(settings, argv[0], base)
         if settings.get("LME_RETRY_FAILED") == "1":
             return retry_failed(settings, argv[0], base)
         return run(settings, argv[0], base)

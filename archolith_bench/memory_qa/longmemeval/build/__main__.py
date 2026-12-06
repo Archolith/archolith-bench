@@ -1,6 +1,8 @@
 """CLI: python -m archolith_bench.build --build builds/x.yaml [run-control flags] [--dry-run].
 
 --retry-failed re-enriches the built graph's FAILED episodes (LME_RETRY_FAILED=1) instead of building.
+--rebuild re-extracts the built graph in place with Menhir's ingest-reextract (LME_REBUILD=1); a dry run
+unless --approval-sha is given.
 --check reports the build's progress (and, with --expected-items, its acceptance verdict); it builds nothing.
 """
 
@@ -23,6 +25,7 @@ from .config import (
     resolve_yaml,
     resolved_record,
 )
+from .pipeline import rebuild_arg_problem
 
 log = logging.getLogger("archolith_bench.build")
 
@@ -41,6 +44,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--retry-failed", action="store_true",
                    help="LME_RETRY_FAILED=1: reset and drain this build's FAILED episodes on the existing graph")
     p.add_argument("--drain-timeout", type=int, help="LME_RETRY_DRAIN_TIMEOUT seconds (--retry-failed; default 86400)")
+    p.add_argument("--rebuild", action="store_true",
+                   help="LME_REBUILD=1: re-extract the existing graph in place (Menhir ingest-reextract, #469)")
+    p.add_argument("--rebuild-run-name", help="LME_REBUILD_RUN_NAME (--rebuild; names rebuild-<name>/ in the results dir)")
+    p.add_argument("--rebuild-max-spend", help="LME_REBUILD_MAX_SPEND USD (--rebuild)")
+    p.add_argument("--approval-sha", help="LME_REBUILD_APPROVAL_SHA from the dry run (--rebuild; absent = dry run)")
     p.add_argument("--check", action="store_true",
                    help="report progress (manifest, state log, live Menhir ops if one serves); never builds")
     p.add_argument("--expected-items", type=int, help="--check: also run canonical acceptance for N items")
@@ -69,6 +77,18 @@ def _check(args: argparse.Namespace, config: dict, environ: dict[str, str]) -> i
                      expected_items=args.expected_items, watch=args.watch)
 
 
+def _rebuild_problem(args: argparse.Namespace) -> str | None:
+    """Why the --rebuild flags are unusable (stray, conflicting or malformed), or None."""
+    given = [f for f, v in (("--rebuild-run-name", args.rebuild_run_name), ("--rebuild-max-spend", args.rebuild_max_spend),
+                            ("--approval-sha", args.approval_sha)) if v is not None]
+    if not args.rebuild:
+        return f"{', '.join(given)} applies only to --rebuild" if given else None
+    if args.resume or args.fresh or args.retry_failed or args.check or args.reset_file \
+            or args.stop_after_items is not None:
+        return "--rebuild is mutually exclusive with --resume, --fresh, --retry-failed, --check, --reset-file and --stop-after-items"
+    return rebuild_arg_problem(args.rebuild_run_name or "", args.rebuild_max_spend or "", args.approval_sha)
+
+
 def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="[build] %(levelname)s: %(message)s")
     args = _parser().parse_args(argv)
@@ -82,6 +102,10 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
         return 2
     if args.drain_timeout is not None and not args.retry_failed:
         print("error: --drain-timeout applies only to --retry-failed", file=sys.stderr)
+        return 2
+    problem = _rebuild_problem(args)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
         return 2
     check_only = [f for f, v in (("--expected-items", args.expected_items), ("--watch", args.watch),
                                  ("--menhir-url", args.menhir_url)) if v is not None]
@@ -138,6 +162,12 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
         run_control["LME_RETRY_FAILED"] = "1"
     if args.drain_timeout is not None:
         run_control["LME_RETRY_DRAIN_TIMEOUT"] = str(args.drain_timeout)
+    if args.rebuild:
+        run_control["LME_REBUILD"] = "1"
+        run_control["LME_REBUILD_RUN_NAME"] = args.rebuild_run_name
+        run_control["LME_REBUILD_MAX_SPEND"] = args.rebuild_max_spend
+        if args.approval_sha:
+            run_control["LME_REBUILD_APPROVAL_SHA"] = args.approval_sha
     results_dir = args.results_dir or environ.get("LME_RESULTS_DIR")
     if args.results_dir:
         results_dir = Path(args.results_dir).resolve().as_posix()
@@ -164,8 +194,9 @@ def main(argv: list[str] | None = None, environ: dict[str, str] | None = None) -
     )
 
     env = child_env(environ, sets, unset)
-    # Only the flags select retry mode: an inherited export must not turn a build into a retry.
-    for var in ("LME_RETRY_FAILED", "LME_RETRY_DRAIN_TIMEOUT"):
+    # Only the flags select retry or rebuild mode: an inherited export must not turn a build into either.
+    for var in ("LME_RETRY_FAILED", "LME_RETRY_DRAIN_TIMEOUT", "LME_REBUILD", "LME_REBUILD_RUN_NAME",
+                "LME_REBUILD_MAX_SPEND", "LME_REBUILD_APPROVAL_SHA"):
         env.pop(var, None)
     env.update(run_control)
     from . import settings

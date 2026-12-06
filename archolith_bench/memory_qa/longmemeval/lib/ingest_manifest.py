@@ -7,13 +7,14 @@ The shared sections (code, graph and census, usage, snapshots, unavailable) come
 * ``services``: Neo4j image, embedding model, reranker provider;
 * ``graph_provenance``: path and sha256 of ``graph-provenance-<name>.json``, its identity,
   latest attempt and ingest phase;
-* ``ingest``: the per-question manifest rows' item count, question types, namespaces and totals.
+* ``ingest``: the per-question manifest rows' item count, question types, namespaces and totals;
+* ``rebuild`` (only with ``--rebuild``): what an in-place re-extraction did (``build --rebuild``).
 
 Verbs::
 
     ingest_manifest.py write --out M --provenance P --rows R [--llm-usage U] --menhir-py PY
         --menhir-root DIR --bench-root DIR --neo4j-container NAME --neo4j-image IMG
-        [--neo4j-volume V] [--embed-model M] [--reranker-provider P] [--kind K]
+        [--neo4j-volume V] [--embed-model M] [--reranker-provider P] [--kind K] [--rebuild SUMMARY.json]
     ingest_manifest.py add-snapshot M ARCHIVE [--label L]
 """
 
@@ -80,6 +81,13 @@ def rows_part(path: Path) -> dict[str, Any]:
 
 def build(args: argparse.Namespace, env: dict[str, str]) -> dict[str, Any]:
     rows = rows_part(Path(args.rows))
+    sections = {
+        "services": {"embed_model": args.embed_model, "reranker_provider": args.reranker_provider},
+        "graph_provenance": provenance_part(Path(args.provenance)),
+        "ingest": rows,
+    }
+    if args.rebuild:
+        sections["rebuild"] = core.read_json(Path(args.rebuild))
     return core.build_manifest(
         kind=args.kind,
         graph={"kept": True, "neo4j_container": args.neo4j_container, "neo4j_image": args.neo4j_image,
@@ -90,11 +98,7 @@ def build(args: argparse.Namespace, env: dict[str, str]) -> dict[str, Any]:
         census=True, env=env,
         llm_usage=args.llm_usage,
         bench_root=args.bench_root,
-        sections={
-            "services": {"embed_model": args.embed_model, "reranker_provider": args.reranker_provider},
-            "graph_provenance": provenance_part(Path(args.provenance)),
-            "ingest": rows,
-        },
+        sections=sections,
     )
 
 
@@ -116,6 +120,7 @@ def _parser() -> argparse.ArgumentParser:
     write.add_argument("--neo4j-volume")
     write.add_argument("--embed-model")
     write.add_argument("--reranker-provider")
+    write.add_argument("--rebuild", help="rebuild-summary.json of an in-place re-extraction, recorded as `rebuild`")
     snap = sub.add_parser("add-snapshot", help="record a preserved archive's sha256 and size")
     snap.add_argument("manifest")
     snap.add_argument("archive")

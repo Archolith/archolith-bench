@@ -1,3 +1,11 @@
+## 2026-12-06 - `build --rebuild`: re-extract an existing graph in place (Menhir #469)
+
+- `python -m archolith_bench.build --build <yaml> --rebuild --rebuild-run-name NAME --rebuild-max-spend USD [--approval-sha SHA]` runs Menhir's `ingest-reextract` on the existing capture-on graph (`ingest.graphiti_replay_capture: 1`), so a release that changes ingest code re-pays only the LLM calls whose request changed instead of a fresh build. Without `--approval-sha` it is a dry run that prints the sha to approve; with it, the apply runs `--apply --offline-snapshot` against the manifest's namespaces. Mutually exclusive with `--resume`, `--fresh`, `--retry-failed` and `--check`; inherited `LME_REBUILD*` exports are ignored.
+- Gates: `check-retry --noncanonical` always (the Menhir commit differs on purpose; every behavior key must still match), the graph's provenance must record replay capture as enabled, Neo4j must already run, and nothing may serve the build's Menhir port. The apply records a `rebuild` provenance phase (`completed`, or left `started` after exit 3 so the same command resumes), writes `rebuild-<name>/rebuild-summary.json` (state, Menhir's spend, the telemetry spend delta, refused namespaces) and rewrites the ingestion manifest with a `rebuild` section (`kind` unchanged). Embedding backfill, promotion and date backfill are skipped.
+- The graph is changed in place, and namespaces with anchored turns, Views or TypedAssertions are refused (they need a fresh build). Results from a rebuilt graph are labelled "re-extracted in place (not a fresh ingest)".
+- `lib/ingest_manifest.py write --rebuild <summary.json>`. `tests/test_build_rebuild.py`.
+- `CHANGELOG-archive.md`: the oldest dated entry moved there (10-entry limit).
+
 ## 2026-12-01 - Menhir #469 replay capture on for bench ingest
 
 - `LME_GRAPHITI_REPLAY_CAPTURE` (default `1`; build YAML `ingest.graphiti_replay_capture`) sets Menhir's `MENHIR_GRAPHITI_REPLAY_CAPTURE` for LME ingest. Replay is bench-only for now (owner decision D1; Menhir keeps it off in production). Capture changes extraction prompts (declared attributes), seeds uuids from the twin, uses an exact vector scan and keeps raw responses and vectors in the run's telemetry sidecar, so capture-on builds are not comparable with earlier graphs.
@@ -59,9 +67,3 @@
 - Unanswerable items are found by their `_abs` question id, as LongMemEval does. Before, `_is_abstention()` only matched `question_type == "abstention"` or an empty gold, so all 30 `_abs` items in o500 were graded as "does the answer match this explanation?". The containment scorer gets the same fix.
 - Scores from here on are not like-for-like with earlier baselines. Judge runs get their own checkpoint tag (`oj`), so a resume never mixes grades. `archolith_bench/harness/scoring.py` is added to the `score` stage of `bench-surface.yaml`.
 - `tests/test_lme_official_judge.py`.
-
-## 2026-10-25 - Render Menhir source memories by default
-
-- `--source-memories` is now on by default; `--no-source-memories` restores the old context. Every harness run, including `run_stratified_slice`, gets the source block, and the checkpoint tag gains `sm`: scores from here on are not like-for-like with earlier baselines.
-- o500 recall-only A/B (#39, Menhir 37e309a3, #37 prompt, limit 20, #38 said time, one run per arm, paired): 0.738 without, 0.804 with Menhir's default 10 source memories (+6.6 points, 95% CI +3.6 to +9.6, 46 wins, 13 losses), 0.808 with 20 (within noise of 10). Multi-session gained most (+16); 31 items wrong in at least 6 of the 7 earlier runs now pass. Answer input tokens +24%.
-- `tests/test_longmemeval_answer_prompt.py`: `test_harness_source_memories_default_on_with_opt_out`.
