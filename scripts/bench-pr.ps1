@@ -35,6 +35,11 @@
   Local Menhir checkout used to resolve and fetch the target PR. Defaults to
   the sibling `../menhir` repository.
 
+.PARAMETER TeaLogin
+  tea login used to read the PR and to post the card (Menhir lives on Forgejo,
+  git.archolith.dev). Defaults to $env:FORGEJO_TEA_LOGIN, else agent-claude.
+  Logins are kept by cth.agentsmith `sync.py forgejo-logins`.
+
 .PARAMETER DryRun
   Walk through the steps without spawning LLM calls or starting menhir.
 
@@ -66,6 +71,7 @@ param(
     [string]$Neo4jUser = "neo4j",
     [string]$Neo4jPassword = "",  # empty: LME_NEO4J_PW, else the core.neo4j default
     [string]$MenhirRepo = "",
+    [string]$TeaLogin = "",
     [switch]$Confirm,
     [switch]$DryRun,
     [switch]$SkipMenhirStart
@@ -78,6 +84,14 @@ if (-not (Test-Path (Join-Path $MenhirRepo ".git"))) {
     throw "Menhir repository not found at '$MenhirRepo'. Pass -MenhirRepo <path>."
 }
 $MenhirPython = Join-Path $MenhirRepo ".venv/Scripts/python.exe"
+$TeaLogin = if ($TeaLogin) { $TeaLogin } elseif ($env:FORGEJO_TEA_LOGIN) { $env:FORGEJO_TEA_LOGIN } else { "agent-claude" }
+# tea from PATH, else winget's package folder (winget does not always add a PATH alias).
+$Tea = (Get-Command tea -ErrorAction SilentlyContinue).Source
+if (-not $Tea) {
+    $Tea = Get-ChildItem (Join-Path $env:LOCALAPPDATA "Microsoft/WinGet/Packages/Gitea.tea_*/tea.exe") -ErrorAction SilentlyContinue |
+        Sort-Object FullName | Select-Object -Last 1 -ExpandProperty FullName
+}
+if (-not $Tea) { throw "tea not found (winget install Gitea.tea)." }
 if (-not $DryRun -and -not $SkipMenhirStart -and -not (Test-Path $MenhirPython)) {
     throw "Menhir virtualenv Python not found at '$MenhirPython'."
 }
@@ -131,14 +145,15 @@ function Assert-PreFlight {
     # Resolve the PR in the Menhir repository, not the benchmark repository.
     Push-Location $MenhirRepo
     try {
-        $prInfo = gh pr view $PR --json headRefOid,baseRefOid,author --jq '{sha:.headRefOid, author:.author.login}' 2>$null
+        $prJson = & $Tea pulls $PR --login $TeaLogin --output json 2>$null
     } finally {
         Pop-Location
     }
-    if (-not $prInfo) {
-        throw "Could not fetch PR $PR via gh — are you authed?"
+    if ($LASTEXITCODE -ne 0 -or -not $prJson) {
+        throw "Could not fetch PR $PR via tea --login $TeaLogin. Is the login set up (tea logins list)?"
     }
-    $prData = $prInfo | ConvertFrom-Json
+    $pr = ($prJson -join "`n") | ConvertFrom-Json
+    $prData = [pscustomobject]@{ sha = $pr.headSha; author = $pr.user }
     Write-Host "  pre-flight: PASS" -ForegroundColor Green
     return $prData
 }
@@ -220,7 +235,7 @@ try {
         Get-Content $cardPath
         Write-Host "---" -ForegroundColor Yellow
         Write-Host "`nCard written to: $cardPath"
-        Write-Host "Post to PR with:  gh pr comment $PR --body-file `"$cardPath`""
+        Write-Host "Post to PR with:  tea comment --login $TeaLogin $PR `"`$(Get-Content -Raw '$cardPath')`""
     }
 
     exit $exitCode
