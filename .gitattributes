@@ -5,3 +5,5 @@
 *.jpg binary
 *.gz binary
 *.db binary
+# Concurrent changelog entries merge without conflicts
+.agent/CHANGELOG.md merge=union
