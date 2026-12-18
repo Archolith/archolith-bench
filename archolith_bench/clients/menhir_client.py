@@ -940,15 +940,29 @@ class HttpMenhirClient:
         data = response.json()
         return data if isinstance(data, dict) else {"results": data}
 
+    def _namespace_headers(self, namespace: str | None) -> dict[str, str]:
+        """Request headers plus ``X-Menhir-Namespace`` when a namespace is given.
+
+        Menhir's REST bootstrap receipt is scoped by the server pin or this header, never by a
+        request body, so both bootstrap calls must carry the same header.
+        """
+        if not namespace:
+            return self._headers
+        return {**self._headers, "X-Menhir-Namespace": namespace}
+
     def bootstrap_flagged(
-        self, reader_id: str, workspace: str, limit: int = 50
+        self, reader_id: str, workspace: str, limit: int = 50, *, namespace: str | None = None
     ) -> dict[str, Any]:
-        """Read scoped bootstrap pins and establish the matching receipt."""
+        """Read scoped bootstrap pins and establish the matching receipt.
+
+        ``namespace`` scopes the pin read and the receipt; pass the same value to
+        :meth:`bootstrap_context`.
+        """
         url = self._base_url.rstrip("/") + "/api/bootstrap/flagged"
         response = self._client.get(
             url,
             params={"reader_id": reader_id, "workspace": workspace, "limit": limit},
-            headers=self._headers,
+            headers=self._namespace_headers(namespace),
         )
         response.raise_for_status()
         return response.json()
@@ -961,7 +975,7 @@ class HttpMenhirClient:
         recent_limit: int = 50,
         query: str = "",
     ) -> dict[str, Any]:
-        """Read recent context using the receipt established for this workspace."""
+        """Read recent context using the receipt established for this workspace and namespace."""
         url = self._base_url.rstrip("/") + "/api/bootstrap/context"
         response = self._client.post(
             url,
@@ -972,7 +986,7 @@ class HttpMenhirClient:
                 "recent_limit": recent_limit,
                 "query": query,
             },
-            headers=self._headers,
+            headers=self._namespace_headers(namespace),
         )
         response.raise_for_status()
         return response.json()

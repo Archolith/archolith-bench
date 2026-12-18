@@ -1,5 +1,5 @@
 {
-  "name": "menhir-bootstrap-hygiene-v1",
+  "name": "menhir-bootstrap-hygiene-v2",
   "workspaces": ["alpha", "beta"],
   "negative_query": "How do I set up a dedicated Palworld game server?",
   "records": [
@@ -23,6 +23,13 @@
       "id": "general-pin",
       "content": "general startup conduct sentinel",
       "workspace": "alpha",
+      "flagged": true,
+      "bootstrap_scope": "general"
+    },
+    {
+      "id": "general-pin-beta",
+      "content": "general startup etiquette marker",
+      "workspace": "beta",
       "flagged": true,
       "bootstrap_scope": "general"
     },

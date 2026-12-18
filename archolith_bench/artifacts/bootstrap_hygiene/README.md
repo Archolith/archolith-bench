@@ -10,6 +10,8 @@ The run passes only when every hard gate holds:
 - `general_pin_recall_rate` and `workspace_pin_recall_rate` are 1.0;
 - `stale_anchor_advisory_preserved` is 1.0.
 
+Each workspace is ingested into, and bootstraps from, its own namespace: both bootstrap calls send it as `X-Menhir-Namespace`, so pins are read per namespace. A pin of any scope from another workspace's namespace counts as cross-workspace flagged leakage, and each `general` pin is expected in the workspace whose namespace holds it.
+
 Off-topic-query and input-token metrics are reported but don't gate.
 
 **Entry points.**

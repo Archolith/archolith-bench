@@ -1,3 +1,10 @@
+## 2026-12-18 - Bootstrap hygiene: send the namespace header on both bootstrap calls (Menhir #1428)
+
+- `HttpMenhirClient.bootstrap_flagged` takes `namespace=` and both bootstrap calls send it as `X-Menhir-Namespace`. Menhir #1428 scopes the REST bootstrap receipt by the server pin or that header only, and answers 409 when the context call names a namespace only in its body, which is what the client did before.
+- The bootstrap-hygiene runner reads pins in each workspace's own namespace, so every gate is scoped by namespace: a pin of any scope from another workspace's namespace counts as cross-workspace flagged leakage, and a `general` pin is expected in the workspace whose namespace holds it. The fixture is now `menhir-bootstrap-hygiene-v2`, with a `general` pin in beta as well; results are not like-for-like with v1 runs, which read pins across every namespace.
+- `tests/test_bootstrap_hygiene.py`: header on both calls, matching namespaces from the runner, and the two new scoring cases.
+- `CHANGELOG-archive.md`: the oldest dated entry moved there (10-entry limit).
+
 ## 2026-12-06 - `build --rebuild`: re-extract an existing graph in place (Menhir #469)
 
 - `python -m archolith_bench.build --build <yaml> --rebuild --rebuild-run-name NAME --rebuild-max-spend USD [--approval-sha SHA]` runs Menhir's `ingest-reextract` on the existing capture-on graph (`ingest.graphiti_replay_capture: 1`), so a release that changes ingest code re-pays only the LLM calls whose request changed instead of a fresh build. Without `--approval-sha` it is a dry run that prints the sha to approve; with it, the apply runs `--apply --offline-snapshot` against the manifest's namespaces. Mutually exclusive with `--resume`, `--fresh`, `--retry-failed` and `--check`; inherited `LME_REBUILD*` exports are ignored.
@@ -60,10 +67,3 @@
 - `_integrity_counts`: a store-only admitter no longer counts as `admitted_turns_unprojected`, and store-only queue nodes are not expected to pair with a Graphiti episode (`ready_episodes_time_unpaired`). They still count as admitted user turns.
 - `build_graph.sh` runs Menhir's `backfill_episode_embeddings.py --require-complete` after the ingest (`LME_EMBED_BACKFILL=1` default; Menhir #389). Benchmark mode runs no scheduler, so a READY episode whose embedding the worker gave up on stayed invisible to the source-memory lane; the build now embeds the gaps and stops if any remain. Both settings are recorded in the build provenance, and the build refuses to start, before any paid call, when the serving Menhir tree lacks either feature. The backfill script stays out of `bench-surface.yaml` until CI's pinned Menhir (f145640f) is bumped past it.
 - `tests/test_lme_store_only_questions.py`.
-
-## 2026-10-25 - Grade LongMemEval with its official judge prompts; `_abs` ids are abstentions
-
-- `--scorer llm-judge` now sends LongMemEval items LongMemEval's own judge prompts, verbatim from `get_anscheck_prompt()` in `src/evaluation/evaluate_qa.py` (commit d6dc8b50a2d9): one per question type (temporal forgives off-by-one counts, knowledge-update accepts the old value next to the updated one, preference grades against the rubric), sent as a single user message. Items without a LongMemEval question type keep the generic prompts. The judge model is unchanged.
-- Unanswerable items are found by their `_abs` question id, as LongMemEval does. Before, `_is_abstention()` only matched `question_type == "abstention"` or an empty gold, so all 30 `_abs` items in o500 were graded as "does the answer match this explanation?". The containment scorer gets the same fix.
-- Scores from here on are not like-for-like with earlier baselines. Judge runs get their own checkpoint tag (`oj`), so a resume never mixes grades. `archolith_bench/harness/scoring.py` is added to the `score` stage of `bench-surface.yaml`.
-- `tests/test_lme_official_judge.py`.
