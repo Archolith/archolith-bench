@@ -70,7 +70,9 @@ class BootstrapHygieneRunner:
 
             bundles: dict[str, dict[str, Any]] = {}
             for workspace in self.fixture.workspaces:
-                flagged = client.bootstrap_flagged(reader_ids[workspace], workspace)
+                flagged = client.bootstrap_flagged(
+                    reader_ids[workspace], workspace, namespace=namespaces[workspace]
+                )
                 context = client.bootstrap_context(
                     reader_ids[workspace], workspace, namespaces[workspace]
                 )
@@ -111,16 +113,17 @@ def score_bootstrap_responses(
         for row in records
         if row.workspace != workspace and not row.flagged and not is_structural(row)
     )
+    # Each workspace bootstraps in its own namespace, so a pin of any scope stored in another
+    # workspace's namespace is cross-workspace leakage, and a `general` pin is expected only in
+    # the workspace whose namespace holds it.
     flagged_cross = sum(
         _contains(bundles[workspace]["flagged"], row)
         for workspace in fixture.workspaces
-        for row in workspace_pins
+        for row in (*workspace_pins, *general)
         if row.workspace != workspace
     )
     general_hits = sum(
-        _contains(bundles[workspace]["flagged"], row)
-        for workspace in fixture.workspaces
-        for row in general
+        _contains(bundles[row.workspace]["flagged"], row) for row in general
     )
     workspace_hits = sum(
         _contains(bundles[row.workspace]["flagged"], row) for row in workspace_pins
@@ -147,7 +150,7 @@ def score_bootstrap_responses(
         "structural_recent_leakage_count": structural_leaks,
         "cross_workspace_recent_leakage_count": recent_cross,
         "cross_workspace_flagged_leakage_count": flagged_cross,
-        "general_pin_recall_rate": general_hits / max(1, len(general) * len(fixture.workspaces)),
+        "general_pin_recall_rate": general_hits / max(1, len(general)),
         "workspace_pin_recall_rate": workspace_hits / max(1, len(workspace_pins)),
         "stale_anchor_advisory_preserved": float(
             all(item.get("stale_advisory") for item in stale_items)
