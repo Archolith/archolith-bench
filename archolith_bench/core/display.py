@@ -102,6 +102,8 @@ def print_summary(data: dict) -> None:
         print(f"    Output cost:             ${output_c:.4f}")
         if helper_c > 0:
             print(f"    Helper cost:             ${helper_c:.4f}")
+        if s.get("helper_cost_complete") is False:
+            print("    [WARN] Helper cost is partial: some proxy helper usage was not confirmed")
 
     if s.get("collapsed_turns"):
         print(f"  Output collapses:          {len(s['collapsed_turns'])} turns ({s['collapse_rate']:.0%}) -- turns {s['collapsed_turns']}")

@@ -22,7 +22,7 @@ pipeline over a conversation corpus against any OpenAI-compatible model.
   is an easy, structured task. So the decision is **speed and cost**, not accuracy.
 - **Best all-round: `gpt-4.1-nano`** — ~0.5 s/call, ~$0.09 per 1k episodes, native
   structured output, no rate-limit walls.
-- **Cheapest: `deepseek-v4-flash`** — ~$0.05 per 1k episodes thanks to aggressive prompt
+- **Cheapest when measured: `deepseek-v4-flash`** — ~$0.05 per 1k episodes thanks to aggressive prompt
   caching (the repeated system-prompt + schema prefix is ~free), but the slowest of the
   mainstream options.
 - **Fastest: Groq `llama-3.3-70b`** on LPU hardware (~3× nano), but pricier per token and
@@ -47,7 +47,9 @@ reports:
 
 ## Results
 
-Measured June 2026, `--repeats 2` (cold cache unless noted). Latency is provider- and
+**Price change (2026-12-21):** DeepSeek's prices have risen since the June 2026 measurements: at today's off-peak rates its $0.05/1k is somewhere in $0.05-0.11, and peak hours cost double, so it is no longer clearly cheaper than `gpt-4.1-nano`.
+
+Measured June 2026, `--repeats 2` (cold cache unless noted); costs use the prices of that date. Latency is provider- and
 load-dependent; re-run for your own region/tier.
 
 | model | provider | call p50 | ep_avg | ent_rec | fact_rec | cache hit | $/1k ep |
@@ -123,7 +125,7 @@ call repeats the same system prompt and JSON schema.
 | gpt-4.1-nano | $0.025 | $0.10 | $0.40 |
 | gpt-4.1-mini | $0.10 | $0.40 | $1.60 |
 | gpt-4o-mini | $0.075 | $0.15 | $0.60 |
-| deepseek-v4-flash | **$0.0028** | $0.14 | $0.28 |
+| deepseek-flash (alias deepseek-v4-flash), off-peak, 2026-12-21 | **$0.003** | $0.15 | $0.60 |
 | gemini-3.1-flash-lite | $0.025 | $0.25 | **$1.50** |
 | gemini-3.5-flash | $0.15 | $1.50 | $9.00 |
 | gemini-2.5-flash-lite | $0.01 | $0.10 | $0.40 |
@@ -212,7 +214,7 @@ gated behind enterprise *dedicated endpoints*, not the standard API.
 | **Best value** | `gpt-4.1-nano` | nano-class speed, ~$0.10/1k, reliable json_schema |
 | **Best quality** | `gemini-3.1-flash-lite` | same speed, best fact recall (0.90), but ~2× the cost ($0.20/1k, $1.50 output) |
 | **Best open-weight** | `qwen3-next-80b` (via OpenRouter) | 0.85 fact recall, 100% JSON, $0.22/1k; gemini-3.1 tier without Google |
-| **Lowest cost at scale** | `deepseek-v4-flash` | caching makes it cheapest; slower; needs json_object + schema-in-prompt |
+| **Lowest cost at scale** | `gpt-4.1-nano` or `deepseek-v4-flash` | re-measure at current DeepSeek prices (see the price change note); DeepSeek is slower; needs json_object + schema-in-prompt |
 | **Lowest latency** | Groq `llama-3.3-70b` (paid tier) | ~3× faster; pay-to-scale |
 | **Free / private / offline** | local Qwen ~9B (LM Studio / vLLM / Ollama) | $0, no rate limits, same quality; ~8× slower |
 | **All-Google stack** | `gemini-2.5-flash-lite` | cheap; set `thinking_budget: 0`; avoid full Flash for extraction |

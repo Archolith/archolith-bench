@@ -71,7 +71,8 @@ def _add_common_proxy_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--poll-interval", type=float, default=3.0,
                         help="Seconds to wait between proxy turn completion and trace fetch")
     parser.add_argument("--provider", default=None,
-                        help=f"Pricing provider. Available: {', '.join(PRICING_DEFAULTS)}")
+                        help="Pricing provider. Default: the built-in rates for a known --model "
+                             f"(DeepSeek: off-peak). Available: {', '.join(PRICING_DEFAULTS)}")
     parser.add_argument("--pricing-file", type=Path, default=None,
                         help="Path to a JSON file overriding provider pricing rates")
 
@@ -84,10 +85,10 @@ def _add_evidence_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _load_pricing(args: argparse.Namespace) -> PricingModel | None:
-    """Resolve pricing model from --provider, --pricing-file, or neither.
+    """Resolve pricing from --pricing-file, --provider, or a known --model, in that order.
 
-    Returns None when the user supplied no pricing flags (cost columns are
-    omitted and the report caveats accordingly).
+    Returns None for an unknown model with no pricing flag (cost columns are omitted and
+    the report caveats accordingly).
     """
     if args.pricing_file:
         with open(args.pricing_file, encoding="utf-8") as f:
@@ -102,7 +103,7 @@ def _load_pricing(args: argparse.Namespace) -> PricingModel | None:
             sys.exit(1)
         return PRICING_DEFAULTS[provider]
 
-    return None
+    return PRICING_DEFAULTS.get(str(getattr(args, "model", None) or "").lower())
 
 
 def _resolve_menhir_bearer_key() -> str:

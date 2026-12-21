@@ -6,7 +6,14 @@ from dataclasses import dataclass
 
 from archolith_maintenance.token_accounting import count_text_tokens
 
-from archolith_bench.core.pricing import FLEX_RATES_PER_1M, RATES_PER_1M, ModelRates
+from archolith_bench.core.pricing import (
+    FLEX_RATES_PER_1M,
+    PEAK_RATES_PER_1M,
+    RATES_PER_1M,
+    ModelRates,
+    UnknownModelError,
+    rates_for,
+)
 
 
 def estimate_tokens(text: str | None) -> int:
@@ -57,11 +64,13 @@ class PricingModel:
     helper_input: float = 0.0
     helper_output: float = 0.0
     helper_cache_hit: float = 0.0
+    embedding_input: float = 0.0
     input_cache_write: float | None = None
     comment: str = ""
 
 
 _HELPER = RATES_PER_1M["gpt-4.1-mini"]
+_EMBEDDING = RATES_PER_1M["text-embedding-3-small"]  # the proxy's default embedding model
 _FLEX_LUNA = FLEX_RATES_PER_1M["gpt-6-luna"]
 
 
@@ -82,26 +91,33 @@ def _pricing(
         helper_input=_HELPER.input if helper else 0.0,
         helper_output=_HELPER.output if helper else 0.0,
         helper_cache_hit=_HELPER.cached_input if helper else 0.0,
+        embedding_input=_EMBEDDING.input,
         input_cache_write=rates.cache_write if cache_write else None,
         comment=comment,
     )
 
 
 PRICING_DEFAULTS: dict[str, PricingModel] = {
-    "deepseek-v4-flash": _pricing(
-        "deepseek-v4-flash",
-        RATES_PER_1M["deepseek-v4-flash"],
-        helper=True,
-        comment="api-docs.deepseek.com/quick_start/pricing (2026-06-13). "
-                "Helper = gpt-4.1-mini ($0.40/$1.60, cached $0.10).",
-    ),
-    "deepseek-v4-pro": _pricing(
-        "deepseek-v4-pro",
-        RATES_PER_1M["deepseek-v4-pro"],
-        helper=True,
-        comment="api-docs.deepseek.com/quick_start/pricing (2026-06-13). "
-                "Helper = gpt-4.1-mini ($0.40/$1.60, cached $0.10).",
-    ),
+    **{
+        model: _pricing(
+            model,
+            RATES_PER_1M[model],
+            helper=True,
+            comment="Off-peak, api-docs.deepseek.com/quick_start/pricing (2026-12-21). "
+                    "Helper = gpt-4.1-mini ($0.40/$1.60, cached $0.10).",
+        )
+        for model in PEAK_RATES_PER_1M
+    },
+    **{
+        f"{model}-peak": _pricing(
+            f"{model}-peak",
+            rates,
+            helper=True,
+            comment="Peak hours, api-docs.deepseek.com/quick_start/pricing (2026-12-21). "
+                    "Helper = gpt-4.1-mini ($0.40/$1.60, cached $0.10).",
+        )
+        for model, rates in PEAK_RATES_PER_1M.items()
+    },
     "opus-4-8": _pricing(
         "opus-4-8",
         RATES_PER_1M["claude-opus-4-8"],
@@ -247,7 +263,10 @@ def compute_arm_cost(turns: list[dict], pricing: PricingModel) -> ArmCost:
 
 
 def _compute_helper_spend(trace_turn: dict, pricing: PricingModel) -> float:
-    """Sum helper-LLM token costs (extractor / curator / embedding).
+    """Sum helper-model token costs (extractor / curator / background / embedding).
+
+    Extractor calls that name their model are priced at that model's rate; everything
+    else uses the ``helper_*`` rates.
 
     Helper fields are expected to be present only when the archolith-context
     telemetry plan has landed.  Until then this returns 0.0.
@@ -259,15 +278,35 @@ def _compute_helper_spend(trace_turn: dict, pricing: PricingModel) -> float:
     # unset, so this is a no-op until archolith-context emits *_cached_tokens.
     hc = pricing.helper_cache_hit if pricing.helper_cache_hit else hi
     total = 0.0
-    for prefix in ("extractor", "curator", "embedding"):
+    for prefix in ("extractor", "curator", "background"):
         # `or 0`: keys may be present-but-None on direct/cold-start trace turns.
         h_in = trace_turn.get(f"{prefix}_prompt_tokens") or 0
         h_out = trace_turn.get(f"{prefix}_completion_tokens") or 0
         h_cached = trace_turn.get(f"{prefix}_cached_tokens") or 0
-        h_uncached = max(0, h_in - h_cached)
-        total += h_uncached * hi / _PER_M
+        if prefix == "extractor":
+            for call in trace_turn.get("extractor_cache_calls") or []:
+                call_in = call.get("prompt_tokens") or 0
+                call_cached = min(call_in, call.get("cached_tokens") or 0)
+                call_out = call.get("completion_tokens") or 0
+                try:
+                    rates = rates_for(str(call.get("model") or ""))
+                except UnknownModelError:
+                    continue  # stays in the remainder, at the helper rate
+                total += (call_in - call_cached) * rates.input / _PER_M
+                total += call_cached * rates.cached_input / _PER_M
+                total += call_out * rates.output / _PER_M
+                h_in = max(0, h_in - call_in)
+                h_cached = max(0, h_cached - call_cached)
+                h_out = max(0, h_out - call_out)
+        h_cached = min(h_in, h_cached)
+        total += (h_in - h_cached) * hi / _PER_M
         total += h_cached * hc / _PER_M
         total += h_out * ho / _PER_M
+
+    # The proxy reports embedding usage as ``embedding_tokens`` (input only); older imported
+    # traces spell it ``embedding_prompt_tokens``.
+    embedding = trace_turn.get("embedding_tokens") or trace_turn.get("embedding_prompt_tokens") or 0
+    total += embedding * (pricing.embedding_input or hi) / _PER_M
     return total
 
 
