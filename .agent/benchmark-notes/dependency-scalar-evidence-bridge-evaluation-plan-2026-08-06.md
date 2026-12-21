@@ -1,5 +1,8 @@
 # Dependency Scalar Evidence Bridge Evaluation Plan
 
+> **Status note, 2026-12-21:** The fixture is now `archolith_bench/structured_state/scalar_research/fixtures/dependency_evidence_bridge_ops_v1.json`.
+> The fixture SHA below is over the canonical JSON of its `cases`, not the file bytes, and still matches.
+
 **Status:** DESIGN/RESEARCH
 **Date:** 2026-08-06
 

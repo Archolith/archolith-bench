@@ -1,5 +1,9 @@
 # Oracle pipeline (menhir R4-R7) — benchmark-local implementation + DEMO run
 
+> **Status note, 2026-12-21:** The package is now `archolith_bench/retrieval/oracle/`. The bench-local oracles, executor and log-space
+> combiner described below were replaced by Menhir's own; only the weighted-sum control (`baseline.py`) is
+> still bench code. Current design: the package `README.md`.
+
 **Date:** 2026-06-28
 **Status:** bench-first scaffold landed. **DEMO-fixture numbers only — NOT headline numbers, NOT the
 benchmark fixture.** Per `HEADLINE-NUMBERS.md` policy, fixture data demonstrates the harness, it does

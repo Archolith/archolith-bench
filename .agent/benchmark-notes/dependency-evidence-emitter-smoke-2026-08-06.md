@@ -1,5 +1,8 @@
 # Bench dependency-evidence emitter smoke slice
 
+> **Status note, 2026-12-21:** The module is now `archolith_bench.structured_state.scalar_research.dependency_evidence_spacy`, and
+> the smoke labels are in that package's `fixtures/dependency_evidence_smoke_v1.json`.
+
 **Status:** DESIGN/RESEARCH — pinned syntax adapter plus converter; not a Menhir rule
 
 `archolith_bench.dependency_evidence_spacy` is a Bench-only converter over a bounded parsed-

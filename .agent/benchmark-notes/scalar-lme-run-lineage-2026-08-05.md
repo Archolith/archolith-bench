@@ -1,5 +1,9 @@
 # Scalar LME run lineage — 2026-08-05
 
+> **Status note, 2026-12-21:** The KU runs and their ledger moved to the private `archolith-fixtures` repo: read
+> `results/lme-ku-buildout/<run>` below as `archolith-fixtures/results/ku/<run>`. The large run files are
+> local only.
+
 ## 2026-08-09 canonical update
 
 `scalar-event-activity-ku78-v6-20260809` is now the best canonical KU78 result at
@@ -22,7 +26,7 @@ production changes.
 This updates the canonical comparison point; it does not turn the result into an approved launch
 headline or establish a scalar-only causal effect. The exact campaign record, per-item outcomes,
 settings, infrastructure, and artifact hashes are in
-[`results/lme-ku-buildout/LEDGER.md`](../../results/lme-ku-buildout/LEDGER.md).
+`archolith-fixtures/results/ku/LEDGER.md`.
 
 ## Correction and decision
 
@@ -74,7 +78,7 @@ ladder.
 
 ## Remaining eight in the targeted run
 
-The targeted run's [REVIEW.md](../../results/lme-ku-buildout/scalar-write-repair-targeted-v1-20260730/REVIEW.md)
+The targeted run's `REVIEW.md`
 found no clean judge false negative among the eight failures. `lme-26bdc477` is borderline: it
 contains the correct total but adds a contradictory breakdown.
 

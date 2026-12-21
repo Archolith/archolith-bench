@@ -1,5 +1,10 @@
 # Facet retrieval (menhir R2) — benchmark-local implementation + DEMO run
 
+> **Status note, 2026-12-21:** The package is now `archolith_bench/retrieval/facet/`, with its fixtures inside it. The bench-local
+> facet index, reranker and derivation described below were replaced by Menhir's own (`menhir.domain.facets`,
+> `menhir.domain.facet_derivation`), and condition D was removed. Current design: the package `README.md`.
+> The owner plan is archived at `menhir/.agent/archive/plans/r2-facet-candidate-generation.md`.
+
 **Date:** 2026-06-27
 **Status:** bench-first scaffold landed. **DEMO-fixture numbers only — NOT headline numbers, NOT the
 benchmark fixture.** Per `HEADLINE-NUMBERS.md` policy, fixture data demonstrates the harness, it does

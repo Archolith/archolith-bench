@@ -37,7 +37,8 @@ recognition is reported as `not_measured_gold_locator_supplied`; role and operat
 classification remain `not_measured`. Outputs refuse overwrite and create parent directories.
 
 The authoritative r2 execution is recorded in
-`results/dependency-scalar-bridge/phase-a-v1-20260806-r2/report.{json,md}` for fixture SHA
+`results/dependency-scalar-bridge/phase-a-v1-20260806-r2/report.{json,md}` for fixture SHA (over the
+canonical JSON of its `cases`, not the file bytes)
 `bde118508cf55c94bbd10fc88fbc625a0f465859a545f3ca79deb391a25ba57b`: 48 cases, 5/6 supported
 identities/provenance exact, 0/14 unsupported composed, 0/28 false-current, 45/45 evidence
 provenance, 45/45 bridge provenance, 179/192 cue exact, and edges 135 TP / 180 predicted / 144

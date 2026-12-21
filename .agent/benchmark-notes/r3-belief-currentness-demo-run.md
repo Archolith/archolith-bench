@@ -1,5 +1,8 @@
 # R3 belief-currentness ladder — DEMO run
 
+> **Status note, 2026-12-21:** The package is now `archolith_bench/belief_time/r3/`, with its fixtures inside it; see its `README.md`
+> for the current sub-ladders.
+
 **Date:** 2026-06-28 · **Fixture:** `fixtures/r3_ce_willow.json` (5 belief items, intent=current)
 **Driver:** `scripts/run_r3_bench.py` · **Consumes:** menhir `domain/belief` (real policy, not reimplemented)
 
@@ -198,8 +201,6 @@ All belief-layer.md rungs are now built and bench-graduating: B (temporal) · C/
 7 real currentness fixture families. Still owed: Git/structure stale-evidence wiring (Rung
 2 of the belief-layer internal ladder — feed FILE_CHANGED/SYMBOL_CHANGED from real git into
 BeliefEvidence) and, gated on ctharvey label confirmation, production recall wiring.
-- B (temporal metadata) + E/F (exhaustion penalty / bounded structural expansion) rungs.
-- ctharvey confirmation of gold labels; then production-recall wiring (still gated).
 
 Artifacts: `results/r3_floor_retroactive.json`, `results/r3_rename_wrong_scope.json`,
 `results/r3_floor_history.json` (gitignored).

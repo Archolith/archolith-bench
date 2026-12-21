@@ -1,5 +1,10 @@
 # Menhir suburbs ingestion fixture — first live run
 
+> **Status note, 2026-12-21:** Menhir commit `d0e9f915` (2026-07-27) fixed the extraction failure. The 2026-09-12
+> disposition in `../archive/wrapups/WRAPUP-2026-07-16-archolith-bench-lme-suburbs-fixture.md` closed this on the
+> strength of a 2026-09-09 ingest (23 ready, 0 failed). No passing rerun of this exact fixture is recorded: both
+> saved verifications (v1 and v2, 2026-07-16) are red.
+
 **Date:** 2026-07-16
 **Status:** RED — do not start a full fresh LongMemEval rebuild yet
 **Menhir anchor:** `c949dfa5e87ba70e1d3a498f81b89b6af77c3980`

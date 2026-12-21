@@ -1,5 +1,9 @@
 # Compositional scalar generic panel — 2026-08-05
 
+> **Status note, 2026-12-21:** The analyzer was removed from `main` on 2026-11-28 (`ca8aafe`, #96) and the fixture was
+> archived the same day (tag `archive/reorg-step5-2026-11-28`). The result below is history and cannot be
+> rerun from `main`; check out `ca8aafe^` for the code.
+
 This note records the first offline result from
 `fixtures/compositional_scalar_generic_v1.json`. The fixture is non-LME and independently labeled;
 it does not reuse LongMemEval task IDs, answer text, or LLM proposals.

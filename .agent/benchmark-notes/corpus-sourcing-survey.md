@@ -1,5 +1,9 @@
 # Corpus sourcing survey — can a public dataset feed the R1/R2 data phase?
 
+> **Status note, 2026-12-21:** The R1 ladder this survey served was retired on 2026-11-29 (`archolith_bench/retrieval/r1/README.md`),
+> so the R1 action below no longer applies. The R2 draft fixture is now
+> `archolith_bench/retrieval/facet/fixtures/facet_r2_draft.json`. The corpus comparison is as of 2026-07-05.
+
 _2026-07-05. Companion to `../archive/benchmark-notes/r1-dummy-gold-run.md` (R1 gold) and `lme-score-campaign.md`
 (LongMemEval). Question: is there an off-the-shelf internet corpus that qualifies for the
 corpus-gated half of R1 `hybrid_alpha` tuning and R2 facet graduation — or must we author it?_

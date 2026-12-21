@@ -1,5 +1,9 @@
 # IntentOracle benchmark — demo run notes
 
+> **Status note, 2026-12-21:** Menhir's `default_oracles()` now includes `IntentOracle`, so the integration item under "Open" is done.
+> The package is now `archolith_bench/retrieval/intent/` and runs Menhir's real classifier, affinity matrix
+> and oracle; see its `README.md`.
+
 **Date:** 2026-06-29 · **Rung:** menhir IntentOracle (Phase 4 of `menhir-intent-oracle-plan.md`)
 **Package:** `archolith_bench/intent/` · **Fixture:** `fixtures/intent_floor_corpus.json`
 **Run:** `python scripts/run_intent_bench.py` -> `results/intent_run.json` (gitignored)

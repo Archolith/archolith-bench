@@ -1,7 +1,10 @@
 # archolith-bench Launch Readiness Tracker
 
 Date: 2026-06-19
-Status: Imminent pre-launch, not launched
+Status: Checklist from 2026-06-19 (Menhir row updated 2026-07-15); items not re-verified since
+Status note, 2026-12-21: the repository is public at version 0.4.0 and `HEADLINE-NUMBERS.md` still has no active
+numbers. The default benchmark model is now `gpt-6-luna`, not the `gpt-4o-mini` named below. Re-check each open
+item before relying on it.
 Release posture: fix only Critical and High issues before public release; defer polish unless it blocks trust or installability.
 
 ## Launch Sequencing (decided 2026-06-19)

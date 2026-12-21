@@ -1,5 +1,9 @@
 # Facet R2 gate (b) — anchor-noise + hygiene sweep
 
+> **Status note, 2026-12-21:** The verdict stands. `anchor_noise.py` is now in `archolith_bench/retrieval/facet/`,
+> `_measure_anchor_quality.py` is in `menhir/scripts/`, and the two `scripts/_gate_*` sweeps are kept only
+> at tag `archive/reorg-step5-2026-11-28`.
+
 **Date:** 2026-07-06. **Question:** does FACET-as-reranker survive REAL anchor quality?
 Menhir's `hybrid` facet mode reads structural facets (file/symbol) from the graph as a
 *gold stand-in* — it assumes `ANCHORED_TO`/`DEFINES` anchors are correct. Gate (b) tests

@@ -1,7 +1,10 @@
 # LongMemEval score campaign — what we've tried
 
+> **Status note, 2026-12-21:** This stops at the July and early August 2026 runs. Later scores are in the run ledger,
+> `archolith-fixtures/results/ku/LEDGER.md` (private repo).
+
 _Last updated 2026-07-02. Framework: `scripts/longmemeval/` (`lme.sh`). Plan of record:
-`menhir-frontier/.agent/plans/anecdotal-recall-oracle-ladder.md`._
+`menhir/.agent/reference/anecdotal-recall-oracle-ladder.md`._
 
 Our LongMemEval work has moved through **retrieval → diagnosis → brief construction**, and
 the honest headline is that the biggest gains came from fixing measurement bugs, not from
@@ -68,8 +71,7 @@ The hardest slice (multi-session counting — "how many bikes" → 4) is being t
 write/consolidation time**, not at read time: maintain quantitative state (stated running totals
 as supersedable `(subject, measure) → value` facts; event-log folds for un-stated totals) so the
 answer is a lookup, not a fuzzy count. Rationale, failure-mode census, and the first test:
-**`menhir-frontier/.agent/plans/aggregation-as-consolidation.md`**. (Research docs incoming will
-steer specifics.)
+`menhir/.agent/archive/plans/aggregation-as-consolidation.md`.
 
 ## Measurement checkpoint: scalar spend attribution (2026-08-05)
 

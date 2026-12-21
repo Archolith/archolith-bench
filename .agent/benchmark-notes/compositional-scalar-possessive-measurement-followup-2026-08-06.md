@@ -1,5 +1,8 @@
 # Compositional scalar possessive-measurement follow-up — 2026-08-06
 
+> **Status note, 2026-12-21:** The panel analyzer was removed from `main` on 2026-11-28 (`ca8aafe`, #96) and its fixture
+> archived (tag `archive/reorg-step5-2026-11-28`). "Unchanged panel" describes the 2026-08-06 replay only.
+
 This note records a replay of the unchanged independent non-LME panel after a narrow, generic
 Menhir grammar repair. It supplements rather than replaces
 `compositional-scalar-generic-panel-2026-08-05.md`; that first 11/12 result remains the historical
