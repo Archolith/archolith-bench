@@ -493,3 +493,558 @@ def test_proxy_arm_cost_includes_helper_and_background_spend(
     assert summary["helper_cost"] == pytest.approx(0.82, abs=1e-6)
     # a proxy restarted before the resume has lost the earlier background passes
     assert summary["helper_cost_complete"] is not resumed
+
+
+# ---------------------------------------------------------------------------
+# Append-epoch arm: the guarded proxy request runs before the direct baseline
+# ---------------------------------------------------------------------------
+
+
+def test_append_epoch_drift_aborts_before_any_paid_turn_call(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import json
+
+    from archolith_bench.core.cache_drift import CacheDriftDetected
+
+    calls: list[tuple[str, bool]] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        calls.append((base_url, kwargs.get("cache_drift_guard", False)))
+        return "[ERROR 409] cache prefix drift", 1.0, {}
+
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(
+        proxy,
+        "snapshot_proxy_config",
+        lambda *args, **kwargs: {"filter_enabled": True},
+    )
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
+    monkeypatch.setattr(proxy, "_wait_for_new_trace_turn", lambda *args, **kwargs: {
+        "turn_id": "drift-turn",
+        "request_timestamp": proxy.time.time(),
+        "upstream_status": 409,
+        "assembly_mode": "passthrough",
+        "context_epoch_id": "epoch-id",
+        "context_epoch_version": 2,
+        "cache_drift_attempts": [{
+            "attempt": "initial",
+            "status": "drift",
+            "first_drift_path": "messages[1].content",
+            "change_kind": "changed",
+            "previous_size": 10,
+            "current_size": 11,
+        }],
+    })
+
+    with pytest.raises(CacheDriftDetected) as caught:
+        proxy.run_benchmark(
+            _scenario(["first turn"]),
+            "proxy_plus_filter_append_epoch",
+            proxy_url="http://proxy.test/v1",
+            direct_url="http://direct.test/v1",
+            model="deepseek-chat",
+            output_dir=tmp_path,
+            api_key="test-key",
+            run_probes=False,
+            run_restart=False,
+        )
+
+    # Only the guarded proxy request was attempted. The proxy's 409 means it
+    # stopped before provider dispatch, and the direct comparison was deferred.
+    assert calls == [("http://proxy.test/v1", True)]
+    artifact = json.loads(caught.value.artifact_path.read_text(encoding="utf-8"))
+    assert artifact["provider_dispatch_blocked"] is True
+    assert artifact["turn_id"] == "drift-turn"
+    assert artifact["failure"]["first_drift_path"] == "messages[1].content"
+
+
+def test_append_epoch_provider_cache_failure_stops_before_direct_comparison(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import json
+
+    from archolith_bench.core.cache_drift import CacheDriftDetected
+
+    calls: list[tuple[str, bool]] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        calls.append((base_url, kwargs.get("cache_drift_guard", False)))
+        return "A complete benchmark response.", 1.0, {
+            "prompt_tokens": 2112,
+            "completion_tokens": 80,
+        }
+
+    traces = iter([
+        {
+            "turn_id": "turn-1",
+            "upstream_status": 200,
+            "cache_hit_tokens": 0,
+            "cache_miss_tokens": 2112,
+            "cache_drift_attempts": [{
+                "attempt": "initial",
+                "status": "cold_start",
+                "message_count": 3,
+            }],
+        },
+        {
+            "turn_id": "turn-2",
+            "upstream_status": 200,
+            "cache_hit_tokens": 0,
+            "cache_miss_tokens": 2112,
+            "cache_drift_attempts": [{
+                "attempt": "initial",
+                "status": "append_only",
+                "stable_prefix_messages": 3,
+                "appended_messages": 2,
+            }],
+        },
+    ])
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(
+        proxy,
+        "snapshot_proxy_config",
+        lambda *args, **kwargs: {"filter_enabled": True},
+    )
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
+    monkeypatch.setattr(
+        proxy,
+        "_wait_for_new_trace_turn",
+        lambda *args, **kwargs: next(traces),
+    )
+
+    with pytest.raises(CacheDriftDetected) as caught:
+        proxy.run_benchmark(
+            _scenario(["first turn", "second turn"]),
+            "proxy_plus_filter_append_epoch",
+            proxy_url="http://proxy.test/v1",
+            direct_url="http://direct.test/v1",
+            model="deepseek-chat",
+            output_dir=tmp_path,
+            api_key="test-key",
+            run_probes=False,
+            run_restart=False,
+        )
+
+    # Turn 1 completes its pair. Turn 2 stops immediately after its arm result;
+    # no direct comparison is made once zero realized reuse is known.
+    assert calls == [
+        ("http://proxy.test/v1", True),
+        ("http://direct.test/v1", False),
+        ("http://proxy.test/v1", True),
+    ]
+    artifact = json.loads(caught.value.artifact_path.read_text(encoding="utf-8"))
+    assert artifact["turn"] == 2
+    assert artifact["failure"]["status"] == "provider_cache_under_reuse"
+    assert artifact["failure"]["reuse_realization"] == 0.0
+
+
+def test_append_epoch_happy_path_guards_only_the_proxy_calls(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    calls: list[tuple[str, bool]] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        calls.append((base_url, kwargs.get("cache_drift_guard", False)))
+        return "A complete benchmark response.", 1.0, {
+            "prompt_tokens": 2112,
+            "completion_tokens": 80,
+        }
+
+    traces = iter([
+        {
+            "turn_id": "turn-1",
+            "upstream_status": 200,
+            "cache_hit_tokens": 0,
+            "cache_miss_tokens": 2112,
+            "cache_drift_attempts": [{
+                "attempt": "initial",
+                "status": "cold_start",
+                "message_count": 3,
+            }],
+        },
+        {
+            "turn_id": "turn-2",
+            "upstream_status": 200,
+            "cache_hit_tokens": 2048,
+            "cache_miss_tokens": 64,
+            "cache_drift_attempts": [{
+                "attempt": "initial",
+                "status": "append_only",
+                "stable_prefix_messages": 3,
+                "appended_messages": 2,
+            }],
+        },
+    ])
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(
+        proxy,
+        "snapshot_proxy_config",
+        lambda *args, **kwargs: {"filter_enabled": True},
+    )
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
+    monkeypatch.setattr(
+        proxy,
+        "_wait_for_new_trace_turn",
+        lambda *args, **kwargs: next(traces),
+    )
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn", "second turn"]),
+        "proxy_plus_filter_append_epoch",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="deepseek-chat",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    # Each turn sends the guarded proxy request first, then the direct baseline.
+    assert calls == [
+        ("http://proxy.test/v1", True),
+        ("http://direct.test/v1", False),
+        ("http://proxy.test/v1", True),
+        ("http://direct.test/v1", False),
+    ]
+    assert data["turns_run"] == 2
+    assert data["aborted"] is False
+    assert data["cache_drift_audit"]["verdict"] == "CLEAN"
+    assert data["cache_drift_audit"]["audited_turns"] == 2
+    assert data["cache_drift_audit"]["drift_turns"] == []
+    assert data["cache_drift_audit"]["cache_reuse_enforced_turns"] == [2]
+
+
+def test_append_epoch_guard_header_is_sent_only_on_proxy_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from archolith_bench.core.api import send_chat
+
+    captured: list[tuple[str, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append((str(request.url), dict(request.headers)))
+        return httpx.Response(200, json={
+            "choices": [{"message": {"role": "assistant", "content": "answer"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 2},
+        })
+
+    messages = [{"role": "user", "content": "turn"}]
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        send_chat(
+            client, "http://proxy.test/v1", "k", messages, "m",
+            cache_drift_guard=True,
+        )
+        send_chat(client, "http://direct.test/v1", "k", messages, "m")
+
+    assert captured[0][0].startswith("http://proxy.test/v1")
+    assert captured[0][1].get("x-bench-cache-drift-guard") == "1"
+    assert captured[1][0].startswith("http://direct.test/v1")
+    assert "x-bench-cache-drift-guard" not in captured[1][1]
+
+
+def test_proxy_plus_filter_arm_still_sends_direct_first_without_the_guard(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    calls: list[tuple[str, bool]] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        calls.append((base_url, kwargs.get("cache_drift_guard", False)))
+        return "A complete benchmark response.", 1.0, {
+            "prompt_tokens": 2112,
+            "completion_tokens": 80,
+        }
+
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(
+        proxy,
+        "snapshot_proxy_config",
+        lambda *args, **kwargs: {"filter_enabled": True},
+    )
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
+    monkeypatch.setattr(proxy, "_wait_for_new_trace_turn", lambda *args, **kwargs: {
+        "turn_id": "turn-1",
+        "upstream_status": 200,
+        "cache_hit_tokens": 0,
+        "cache_miss_tokens": 2112,
+        "cache_drift_attempts": [{
+            "attempt": "initial",
+            "status": "cold_start",
+            "message_count": 3,
+        }],
+    })
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn"]),
+        "proxy_plus_filter",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="deepseek-chat",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    # The unguarded arm keeps the direct baseline first and never asks the
+    # proxy to reject a drifted prefix.
+    assert calls == [
+        ("http://direct.test/v1", False),
+        ("http://proxy.test/v1", False),
+    ]
+    assert data["turns_run"] == 1
+    assert data["cache_drift_audit"]["verdict"] == "CLEAN"
+
+
+# ---------------------------------------------------------------------------
+# Dual-lane wiring: checkpointed aborts, per-turn trace lists, helper fields
+# ---------------------------------------------------------------------------
+
+
+def _patch_append_epoch_run(
+    monkeypatch: pytest.MonkeyPatch,
+    traces: list[dict],
+    *,
+    prompt_tokens: int = 3000,
+) -> list[tuple[str, bool]]:
+    """Offline append-epoch run: guarded proxy call first, then the direct baseline."""
+    calls: list[tuple[str, bool]] = []
+
+    def fake_send_chat(client, base_url, api_key, messages, model, **kwargs):
+        calls.append((base_url, kwargs.get("cache_drift_guard", False)))
+        return "A complete benchmark response.", 1.0, {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": 80,
+        }
+
+    remaining = iter(traces)
+    monkeypatch.setattr(proxy, "send_chat", fake_send_chat)
+    monkeypatch.setattr(
+        proxy,
+        "snapshot_proxy_config",
+        lambda *args, **kwargs: {"filter_enabled": True},
+    )
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
+    monkeypatch.setattr(
+        proxy,
+        "_wait_for_new_trace_turn",
+        lambda *args, **kwargs: next(remaining),
+    )
+    return calls
+
+
+def _append_epoch_trace(turn_id: str, *, cache_hit: int, cache_miss: int, status: str) -> dict:
+    return {
+        "turn_id": turn_id,
+        "upstream_status": 200,
+        "cache_hit_tokens": cache_hit,
+        "cache_miss_tokens": cache_miss,
+        "cache_drift_attempts": [{
+            "attempt": "initial",
+            "status": status,
+            "stable_prefix_messages": 3,
+            "appended_messages": 2,
+        }],
+    }
+
+
+def test_append_epoch_abort_on_turn_two_checkpoints_exactly_turn_one(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import json
+
+    from archolith_bench.context_proxy.checkpoints import load_checkpoint
+    from archolith_bench.core.cache_drift import CacheDriftDetected
+
+    calls = _patch_append_epoch_run(monkeypatch, [
+        _append_epoch_trace("turn-1", cache_hit=0, cache_miss=3000, status="cold_start"),
+        _append_epoch_trace("turn-2", cache_hit=0, cache_miss=3000, status="append_only"),
+    ])
+
+    with pytest.raises(CacheDriftDetected) as caught:
+        proxy.run_benchmark(
+            _scenario(["first turn", "second turn"]),
+            "proxy_plus_filter_append_epoch",
+            proxy_url="http://proxy.test/v1",
+            direct_url="http://direct.test/v1",
+            model="deepseek-chat",
+            output_dir=tmp_path,
+            api_key="test-key",
+            run_probes=False,
+            run_restart=False,
+        )
+
+    # Turn 1 completes its pair; turn 2 aborts after its guarded proxy call and
+    # before its direct comparison.
+    assert calls == [
+        ("http://proxy.test/v1", True),
+        ("http://direct.test/v1", False),
+        ("http://proxy.test/v1", True),
+    ]
+    ckpt = checkpoint_path(tmp_path, "unit", "proxy_plus_filter_append_epoch", None)
+    assert ckpt.exists()
+    saved = load_checkpoint(ckpt)
+    assert saved is not None
+    assert [result["turn"] for result in saved["results"]] == [1]
+    assert saved["results"][0]["arm"]["input_tokens"] == 3000
+    assert saved["results"][0]["trace"]["turn_id"] == "turn-1"
+    artifact = json.loads(caught.value.artifact_path.read_text(encoding="utf-8"))
+    assert artifact["turn"] == 2
+    assert artifact["failure"]["status"] == "provider_cache_under_reuse"
+
+
+def test_append_epoch_resume_enforces_reuse_against_turn_one_prompt_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import json
+
+    from archolith_bench.core.cache_drift import CacheDriftDetected
+
+    calls = _patch_append_epoch_run(monkeypatch, [
+        _append_epoch_trace("turn-2", cache_hit=64, cache_miss=2936, status="append_only"),
+    ])
+    ckpt = checkpoint_path(tmp_path, "unit", "proxy_plus_filter_append_epoch", None)
+    save_checkpoint(
+        ckpt,
+        "unit",
+        "proxy_plus_filter_append_epoch",
+        None,
+        [{
+            "turn": 1,
+            "user_msg_preview": "first turn",
+            "user_msg": "first turn",
+            "direct": {"input_tokens": 3000, "output_tokens": 80},
+            "arm": {"input_tokens": 3000, "output_tokens": 80},
+            "trace": {"turn": 1, "turn_id": "turn-1", "cache_drift_attempts": []},
+            "continuity": {},
+        }],
+        [],
+        [{"role": "system", "content": "You are testing."}, {"role": "user", "content": "first turn"}],
+        [{"role": "system", "content": "You are testing."}, {"role": "user", "content": "first turn"}],
+        "session-1",
+    )
+
+    with pytest.raises(CacheDriftDetected) as caught:
+        proxy.run_benchmark(
+            _scenario(["first turn", "second turn"]),
+            "proxy_plus_filter_append_epoch",
+            proxy_url="http://proxy.test/v1",
+            direct_url="http://direct.test/v1",
+            model="deepseek-chat",
+            output_dir=tmp_path,
+            resume=True,
+            api_key="test-key",
+            run_probes=False,
+            run_restart=False,
+        )
+
+    # The resumed run starts at turn 2 and compares its provider cache reuse
+    # against the checkpointed turn 1 prompt size (3000 tokens).
+    assert calls == [("http://proxy.test/v1", True)]
+    artifact = json.loads(caught.value.artifact_path.read_text(encoding="utf-8"))
+    assert artifact["turn"] == 2
+    assert artifact["failure"]["status"] == "provider_cache_under_reuse"
+    assert artifact["failure"]["previous_prompt_tokens"] == 3000
+    assert artifact["failure"]["reuse_realization"] == pytest.approx(64 / 2944, abs=1e-4)
+    assert "provider cache telemetry" in str(caught.value)
+
+
+def test_cache_drift_attempts_lists_are_not_shared_between_turns(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    # Raw traces without the key: each narrowed trace must get its own list.
+    _patch_append_epoch_run(monkeypatch, [
+        {"turn_id": "turn-1", "upstream_status": 200},
+        {"turn_id": "turn-2", "upstream_status": 200},
+    ])
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn", "second turn"]),
+        "proxy_plus_filter_append_epoch",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="deepseek-chat",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    first = data["turns"][0]["trace"]["cache_drift_attempts"]
+    second = data["turns"][1]["trace"]["cache_drift_attempts"]
+    assert first == []
+    assert second == []
+    assert first is not second
+    first.append({"attempt": "initial", "status": "drift"})
+    assert second == []
+
+
+def test_dual_lane_turn_keeps_helper_cost_trace_fields(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    _patch_offline_dependencies(monkeypatch)
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: {"turns": []})
+    monkeypatch.setattr(proxy, "_wait_for_new_trace_turn", lambda *args, **kwargs: {
+        "turn_id": "turn-1",
+        "upstream_status": 200,
+        "assembly_mode": "curator",
+        "extractor_prompt_tokens": 1200,
+        "extractor_llm_calls": 3,
+        "embedding_tokens": 400,
+        "context_block_mode": "auto",
+        "context_block_delivered": True,
+        "relevant_context_delivered": True,
+        "relevant_context_chars": 512,
+        "history_shaped": True,
+        "history_shape_reason": "append_only",
+        "cache_drift_attempts": [{
+            "attempt": "initial",
+            "status": "cold_start",
+            "message_count": 3,
+        }],
+    })
+
+    data = proxy.run_benchmark(
+        _scenario(["first turn"]),
+        "proxy_plus_filter_dual_lane",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="deepseek-chat",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+    )
+
+    trace = data["turns"][0]["trace"]
+    # Helper-cost fields from _helper_trace_fields survive the dual-lane narrowing.
+    assert trace["helper_telemetry_available"] is True
+    assert trace["extractor_llm_calls"] == 3
+    assert trace["extractor_prompt_tokens"] == 1200
+    assert trace["embedding_tokens"] == 400
+    assert trace["extractor_cache_calls"] == []
+    # ...alongside the dual-lane evidence keys.
+    assert trace["context_block_mode"] == "auto"
+    assert trace["context_block_delivered"] is True
+    assert trace["relevant_context_delivered"] is True
+    assert trace["relevant_context_chars"] == 512
+    assert trace["history_shaped"] is True
+    assert trace["history_shape_reason"] == "append_only"
+    assert trace["cache_drift_attempts"] == [{
+        "attempt": "initial",
+        "status": "cold_start",
+        "message_count": 3,
+    }]
+    assert data["dual_lane_summary"]["context_block_delivered_turns"] == 1
+    assert data["dual_lane_acceptance"]["verdict"] in {"PASS", "FAIL", "INCONCLUSIVE"}

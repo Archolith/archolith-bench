@@ -6,6 +6,7 @@ import httpx
 from uuid import uuid4
 
 from ..core.api import API_KEY, send_chat
+from ..core.arms import arm_initial_system_messages, arm_session_id
 from ..core.scenario import build_turn_messages
 from .continuity import _COMMAND_RE, _FILE_PATH_RE, _REREAD_PHRASES
 
@@ -18,6 +19,7 @@ def run_restart_bootstrap(
     model: str,
     api_key: str,
     arm_config: dict | None = None,
+    arm_name: str | None = None,
 ) -> dict:
     """Replay a scenario, then start a fresh conversation in the same proxy
     session and score turn_one_orientation_score.
@@ -30,7 +32,20 @@ def run_restart_bootstrap(
     _key = api_key or API_KEY
     system_msg = {"role": "system", "content": scenario.system_prompt}
     history = [system_msg]
-    restart_session_id = f"bench-restart-{scenario.name}-{uuid4().hex[:12]}"
+    # Arm-scoped restart session id (embeds the arm's cache marker); direct
+    # unit callers without arm_name keep the legacy format.
+    if arm_name:
+        restart_session_id = arm_session_id(
+            arm_name, f"{scenario.name}-{uuid4().hex[:12]}", restart=True
+        )
+        # The restart must send the arm's treatment prompt, otherwise the epoch
+        # arm's restart lacks its no-tools instruction.
+        system_msg = arm_initial_system_messages(
+            arm_name, scenario.system_prompt, model,
+        )[1]
+        history = [system_msg]
+    else:
+        restart_session_id = f"bench-restart-{scenario.name}-{uuid4().hex[:12]}"
 
     for i, turn in enumerate(scenario.turns, 1):
         history.extend(build_turn_messages(turn))

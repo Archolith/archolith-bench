@@ -142,7 +142,43 @@ def print_summary(data: dict) -> None:
         print(f"    Decision retention:      {c.get('decision_retention', 0):.1%}")
         print(f"    Verification continuity:  {c.get('verification_continuity', 0):.1%}  (experimental)")
         print(f"    Orientation score:        {c.get('turn_one_orientation_score', 0):.1%}  (experimental)")
+
+    _print_cache_drift_audit(data)
     print()
+
+
+APPEND_EPOCH_ARM = "proxy_plus_filter_append_epoch"
+
+
+def _print_cache_drift_audit(data: dict) -> None:
+    """Print the provider-bound cache drift audit section when it is meaningful.
+
+    A NOT_AUDITED verdict is skipped, except for the append-epoch arm: that arm
+    exists to be audited, so a missing audit is itself a finding.
+    """
+    drift = data.get("cache_drift_audit")
+    if not drift:
+        return
+    verdict = drift.get("verdict")
+    if verdict == "NOT_AUDITED" and data.get("arm") != APPEND_EPOCH_ARM:
+        return
+    print("\n  Provider-Bound Cache Drift Audit:")
+    print(f"    Verdict:                  {verdict}")
+    print(f"    Audited turns:            {drift.get('audited_turns', 0)}")
+    print(f"    Drift turns:              {drift.get('drift_turns', [])}")
+    print(f"    Semantic retries:         {drift.get('semantic_retries', 0)}")
+    print(
+        "    Clean append but 0 cache: "
+        f"{drift.get('zero_cache_despite_clean_append_turns', [])}"
+    )
+    print(
+        "    Reuse enforced (>=2048):  "
+        f"{drift.get('cache_reuse_enforced_turns', [])}"
+    )
+    print(
+        "    Reuse observed (<2048):   "
+        f"{drift.get('cache_reuse_observe_only_turns', [])}"
+    )
 
 
 def print_cross_scenario_summary(all_results: list[dict]) -> None:
