@@ -175,12 +175,12 @@ and trust the headline numbers?
 
 - **Severity:** High (security / trust), mitigated by not being committed
 - **Location:** `.env` (on disk, gitignored via `.gitignore:3`)
-- **Issue:** `.env` contains a real-looking key `sk-d17b…4969`. It is correctly gitignored and
+- **Issue:** `.env` contains a real-looking key `sk-***`. It is correctly gitignored and
   `git ls-files --error-unmatch .env` confirms it is NOT tracked. The risk is operational, not a
   repo leak: the key is committed to the maintainer's disk in a file whose template (`.env.example`)
   invites copying, and a future `git add -f` or bundle could expose it.
 - **Impact:** No current leak to clones, but a single mistake publishes a live DeepSeek key.
-- **Evidence:** `.env` contents (masked) show `UPSTREAM_API_KEY=sk-d17b***4969`; `.gitignore:3` lists
+- **Evidence:** `.env` contents (masked) show `UPSTREAM_API_KEY=sk-***`; `.gitignore:3` lists
   `.env`; `git ls-files` does not include it.
 - **Suggested fix:** Rotate the key before launch regardless, and consider a pre-commit hook that
   blocks `sk-` patterns. Keep `.env` gitignored (already is).
