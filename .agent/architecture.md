@@ -220,12 +220,13 @@ Argparse-based entry point. Subcommands: the suites `proxy`, `filter`, `stack`, 
 
 ### Experiment Arms (`core/arms.py`)
 
-Six named experiment arms defined in `ARM_DEFINITIONS` dict. Each arm specifies:
+Eight named experiment arms defined in `ARM_DEFINITIONS` dict. Each arm specifies:
 - `filter_enabled` — whether to apply archolith-filter preprocessing
 - `proxy_enabled` — whether to route through the archolith proxy
 - `config_overrides` — dict of proxy `/admin/config` overrides
+- optional `unsupported`, `cache_marker` and `no_tools_instruction` keys
 
-Four arms are in the "proxy family" (`proxy_enabled=True`): `proxy_only`, `proxy_plus_filter`, `proxy_typed_state`, `proxy_state_snippets`.
+Six arms are in the "proxy family" (`proxy_enabled=True`): `proxy_only`, `proxy_plus_filter`, `proxy_typed_state`, `proxy_state_snippets`, `proxy_plus_filter_dual_lane`, `proxy_plus_filter_append_epoch`.
 
 ### API Helpers (`core/api.py`)
 

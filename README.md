@@ -200,10 +200,39 @@ The audit source repo is `../archolith-mcp-audit`; its Python import package is 
 | `proxy_plus_filter` | on | on (filter as engine) | Full-stack experimental arm |
 | `proxy_typed_state` | on | on + typed work state | Typed state continuity (not runnable: the proxy no longer has `assembly_mode`) |
 | `proxy_state_snippets` | on | on + snippet injection | Snippet continuity (not runnable: the proxy no longer has `assembly_mode`) |
+| `proxy_plus_filter_dual_lane` | on | on + dual-lane delivery | Dual-lane Phase 4 |
+| `proxy_plus_filter_append_epoch` | on | on + append-only epochs | Epoch Phase 5 |
 
 Start the proxy with `FILTER_ENABLED=true` for any arm whose Filter column is on, and for `stack`. The bench
 checks this before the first paid call, and switches the filter off for `proxy_only` and back on afterwards.
 That changes the whole proxy, so run one benchmark per proxy at a time.
+
+The `proxy_plus_filter_dual_lane` arm sends its overrides per-session via
+`X-Session-Config` (`context_block_mode=auto`, `turn_relevant_context_enabled=true`,
+`history_shaping_enabled=true`, `assembler_freeze_prefix=false`,
+`assembler_append_only=false`). Because `filter_enabled` is denylisted in session
+config, the proxy process itself must be started with `FILTER_ENABLED=true`; the
+run's preflight reads `GET /admin/config` and aborts before any paid calls if the
+ambient treatment mismatches.
+
+The `proxy_plus_filter_append_epoch` arm sends its overrides per-session too
+(`append_only_epochs_enabled=true`, `context_block_mode=auto`,
+`turn_relevant_context_enabled=true`, `history_shaping_enabled=false`,
+`context_epoch_max_prompt_tokens=60000`, `context_capsule_max_tokens=512`,
+`context_epoch_stale_fraction=0.35`, `assembler_freeze_prefix=false`,
+`assembler_append_only=false`). It sends the guarded proxy call first, with
+`X-Bench-Cache-Drift-Guard: 1`, and only then the direct comparison. The run stops
+with a `cache_drift_failure_*.json` diagnostic if the prompt prefix changed, or if,
+above 2048 previous prompt tokens, less than 90% of the expected cacheable prefix
+came from the provider cache.
+
+Read-only preflight check: performs only a local `GET /admin/config` against the
+proxy and raises `ArmPreflightError` if the ambient treatment mismatches. No chat
+requests are sent and the upstream API is never contacted:
+
+```bash
+python -c "import httpx; from archolith_bench.core.api import snapshot_proxy_config, verify_arm_treatment; from archolith_bench.core.arms import ARMS; c=httpx.Client(); verify_arm_treatment(c, 'http://localhost:9800/v1', 'proxy_plus_filter_dual_lane', ARMS['proxy_plus_filter_dual_lane'], effective_config=snapshot_proxy_config(c, 'http://localhost:9800/v1')); print('preflight OK')"
+```
 
 ## Configuration
 

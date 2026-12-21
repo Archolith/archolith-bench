@@ -746,6 +746,7 @@ def main(argv: list[str] | None = None) -> None:
 def _run_proxy(args: argparse.Namespace) -> None:
     from .context_proxy.proxy import run_benchmark, run_experiment
     from .core.api import ArmPreflightError, filter_setting_for_arm, verify_arms_runnable
+    from .core.cache_drift import CacheDriftDetected
 
     if args.list:
         print("Available scenarios:")
@@ -840,7 +841,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
                 run_restart=not args.no_restart,
                 collapse_abort=not args.no_collapse_abort,
             )
-        except ArmPreflightError as e:
+        except (ArmPreflightError, CacheDriftDetected) as e:
             print(f"ABORTED: {e}", file=sys.stderr)
             sys.exit(1)
         experiment_metadata = experiment_result["metadata"]
@@ -896,7 +897,7 @@ def _run_proxy(args: argparse.Namespace) -> None:
                             collapse_abort=not args.no_collapse_abort,
                             poll_interval_s=args.poll_interval,
                         )
-                except ArmPreflightError as e:
+                except (ArmPreflightError, CacheDriftDetected) as e:
                     print(f"ABORTED: {e}", file=sys.stderr)
                     sys.exit(1)
                 print_summary(data)

@@ -235,8 +235,11 @@ Each arm is a dict entry in `ARM_DEFINITIONS`:
 | `filter_enabled` | `bool` | Preprocess with archolith-filter |
 | `proxy_enabled` | `bool` | Route through archolith proxy |
 | `config_overrides` | `dict` | Proxy `/admin/config` overrides |
+| `unsupported` | `str` | Optional. Reason the arm cannot run as configured (e.g. a missing proxy setting); such arms would otherwise duplicate another arm |
+| `cache_marker` | `str` | Optional. Stable per-arm tag embedded in session ids and in paired direct/treatment system messages, so offline evidence attributes traces to this exact arm |
+| `no_tools_instruction` | `str` | Optional. Instruction appended to the system prompt for matching models (DeepSeek), telling the model no tools are available |
 
-Six arms defined:
+Eight arms defined:
 
 | Arm | Filter | Proxy | Assembly Mode |
 |-----|--------|-------|---------------|
@@ -246,8 +249,10 @@ Six arms defined:
 | `proxy_plus_filter` | on | on | filter as engine |
 | `proxy_typed_state` | on | on | typed_state |
 | `proxy_state_snippets` | on | on | state_snippets |
+| `proxy_plus_filter_dual_lane` | on | on | dual-lane delivery |
+| `proxy_plus_filter_append_epoch` | on | on | append-only epochs |
 
-`PROXY_FAMILY_ARMS` is the subset of arms where `proxy_enabled=True`: `proxy_only`, `proxy_plus_filter`, `proxy_typed_state`, `proxy_state_snippets`.
+`PROXY_FAMILY_ARMS` is the subset of arms where `proxy_enabled=True` (six arms): `proxy_only`, `proxy_plus_filter`, `proxy_typed_state`, `proxy_state_snippets`, `proxy_plus_filter_dual_lane`, `proxy_plus_filter_append_epoch`.
 
 ## Industry Benchmark Registry (`core/industry.py`)
 

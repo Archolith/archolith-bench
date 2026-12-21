@@ -1,3 +1,11 @@
+## 2026-12-21 - Dual-lane and append-epoch proxy arms; prompt-cache drift checks
+
+- New arm `proxy_plus_filter_dual_lane`: results gain `dual_lane_summary` and a `dual_lane_acceptance` verdict (PASS, FAIL or INCONCLUSIVE), also listed in the experiment metadata.
+- New arm `proxy_plus_filter_append_epoch`: sends `X-Bench-Cache-Drift-Guard: 1`, so the proxy refuses (409) a request whose cached prefix changed, before it reaches the provider. The proxy call runs before the direct one, and the run stops with a diagnostic file on drift or when the provider reports too little cache reuse. In the second case that turn's proxy call was already paid; its result is not in the checkpoint.
+- Every proxy arm records `cache_drift_audit`. Existing arms keep their order and requests, and never stop on drift.
+- A system message added late in the conversation (`late_system_append`) counts as a failed cache check.
+- Tested offline only, not against a live proxy. Ported from `feat/cache-respecting-context` (six commits, plus the part of 04f816d they need). Tests: `test_cache_drift.py`, `test_cache_drift_display_cli.py`, `test_dual_lane_acceptance.py`, `test_dual_lane_arm.py`, `test_epoch_arm.py`, `test_proxy_run_benchmark.py`, `test_restart.py`, `test_chat_api.py`.
+
 ## 2026-12-21 - Proxy suite counts helper-model spend; current DeepSeek prices
 
 - `total_effective_cost_usd` now includes everything the proxy spends on helper models: extractor and curator tokens (dropped before this), embeddings, and background curator passes. Extractor calls are priced at their own model's rate, embeddings at the text-embedding-3-small rate. Earlier proxy cost totals are too low and not comparable.
@@ -68,8 +76,3 @@ Ported from `feat/cache-respecting-context` (11 commits). Proxy and stack result
 
 - `--recall-trace` asks Menhir for the retrieval trace and stores a compact, content-free copy per item in the checkpoint `recall_trace`: result ranks, per-candidate source/similarity/floor/score/ranks, source-memory ids and cosines. Off by default; it changes no answer and not the checkpoint name.
 - `tests/test_recall_trace.py`.
-
-## 2026-10-25 - Accept verbatim-skipped user episodes in the pairing check
-
-- `_integrity_counts` (`ready_episodes_time_unpaired`): when Menhir's evidence projection already extracted the same text, it marks the client episode READY with substage `verbatim_skipped` and `extraction_skipped_for` set to that projection. Such an episode has no Graphiti episode of its own, so every one counted as unpaired: 512 of 515 READY user episodes in a stopped o500 build. It now passes when the named projection is READY, in the same namespace, with the same `reference_time`. The projection is itself checked for its own Graphiti pairing. On the stopped build the count drops from 512 to 18; those 18 are skips whose projection was still ENRICHING when the build stopped.
-- `tests/test_lme_verbatim_skip_pairing.py`.

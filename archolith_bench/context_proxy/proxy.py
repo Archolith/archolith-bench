@@ -21,7 +21,7 @@ from pathlib import Path
 
 import httpx
 
-from ..core.arms import ARMS, PROXY_FAMILY_ARMS
+from ..core.arms import ARMS, PROXY_FAMILY_ARMS, arm_initial_system_messages, arm_session_id
 from ..core.api import (
     API_KEY,
     filter_setting_for_arm,
@@ -29,11 +29,18 @@ from ..core.api import (
     render_response,
     response_finish_reason,
     response_has_tool_calls,
+    response_provider_metadata,
     response_tool_calls,
     send_chat,
     set_proxy_budget,
     snapshot_proxy_config,
     verify_arm_treatment,
+)
+from ..core.cache_drift import (
+    CACHE_DRIFT_TRACE_FIELDS,
+    enforce_cache_drift_guard,
+    format_cache_drift_attempts,
+    summarize_cache_drift,
 )
 from ..core.display import COLLAPSE_TOKEN_THRESHOLD, print_cross_scenario_summary, print_summary
 from ..core.metrics import (
@@ -47,6 +54,7 @@ from ..core.report import save_results
 from ..core.scenario import Scenario, build_turn_messages, is_tool_turn
 from .checkpoints import checkpoint_path, load_checkpoint, save_checkpoint
 from .continuity import ContinuityTracker
+from .dual_lane_acceptance import evaluate_dual_lane_acceptance, summarize_dual_lane
 from .probes import run_fact_probes, run_task_success_checks, summarize_task_success
 from .restart import run_restart_bootstrap
 
@@ -72,6 +80,66 @@ def _helper_trace_fields(raw: dict) -> dict:
         **{field: raw.get(field) or 0 for field in _HELPER_TRACE_FIELDS},
         "extractor_cache_calls": list(raw.get("extractor_cache_calls") or []),
     }
+
+
+# Append-only epoch evidence the proxy records on each turn trace (exact names).
+EPOCH_TRACE_FIELDS = (
+    "context_epoch_id",
+    "context_epoch_version",
+    "context_epoch_turn",
+    "context_epoch_started",
+    "context_epoch_rollover_reason",
+    "context_epoch_prefix_bytes",
+    "context_epoch_prefix_match",
+    "context_capsule_items",
+    "context_capsule_tokens",
+    "context_capsule_duplicates_skipped",
+    "context_cursor_from_turn",
+    "context_cursor_to_turn",
+    "context_ledger_bytes",
+    "context_transform_count",
+    "context_client_head_length",
+    "context_client_tail_length",
+    "context_output_boundary_match",
+    "context_predicted_reuse_through_output",
+)
+
+_DUAL_LANE_TRACE_DEFAULTS = {
+    "context_block_mode": "off",
+    "context_block_source": "",
+    "context_block_digest": "",
+    "context_block_delivered": False,
+    "relevant_context_delivered": False,
+    "relevant_context_chars": 0,
+    "relevant_context_source": "",
+    "history_shaped": False,
+    "history_shape_reason": "",
+    "assembly_reason": "",
+    "fallback_reason": "",
+    "prefix_invalidated_reason": "",
+    "curator_skip_reason": "",
+    "bench_probe": False,
+    "context_freshness_items": 0,
+    "context_freshness_files": 0,
+    "context_freshness_baseline_turn": 0,
+    "context_freshness_current_turn": 0,
+    **{field: None for field in EPOCH_TRACE_FIELDS},
+    **{field: None for field in CACHE_DRIFT_TRACE_FIELDS},
+}
+
+
+def _dual_lane_trace_default(key: str):
+    """Default for one dual-lane trace key; lists are fresh per turn."""
+    if key == "cache_drift_attempts":
+        return []
+    return _DUAL_LANE_TRACE_DEFAULTS[key]
+
+
+def _preserve_dual_lane_trace(source: dict, narrowed: dict) -> dict:
+    """Copy the exact dual-lane evidence keys without inventing aliases."""
+    for key in _DUAL_LANE_TRACE_DEFAULTS:
+        narrowed[key] = source.get(key, _dual_lane_trace_default(key))
+    return narrowed
 
 
 def _upstream_cache_split(usage: dict, prompt_tokens: int) -> tuple[int, int]:
@@ -513,6 +581,9 @@ def run_benchmark(
         proxy reports trace writes synchronously.
     """
     arm_def = ARMS.get(arm, ARMS["direct"])
+    # Unknown arm names fall back to the direct baseline everywhere below, so
+    # the arm-keyed helpers must be called with a name they can resolve.
+    arm_key = arm if arm in ARMS else "direct"
     arm_config = arm_def["config_overrides"]
     is_direct_arm = not arm_def["proxy_enabled"] and arm != "filter_only"
     _key = api_key or API_KEY
@@ -525,7 +596,9 @@ def run_benchmark(
     # Pin a known session id for this run and send it as X-Session-ID on every proxy
     # call. The proxy honors X-Session-ID as the primary key, so the trace query reads
     # exactly this session instead of guessing sessions[0] (which read stale runs).
-    proxy_session_id: str | None = f"bench-{scenario.name}-{arm}-{uuid.uuid4().hex[:12]}"
+    proxy_session_id: str | None = arm_session_id(
+        arm_key, f"{scenario.name}-{uuid.uuid4().hex[:12]}"
+    )
     start_turn = 0
     consecutive_collapses = 0
     tracker = ContinuityTracker()
@@ -545,9 +618,19 @@ def run_benchmark(
             print(f"  Resuming from turn {start_turn + 1}")
 
     if not direct_history:
-        system_msg = {"role": "system", "content": scenario.system_prompt}
-        direct_history.append(system_msg)
-        arm_history.append(system_msg)
+        direct_system, arm_system = arm_initial_system_messages(
+            arm_key, scenario.system_prompt, model,
+        )
+        direct_history.append(direct_system)
+        arm_history.append(arm_system)
+
+    # The guarded arm compares each turn's provider cache reuse against the
+    # prompt size of the previous arm turn; a resumed run starts from the last
+    # checkpointed result.
+    previous_arm_prompt_tokens: int | None = (
+        int(results[-1].get("arm", {}).get("input_tokens") or 0)
+        if results else None
+    )
 
     turns = scenario.turns[:max_turns] if max_turns else scenario.turns
 
@@ -601,19 +684,34 @@ def run_benchmark(
             else:
                 arm_chat_history = arm_history
 
-            print(f"  [direct] Sending {len(direct_history)} messages (~{direct_est} tokens)...")
-            direct_text, direct_latency, direct_usage = send_chat(
-                client, direct_url, _key, direct_history, model
-            )
-            direct_input = direct_usage.get("prompt_tokens", direct_est)
-            direct_output = direct_usage.get("completion_tokens", estimate_tokens(direct_text))
-            direct_has_tool_calls = response_has_tool_calls(direct_text, direct_usage)
-            # Paired baseline cache telemetry: every arm turn sends the same
-            # direct request, so its cache split is always available. Recorded
-            # on result["direct"] for every arm (review finding: discarding it
-            # on proxy arms broke paired arm-vs-direct cache analysis).
-            direct_hit, direct_miss = _upstream_cache_split(direct_usage, direct_input)
-            print(f"  [direct] {direct_input} in / {direct_output} out in {direct_latency:.0f}ms")
+            # The append-epoch arm runs its guarded proxy request first. If its
+            # provider-bound prefix drifted, the proxy returns 409 before the
+            # paid arm call and the guard below aborts before this turn's paid
+            # direct comparison too.
+            guarded = arm == "proxy_plus_filter_append_epoch"
+
+            def send_direct() -> tuple:
+                """Send the paid direct baseline and derive its per-turn values."""
+                print(f"  [direct] Sending {len(direct_history)} messages (~{direct_est} tokens)...")
+                text, latency, usage = send_chat(
+                    client, direct_url, _key, direct_history, model
+                )
+                input_tokens = usage.get("prompt_tokens", direct_est)
+                output_tokens = usage.get("completion_tokens", estimate_tokens(text))
+                has_tool_calls = response_has_tool_calls(text, usage)
+                # Paired baseline cache telemetry: every arm turn sends the same
+                # direct request, so its cache split is always available. Recorded
+                # on result["direct"] for every arm (review finding: discarding it
+                # on proxy arms broke paired arm-vs-direct cache analysis).
+                hit, miss = _upstream_cache_split(usage, input_tokens)
+                print(f"  [direct] {input_tokens} in / {output_tokens} out in {latency:.0f}ms")
+                return text, latency, usage, input_tokens, output_tokens, has_tool_calls, hit, miss
+
+            if not guarded:
+                (
+                    direct_text, direct_latency, direct_usage, direct_input,
+                    direct_output, direct_has_tool_calls, direct_hit, direct_miss,
+                ) = send_direct()
 
             if is_filter_only:
                 print(f"  [arm={arm}] Sending {len(arm_chat_history)} messages (~{arm_est} tokens, filter-preprocessed)...")
@@ -680,13 +778,14 @@ def run_benchmark(
                 arm_text, arm_latency, arm_usage = send_chat(
                     client, proxy_url, _key, arm_history, model,
                     session_id=proxy_session_id, session_config=arm_config,
+                    cache_drift_guard=guarded,
                 )
                 arm_input = arm_usage.get("prompt_tokens", arm_est)
                 arm_output = arm_usage.get("completion_tokens", estimate_tokens(arm_text))
                 arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
                 print(f"  [arm={arm}] {arm_input} in / {arm_output} out in {arm_latency:.0f}ms")
 
-                trace_turn = _wait_for_new_trace_turn(
+                raw_trace_turn = _wait_for_new_trace_turn(
                     client,
                     proxy_url,
                     proxy_session_id or "",
@@ -695,25 +794,46 @@ def run_benchmark(
                     poll_interval_s=poll_interval_s,
                 )
 
-                trace_turn = {
-                    "assembly_mode": trace_turn.get("assembly_mode", "unknown"),
-                    "input_tokens": trace_turn.get("input_tokens", 0),
-                    "rewritten_tokens": trace_turn.get("rewritten_tokens", 0),
-                    "savings_tokens": trace_turn.get("savings_tokens", 0),
-                    "savings_ratio": trace_turn.get("savings_ratio", 0.0),
-                    "facts_stored": trace_turn.get("facts_stored", 0),
-                    "assembly_latency_ms": trace_turn.get("assembly_latency_ms", 0.0),
-                    "extraction_latency_ms": trace_turn.get("extraction_latency_ms", 0.0),
+                trace_turn = _preserve_dual_lane_trace(raw_trace_turn, {
+                    "turn_id": raw_trace_turn.get("turn_id", ""),
+                    "upstream_status": raw_trace_turn.get("upstream_status", 0),
+                    "assembly_mode": raw_trace_turn.get("assembly_mode", "unknown"),
+                    "input_tokens": raw_trace_turn.get("input_tokens", 0),
+                    "rewritten_tokens": raw_trace_turn.get("rewritten_tokens", 0),
+                    "savings_tokens": raw_trace_turn.get("savings_tokens", 0),
+                    "savings_ratio": raw_trace_turn.get("savings_ratio", 0.0),
+                    "facts_stored": raw_trace_turn.get("facts_stored", 0),
+                    "assembly_latency_ms": raw_trace_turn.get("assembly_latency_ms", 0.0),
+                    "extraction_latency_ms": raw_trace_turn.get("extraction_latency_ms", 0.0),
                     "session_id": proxy_session_id or "",
-                    "cache_hit_tokens": trace_turn.get("cache_hit_tokens", 0),
-                    "cache_miss_tokens": trace_turn.get("cache_miss_tokens", 0),
-                    "prompt_tokens_actual": trace_turn.get(
-                        "prompt_tokens_actual", trace_turn.get("input_tokens", 0)
+                    "cache_hit_tokens": raw_trace_turn.get("cache_hit_tokens", 0),
+                    "cache_miss_tokens": raw_trace_turn.get("cache_miss_tokens", 0),
+                    "prompt_tokens_actual": raw_trace_turn.get(
+                        "prompt_tokens_actual", raw_trace_turn.get("input_tokens", 0)
                     ),
                     "output_tokens": arm_output,
                     "turn": i,
-                    **_helper_trace_fields(trace_turn),
-                }
+                    **_helper_trace_fields(raw_trace_turn),
+                })
+                trace_turn.update(response_provider_metadata(arm_usage))
+                for audit_line in format_cache_drift_attempts(i, trace_turn):
+                    print(audit_line)
+                if guarded:
+                    # Aborts before this turn's paid direct comparison and before
+                    # the turn is appended or checkpointed, so the last completed
+                    # turn stays on disk for --resume.
+                    enforce_cache_drift_guard(
+                        turn=i,
+                        scenario=scenario.name,
+                        arm=arm,
+                        trace=trace_turn,
+                        output_dir=output_dir,
+                        previous_prompt_tokens=previous_arm_prompt_tokens,
+                    )
+                    (
+                        direct_text, direct_latency, direct_usage, direct_input,
+                        direct_output, direct_has_tool_calls, direct_hit, direct_miss,
+                    ) = send_direct()
 
             continuity_turn = tracker.observe_turn(i, arm_text)
 
@@ -764,6 +884,7 @@ def run_benchmark(
                     "has_tool_calls": direct_has_tool_calls,
                     "tool_calls": response_tool_calls(direct_usage),
                     "finish_reason": response_finish_reason(direct_usage),
+                    "provider": response_provider_metadata(direct_usage),
                     # Paired baseline cache split (see capture above).
                     "cache_hit_tokens": direct_hit,
                     "cache_miss_tokens": direct_miss,
@@ -777,6 +898,7 @@ def run_benchmark(
                     "has_tool_calls": arm_has_tool_calls,
                     "tool_calls": response_tool_calls(arm_usage),
                     "finish_reason": response_finish_reason(arm_usage),
+                    "provider": response_provider_metadata(arm_usage),
                     "collapsed": arm_collapsed,
                 },
                 "trace": trace_turn,
@@ -794,6 +916,7 @@ def run_benchmark(
                 result["cache_data_available"] = turn_cost.cache_data_available
 
             results.append(result)
+            previous_arm_prompt_tokens = int(arm_input or 0)
 
             if run_probes:
                 probes = run_fact_probes(
@@ -877,6 +1000,7 @@ def run_benchmark(
                 bootstrap_result = run_restart_bootstrap(
                     restart_client, scenario, proxy_url, direct_url,
                     model, _key, arm_config=arm_config,
+                    arm_name=arm,
                 )
             final_continuity.turn_one_orientation_score = bootstrap_result.get("orientation_score", 0.0)
         except Exception as e:
@@ -926,6 +1050,11 @@ def run_benchmark(
         "fact_probes": probe_results,
         "task_success_checks": task_success_results,
     }
+    data["cache_drift_audit"] = summarize_cache_drift(results)
+
+    if arm == "proxy_plus_filter_dual_lane":
+        data["dual_lane_summary"] = summarize_dual_lane(data)
+        data["dual_lane_acceptance"] = evaluate_dual_lane_acceptance(data)
 
     return data
 
@@ -1009,11 +1138,20 @@ def run_experiment(
                 "avg_arm_recall": d.get("quality", {}).get("avg_arm_recall"),
                 "avg_direct_recall": d.get("quality", {}).get("avg_direct_recall"),
                 "recall_preservation": d.get("quality", {}).get("recall_preservation"),
+                "dual_lane_verdict": d.get("dual_lane_acceptance", {}).get("verdict"),
             }
             for d in all_results
         ],
     }
     metadata["completed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    metadata["dual_lane_acceptance"] = [
+        {
+            "scenario": d["scenario"],
+            "arm": d.get("arm", "unknown"),
+            **d["dual_lane_acceptance"],
+        }
+        for d in all_results if "dual_lane_acceptance" in d
+    ]
     if kill_criterion is None:
         gate_verdict = evaluate_recall_gate(all_results, recall_margin)
     else:
