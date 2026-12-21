@@ -256,6 +256,26 @@ def test_backfill_is_skipped_when_switched_off(tmp_path, monkeypatch) -> None:
     assert b.has("lib/promote.py")
 
 
+def test_window_timeout_becomes_ingest_drain_timeout(tmp_path, monkeypatch) -> None:
+    """Fails if LME_WINDOW_TIMEOUT stops reaching ingest.py, or is sent when unset."""
+    (tmp_path / "set").mkdir()
+    (tmp_path / "unset").mkdir()
+    ingest = run_build(tmp_path / "set", monkeypatch, LME_WINDOW_TIMEOUT="10800").call("lib/ingest.py").cmd
+    assert ingest[ingest.index("--drain-timeout") + 1] == "10800"
+    assert "--drain-timeout" not in run_build(tmp_path / "unset", monkeypatch).call("lib/ingest.py").cmd
+
+
+def test_store_only_is_found_in_any_api_module(tmp_path) -> None:
+    """Fails if a tree whose store_only lives outside routes_support.py (Menhir's split) is refused."""
+    frontier = make_frontier(tmp_path / "frontier")
+    api = frontier / "src" / "menhir" / "api"
+    (api / "routes_support.py").write_text("from .routes_support_context import *\n", encoding="utf-8")
+    (api / "routes_support_context.py").write_text("store_only = True\n", encoding="utf-8")
+    assert pipeline.serving_tree_problem(make_settings(tmp_path, frontier)) is None
+    (api / "routes_support_context.py").write_text("pass\n", encoding="utf-8")
+    assert "has no store_only ingest" in pipeline.serving_tree_problem(make_settings(tmp_path, frontier))
+
+
 def test_a_serving_tree_refusal_never_starts_menhir(tmp_path, monkeypatch) -> None:
     b = run_build(tmp_path, monkeypatch, supported=False)
     assert isinstance(b.error, pipeline.Die)

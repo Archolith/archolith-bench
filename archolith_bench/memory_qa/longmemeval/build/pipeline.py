@@ -420,6 +420,9 @@ def ingest_args(s: dict[str, str]) -> list[str]:
     ]
     if s.get("LME_FIXTURE_PATH"):
         args += ["--fixture", s["LME_FIXTURE_PATH"]]
+    # Per-namespace no-progress limit; the workspace lme-bench wrapper sets it (3 h) for Flex.
+    if s.get("LME_WINDOW_TIMEOUT"):
+        args += ["--drain-timeout", s["LME_WINDOW_TIMEOUT"]]
     # config.sh does not export the writer settings, so they go on the command line.
     if s["LME_SEGMENTATION"] == "adaptive-writer":
         args += ["--writer-granularity", s["LME_WRITER_GRANULARITY"], "--writer-model", s["LME_WRITER_MODEL"]]
@@ -453,7 +456,10 @@ def serving_tree_problem(s: dict[str, str]) -> str | None:
 
     if s["LME_ASSISTANT_STORE_ONLY"] == "1" and s["LME_SEGMENTATION"] != "adaptive":
         return f"LME_ASSISTANT_STORE_ONLY=1 needs LME_SEGMENTATION=adaptive (got {s['LME_SEGMENTATION']})"
-    if s["LME_STORE_ONLY_CONTEXT"] == "1" and not has("src/menhir/api/routes_support.py", "store_only"):
+    # Any module of the api package: Menhir split routes_support.py, and the field moved with it.
+    api = frontier / "src" / "menhir" / "api"
+    has_store_only = any(has(p.relative_to(frontier).as_posix(), "store_only") for p in api.glob("*.py"))
+    if s["LME_STORE_ONLY_CONTEXT"] == "1" and not has_store_only:
         return (f"LME_STORE_ONLY_CONTEXT=1 but {s['MENHIR_FRONTIER']} has no store_only ingest (Menhir #388); "
                 "set it to 0 or update the tree")
     # The name stays in feature_flags.py (as RETIRED) after the #168 freeze made the policy always on.
