@@ -8,53 +8,12 @@ The offline scalar identity acceptance, noisy, mapped-isolation and cumulative p
 archived in reorg step 5 (archolith-bench #97): they load Menhir modules removed on 2026-10-27. Tag `archive/reorg-step5-2026-11-28`
 keeps the code, fixtures and tests; Menhir's `archive/bucket1-features-2026-10-27` keeps the Menhir side.
 
-## Offline deterministic scalar shadow report
+## Removed scalar shadow and semantic panel reports
 
-`archolith_bench.deterministic_scalar_shadow` measures Menhir's frozen typed-scalar proposals over
-the exact episode content captured by `scripts/freeze_scalar_samples.py`. The report is read-only
-and machine-generated: it reruns Menhir's pure deterministic extractor on that frozen episode text
-and replays the captured LLM proposals through Menhir's real gate/comparator. It makes no new LLM,
-network, Neo4j, Docker, or service calls.
-
-Report schema v2 adds the compositional section while retaining the legacy raw agreement lane.
-Consumers must reject unknown report versions rather than silently interpreting a changed shape.
-
-| Field | Meaning |
-|-------|---------|
-| `provenance` | capture paths/hashes/settings, sidecar path/hash/capture bindings, report schema, generation time, Menhir commit/dirty state, extractor/template versions |
-| `effective_gate_settings` | explicit threshold, span-alignment, reconciliation, and canonical-self settings used for this report |
-| `aggregate` / `namespaces` | episode eligibility, deterministic proposals, committed LLM claims, canonical exact/aligned one-to-one agreement, router misses, class/reason counts, and ratios with denominators |
-| `compositional` | Menhir schema-v2 structural sidecar counts and hash-only diagnostic-vs-LLM matches; always `promotion_status=not_evaluable` in this descriptive capture report |
-| `call_savings` | baseline k calls and conservative future calls saved at the namespace-batch boundary; partial namespaces save zero |
-| `measurements` | token/cost savings, `null` unless measured fields support such a claim |
-
-Menhir static freezes may also carry an optional top-level `input` object identifying the source
-mode, fixture schema version, fixture ID, and resolved input path. The pre-registered
-`deterministic_scalar_heldout_v1` input (fixture archived in reorg step 5; tag `archive/reorg-step5-2026-11-28`) is typed-scalar-only and non-LME; its six-call smoke result
-is not a promotion or population gate.
-
-The optional label sidecar is versioned (`schema_version: 1`) and capture-local. Its required
-`capture_sha256` is a non-empty list of unique canonical lowercase SHA-256 strings whose set exactly
-matches all measured captures. Each `false_positive` or `false_current` row is a human-labeled
-known-negative target, not a reviewed sample of all admissions. The report uses stable
-`known_negative_target_hit_rate` semantics with `hit_count`, `labeled_negative_targets`, and
-`hit_rate`; this is not an overall/population false-positive or false-current rate and does not
-satisfy the plan's population precision/confidence-interval gate. A category without labeled
-negative targets is `not_measured` with null numeric fields.
-
-## Compositional scalar semantic panel
-
-Archived in reorg step 5 (no reader on main; tag `archive/reorg-step5-2026-11-28`). `fixtures/compositional_scalar_generic_v1.json` was a versioned, non-LME, capture-independent panel.
-Its top-level `source_sha256` binds the canonical episode list; the file hash in each report binds
-the labels too. Each case records a unique exact source locator/span hash, atomic group and
-perturbation IDs, split, relation group, and either a canonical positive identity tuple or a
-negative abstention contract with stable Menhir reason codes and a generic risk family.
-
-The report carries source-free per-case outcomes plus aggregate positive coverage/precision,
-identity mismatch dimensions, exact-join rates, status-bearing Wilson lower bounds, negative strict
-abstention, system non-admission, false-admission/current risk, and per-relation results. Its
-`promotion_status` is always `not_evaluable`; the 24-case panel is a regression instrument rather
-than a population gate.
+The deterministic scalar shadow report and the compositional scalar semantic panel were removed with their
+modules on 2026-11-28 (`ca8aafe`, archolith-bench #96); read them, and this file's old schema tables, at
+`ca8aafe^`. Tag `archive/reorg-step5-2026-11-28` keeps the panel fixture
+`fixtures/compositional_scalar_generic_v1.json`.
 
 ## Historical scalar spend attribution report
 
