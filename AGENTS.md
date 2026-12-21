@@ -2,7 +2,7 @@
 
 ## Project Instructions For Coding Agents
 
-1. Before making changes, read the guidance files in `.agent/`.
+1. Before making changes, read `.agent/README.md` and the files it routes you to for the task; do not preload the whole `.agent/` tree.
 2. Start with `.agent/README.md` for project workflow and conventions.
 3. Use `.agent/data_models.md` for entity and schema expectations.
 4. Use `.agent/architecture.md` for system design and external API context.
