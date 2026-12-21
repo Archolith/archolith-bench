@@ -30,6 +30,10 @@ def test_pricing_defaults_exist() -> None:
     d = PRICING_DEFAULTS["deepseek-v4-flash"]
     assert d.input_cache_hit < d.input_full  # cache hits are cheaper
     assert d.input_cache_write is None  # deepseek has no write asymmetry
+    assert (d.input_cache_hit, d.input_cache_miss, d.output) == (0.003, 0.15, 0.60)
+    assert d.embedding_input == 0.02
+    peak = PRICING_DEFAULTS["deepseek-flash-peak"]
+    assert (peak.input_cache_hit, peak.input_cache_miss, peak.output) == (0.006, 0.30, 1.20)
 
 
 def test_pricing_defaults_helper_rate_completeness() -> None:
@@ -106,9 +110,9 @@ def test_compute_turn_cost_residual_pricing() -> None:
 
     assert tc.cache_data_available is True
     # residual = 1M - 500K - 200K = 300K
-    # 500K * 0.0028/M + 200K * 0.14/M + 300K * 0.14/M
-    # = 0.0014 + 0.028 + 0.042 = 0.0714
-    assert tc.upstream_input_cost == pytest.approx(0.0714, abs=1e-6)
+    # 500K * 0.003/M + 200K * 0.15/M + 300K * 0.15/M
+    # = 0.0015 + 0.030 + 0.045 = 0.0765
+    assert tc.upstream_input_cost == pytest.approx(0.0765, abs=1e-6)
 
 
 # ---------------------------------------------------------------------------
@@ -129,9 +133,9 @@ def test_compute_turn_cost_no_cache_fallback() -> None:
     tc = compute_turn_cost(turn, pricing)
 
     assert tc.cache_data_available is False
-    assert tc.upstream_input_cost == pytest.approx(0.14, abs=1e-6)  # 1M * 0.14
-    assert tc.upstream_output_cost == pytest.approx(0.14, abs=1e-6)  # 500K * 0.28
-    assert tc.effective_cost_usd == pytest.approx(0.28, abs=1e-6)
+    assert tc.upstream_input_cost == pytest.approx(0.15, abs=1e-6)  # 1M * 0.15
+    assert tc.upstream_output_cost == pytest.approx(0.30, abs=1e-6)  # 500K * 0.60
+    assert tc.effective_cost_usd == pytest.approx(0.45, abs=1e-6)
 
 
 def test_compute_turn_cost_falls_back_to_input_tokens() -> None:
@@ -145,7 +149,7 @@ def test_compute_turn_cost_falls_back_to_input_tokens() -> None:
     tc = compute_turn_cost(turn, pricing)
 
     assert tc.cache_data_available is False
-    assert tc.upstream_input_cost == pytest.approx(0.07, abs=1e-6)  # 500K * 0.14
+    assert tc.upstream_input_cost == pytest.approx(0.075, abs=1e-6)  # 500K * 0.15
 
 
 # ---------------------------------------------------------------------------
@@ -255,12 +259,12 @@ def test_compute_arm_cost_aggregates_turns() -> None:
     # even though turn 2 (no cache keys) does not. A single no-cache turn must not
     # poison the arm (the cold-start turn is unavoidably a miss).
     assert ac.cache_data_available is True
-    # turn 1: 500K*0.0028 + 100K*0.14 = 0.0014 + 0.014 = 0.0154 input
-    #         + 50K*0.28/M = 0.014 output
-    # turn 2: 400K*0.14 = 0.056 input + 30K*0.28/M = 0.0084 output
-    assert ac.upstream_input_cost == pytest.approx(0.0714, abs=1e-6)
-    assert ac.upstream_output_cost == pytest.approx(0.0224, abs=1e-6)
-    assert ac.total_effective_cost_usd == pytest.approx(0.0938, abs=1e-6)
+    # turn 1: 500K*0.003 + 100K*0.15 = 0.0015 + 0.015 = 0.0165 input
+    #         + 50K*0.60/M = 0.030 output
+    # turn 2: 400K*0.15 = 0.060 input + 30K*0.60/M = 0.018 output
+    assert ac.upstream_input_cost == pytest.approx(0.0765, abs=1e-6)
+    assert ac.upstream_output_cost == pytest.approx(0.048, abs=1e-6)
+    assert ac.total_effective_cost_usd == pytest.approx(0.1245, abs=1e-6)
 
 
 def test_compute_arm_cost_all_cache_available() -> None:
@@ -300,3 +304,44 @@ def test_pricing_file_malformed_field() -> None:
     """A missing required field fails with TypeError (loud failure)."""
     with pytest.raises(TypeError):
         PricingModel(provider="bad", input_full=1.0)  # missing required fields
+
+
+# ---------------------------------------------------------------------------
+# Helper usage as the proxy reports it
+# ---------------------------------------------------------------------------
+
+
+def _helper_pricing(**overrides) -> PricingModel:
+    values = dict(
+        provider="test", input_full=1.00, input_cache_hit=0.10, input_cache_miss=1.00, output=2.00,
+        helper_input=0.40, helper_output=1.60, helper_cache_hit=0.10,
+    )
+    return PricingModel(**{**values, **overrides})
+
+
+def test_extractor_calls_are_priced_at_their_own_model_rate() -> None:
+    calls = [
+        {"model": "gpt-4.1-nano", "prompt_tokens": 1_000_000, "cached_tokens": 200_000,
+         "completion_tokens": 1_000_000},
+        {"model": "not-in-the-table", "prompt_tokens": 500_000, "cached_tokens": 0,
+         "completion_tokens": 0},
+    ]
+    tc = compute_turn_cost({
+        "turn": 1,
+        "extractor_prompt_tokens": 2_000_000,
+        "extractor_cached_tokens": 200_000,
+        "extractor_completion_tokens": 1_500_000,
+        "extractor_cache_calls": calls,
+    }, _helper_pricing())
+
+    # nano: 0.8M*0.10 + 0.2M*0.025 + 1M*0.40 = 0.485
+    # the rest (unknown model + unrecorded) at the helper rate: 1M*0.40 + 0.5M*1.60 = 1.20
+    assert tc.helper_cost == pytest.approx(1.685, abs=1e-6)
+
+
+def test_embedding_tokens_are_priced_at_the_embedding_rate() -> None:
+    turn = {"turn": 1, "embedding_tokens": 500_000}
+
+    assert compute_turn_cost(turn, _helper_pricing(embedding_input=0.02)).helper_cost == pytest.approx(0.01)
+    # no embedding rate given: fall back to the helper input rate, never to zero
+    assert compute_turn_cost(turn, _helper_pricing()).helper_cost == pytest.approx(0.20)

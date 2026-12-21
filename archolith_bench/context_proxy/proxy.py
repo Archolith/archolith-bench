@@ -52,6 +52,27 @@ from .restart import run_restart_bootstrap
 
 COLLAPSE_CONSECUTIVE_LIMIT = 2
 
+# Helper-model token counters the proxy records on each turn trace.
+_HELPER_TRACE_FIELDS = (
+    "extractor_prompt_tokens",
+    "extractor_completion_tokens",
+    "extractor_llm_calls",
+    "extractor_cached_tokens",
+    "curator_prompt_tokens",
+    "curator_completion_tokens",
+    "curator_cached_tokens",
+    "embedding_tokens",
+)
+
+
+def _helper_trace_fields(raw: dict) -> dict:
+    """The helper usage to keep from a proxy turn trace, and whether it had any."""
+    return {
+        "helper_telemetry_available": any(field in raw for field in _HELPER_TRACE_FIELDS),
+        **{field: raw.get(field) or 0 for field in _HELPER_TRACE_FIELDS},
+        "extractor_cache_calls": list(raw.get("extractor_cache_calls") or []),
+    }
+
 
 def _upstream_cache_split(usage: dict, prompt_tokens: int) -> tuple[int, int]:
     """Extract (cache_hit, cache_miss) from an upstream usage dict.
@@ -71,7 +92,27 @@ def _upstream_cache_split(usage: dict, prompt_tokens: int) -> tuple[int, int]:
     return hit, miss
 
 
-def _compute_cost_summary(results: list[dict], pricing: PricingModel) -> dict:
+def _extractor_usage_by_model(traces: list[dict]) -> dict[str, dict[str, int]]:
+    usage: dict[str, dict[str, int]] = {}
+    for trace in traces:
+        for call in trace.get("extractor_cache_calls") or []:
+            bucket = usage.setdefault(
+                str(call.get("model") or "unknown"),
+                {"calls": 0, "prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0},
+            )
+            bucket["calls"] += 1
+            for field in ("prompt_tokens", "cached_tokens", "completion_tokens"):
+                bucket[field] += call.get(field) or 0
+    return usage
+
+
+def _compute_cost_summary(
+    results: list[dict],
+    pricing: PricingModel,
+    background_passes: list[dict] | None = None,
+    *,
+    background_settled: bool = False,
+) -> dict:
     """Proxy-arm effective cost + passthrough (direct-arm) delta.
 
     ``results`` are per-turn dicts carrying ``trace`` (the proxy/arm trace, with
@@ -81,8 +122,21 @@ def _compute_cost_summary(results: list[dict], pricing: PricingModel) -> dict:
 
     The passthrough arm has no cache breakdown, so its cost falls back to the
     full input rate -- ``passthrough_cache_data_available`` flags that.
+
+    ``background_passes`` are the proxy's background curator passes (None when they could
+    not be read). ``helper_cost_complete`` is true only when every turn and every pass
+    reported its usage and ``background_settled`` says no pass was still running.
     """
-    arm_cost = compute_arm_cost([r["trace"] for r in results], pricing)
+    traces = [r["trace"] for r in results]
+    background_traces = [
+        {
+            "background_prompt_tokens": item.get("prompt_tokens_used") or 0,
+            "background_completion_tokens": item.get("completion_tokens_used") or 0,
+            "background_cached_tokens": item.get("cached_tokens_used") or 0,
+        }
+        for item in background_passes or []
+    ]
+    arm_cost = compute_arm_cost([*traces, *background_traces], pricing)
     passthrough_cost = compute_arm_cost(
         [r["direct"] for r in results if "direct" in r], pricing
     )
@@ -92,12 +146,37 @@ def _compute_cost_summary(results: list[dict], pricing: PricingModel) -> dict:
     delta = round(total - passthrough, 6)
     ratio = round(delta / passthrough, 6) if passthrough else 0.0
 
+    helper_usage = {
+        field: sum(trace.get(field) or 0 for trace in traces) for field in _HELPER_TRACE_FIELDS
+    }
+    for field in ("background_prompt_tokens", "background_completion_tokens", "background_cached_tokens"):
+        helper_usage[field] = sum(trace[field] for trace in background_traces)
+    helper_prompt_tokens = sum(helper_usage[field] for field in (
+        "extractor_prompt_tokens", "curator_prompt_tokens", "background_prompt_tokens", "embedding_tokens",
+    ))
+    helper_completion_tokens = sum(helper_usage[field] for field in (
+        "extractor_completion_tokens", "curator_completion_tokens", "background_completion_tokens",
+    ))
+    helper_cost_complete = (
+        background_settled
+        and background_passes is not None
+        and all(item.get("helper_telemetry_available") is True for item in background_passes)
+        and all(trace.get("helper_telemetry_available") is True for trace in traces)
+    )
+
     return {
+        "pricing": asdict(pricing),
         "total_effective_cost_usd": total,
         "cache_data_available": arm_cost.cache_data_available,
         "upstream_input_cost": arm_cost.upstream_input_cost,
         "upstream_output_cost": arm_cost.upstream_output_cost,
         "helper_cost": arm_cost.helper_cost,
+        "helper_usage": helper_usage,
+        "extractor_model_usage": _extractor_usage_by_model(traces),
+        "helper_prompt_tokens": helper_prompt_tokens,
+        "helper_completion_tokens": helper_completion_tokens,
+        "helper_total_tokens": helper_prompt_tokens + helper_completion_tokens,
+        "helper_cost_complete": helper_cost_complete,
         "passthrough_effective_cost_usd": passthrough,
         "passthrough_cache_data_available": passthrough_cost.cache_data_available,
         "cost_delta_usd": delta,
@@ -169,6 +248,37 @@ def _wait_for_new_trace_turn(
         time.sleep(max(0.05, poll_interval_s))
 
 
+def _wait_for_background_settle(
+    client: httpx.Client,
+    proxy_url: str,
+    session_id: str,
+    *,
+    curator_off: bool,
+    poll_interval_s: float,
+    timeout_s: float = 300.0,
+) -> tuple[list[dict] | None, bool]:
+    """Read the session's background passes once no more can arrive.
+
+    Returns (passes, settled). Without a curator worker the proxy always reports itself
+    settled, although its request-coupled background pass may still be running, so an
+    absent worker counts only when the curator is off.
+    """
+    deadline = time.monotonic() + timeout_s
+    while True:
+        trace = get_proxy_trace(client, proxy_url, session_id=session_id)
+        if trace.get("error"):
+            return None, False
+        passes = trace.get("background_passes")
+        worker = trace.get("background_worker") or {}
+        if worker.get("present") is not True:
+            return passes, curator_off
+        if worker.get("settled") is True:
+            return passes, True
+        if time.monotonic() >= deadline:
+            return passes, False
+        time.sleep(max(0.05, poll_interval_s))
+
+
 def _build_gate_inputs(trace_turn: dict) -> dict:
     """3-axis gate decision inputs (cache-respecting strategy Phase 0).
 
@@ -190,6 +300,8 @@ def _build_run_summary(
     *,
     total_savings: int,
     pricing: PricingModel | None,
+    background_passes: list[dict] | None = None,
+    background_settled: bool = False,
 ) -> dict:
     """Aggregate run-level token, collapse, and optional cost fields."""
     total_direct_input = sum(r["direct"]["input_tokens"] for r in results)
@@ -232,7 +344,9 @@ def _build_run_summary(
     direct_cache = direct_cache_hit + direct_cache_miss
     summary["direct_cache_hit_rate"] = round(direct_cache_hit / direct_cache, 4) if direct_cache > 0 else 0.0
     if pricing is not None and results:
-        summary.update(_compute_cost_summary(results, pricing))
+        summary.update(_compute_cost_summary(
+            results, pricing, background_passes, background_settled=background_settled,
+        ))
     return summary
 
 
@@ -589,6 +703,7 @@ def run_benchmark(
                     ),
                     "output_tokens": arm_output,
                     "turn": i,
+                    **_helper_trace_fields(trace_turn),
                 }
 
             continuity_turn = tracker.observe_turn(i, arm_text)
@@ -759,7 +874,25 @@ def run_benchmark(
             print(f"  [WARN] Restart/bootstrap failed: {e}")
             bootstrap_result = {"error": str(e)}
 
-    summary = _build_run_summary(results, total_savings=total_savings, pricing=pricing)
+    background_passes: list[dict] | None = None
+    background_settled = False
+    if pricing is not None and results and arm_def["proxy_enabled"]:
+        curator_off = arm_config.get("curator_enabled", config_snapshot.get("curator_enabled")) is False
+        with httpx.Client() as trace_client:
+            background_passes, background_settled = _wait_for_background_settle(
+                trace_client, proxy_url, proxy_session_id or "",
+                curator_off=curator_off, poll_interval_s=poll_interval_s,
+            )
+
+    summary = _build_run_summary(
+        results,
+        total_savings=total_savings,
+        pricing=pricing,
+        background_passes=background_passes,
+        background_settled=background_settled,
+    )
+    if pricing is not None and results and not arm_def["proxy_enabled"]:
+        summary["helper_cost_complete"] = True  # no proxy, so no helper models ran
 
     data = {
         "scenario": scenario.name,

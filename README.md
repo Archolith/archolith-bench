@@ -132,7 +132,8 @@ LME build, which runs Menhir's real ingest. Full writeup, pricing, and findings:
 
 - **Best value:** `gpt-4.1-nano` (~$0.10/1k). **Best quality:** `gemini-3.1-flash-lite` (best fact recall, but ~2× cost).
 - **Best open-weight:** `qwen3-next-80b` via OpenRouter (0.85 fact recall, 100% JSON, $0.22/1k — gemini-3.1 tier, no Google).
-- **Cheapest:** `deepseek-v4-flash` — caching makes it cheapest (50× cache discount).
+- **Cheapest when measured:** `deepseek-v4-flash`, thanks to its 50× cache discount.
+  DeepSeek's prices have risen since the June 2026 measurements: at today's off-peak rates its $0.05/1k is somewhere in $0.05-0.11, and peak hours cost double, so it is no longer clearly cheaper than `gpt-4.1-nano`.
 - **Fastest:** Cerebras `gpt-oss-120b` (0.30 s) — but only 0.40 fact recall, so *not* recommended for graph memory. **Free/private:** local Qwen (slower, $0).
 
 By default the bench runs only the two **blessed keepers** — `gpt-4.1-nano` (default) and

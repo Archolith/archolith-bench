@@ -10,7 +10,7 @@ import pytest
 from archolith_bench.core.display import print_summary
 from archolith_bench.core.metrics import PricingModel
 from archolith_bench.core.report import write_benchmarks_md
-from archolith_bench.context_proxy.proxy import _compute_cost_summary
+from archolith_bench.context_proxy.proxy import _compute_cost_summary, _helper_trace_fields
 
 
 def test_cost_summary_persists_passthrough_delta_fields() -> None:
@@ -152,3 +152,68 @@ def test_print_summary_handles_all_deferred_probes(capsys: pytest.CaptureFixture
     output = capsys.readouterr().out
     assert "Evaluated probes:        0" in output
     assert "Recall:                  n/a (all probes deferred)" in output
+
+
+# ---------------------------------------------------------------------------
+# Proxy helper spend in the run summary
+# ---------------------------------------------------------------------------
+
+_PRICING = PricingModel(
+    provider="test", input_full=1.0, input_cache_hit=0.1, input_cache_miss=1.0, output=2.0,
+    helper_input=0.4, helper_output=1.6, helper_cache_hit=0.1, embedding_input=0.02,
+)
+_BACKGROUND_PASS = {
+    "helper_telemetry_available": True,
+    "prompt_tokens_used": 30_000,
+    "completion_tokens_used": 5_000,
+    "cached_tokens_used": 20_000,
+}
+
+
+def _helper_results() -> list[dict]:
+    raw = {
+        "extractor_prompt_tokens": 100_000,
+        "extractor_completion_tokens": 10_000,
+        "extractor_cache_calls": [
+            {"model": "gpt-4.1-nano", "prompt_tokens": 100_000, "cached_tokens": 0, "completion_tokens": 10_000},
+        ],
+        "embedding_tokens": 20_000,
+    }
+    return [{
+        "turn": 1,
+        "direct": {"input_tokens": 0, "output_tokens": 0},
+        "trace": {"turn": 1, **_helper_trace_fields(raw)},
+    }]
+
+
+def test_cost_summary_counts_turn_and_background_helper_usage() -> None:
+    summary = _compute_cost_summary(_helper_results(), _PRICING, [_BACKGROUND_PASS], background_settled=True)
+
+    # extractor at nano rates: 100K*0.10 + 10K*0.40 = 0.014; embedding: 20K*0.02 = 0.0004
+    # background at helper rates: 10K*0.40 + 20K*0.10 + 5K*1.60 = 0.014
+    assert summary["helper_cost"] == pytest.approx(0.0284, abs=1e-6)
+    assert summary["total_effective_cost_usd"] == pytest.approx(0.0284, abs=1e-6)
+    assert summary["helper_prompt_tokens"] == 150_000
+    assert summary["helper_completion_tokens"] == 15_000
+    assert summary["helper_usage"]["background_cached_tokens"] == 20_000
+    assert summary["extractor_model_usage"]["gpt-4.1-nano"]["calls"] == 1
+    assert summary["pricing"]["helper_input"] == 0.4
+    assert summary["helper_cost_complete"] is True
+
+
+@pytest.mark.parametrize("passes, settled", [
+    (None, True),  # background passes could not be read
+    ([_BACKGROUND_PASS], False),  # a pass may still be running
+    ([{"outcome": "cancelled", "prompt_tokens_used": 0}], True),  # a pass lost its usage
+])
+def test_helper_cost_is_partial_unless_every_pass_is_accounted_for(passes, settled) -> None:
+    summary = _compute_cost_summary(_helper_results(), _PRICING, passes, background_settled=settled)
+
+    assert summary["helper_cost_complete"] is False
+
+
+def test_helper_cost_is_partial_when_a_turn_has_no_helper_telemetry() -> None:
+    results = _helper_results()
+    results[0]["trace"] = {"turn": 1, **_helper_trace_fields({"assembly_mode": "curator"})}
+
+    assert _compute_cost_summary(results, _PRICING, [], background_settled=True)["helper_cost_complete"] is False

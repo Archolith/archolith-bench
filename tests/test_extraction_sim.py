@@ -73,15 +73,15 @@ def test_modelresult_percentiles():
 
 
 def test_cost_uses_cache_split_and_pricing():
-    # deepseek-v4-flash: cache_hit $0.0028, miss $0.14, out $0.28 per 1M.
+    # deepseek-v4-flash off-peak: cache_hit $0.003, miss $0.15, out $0.60 per 1M.
     r = ModelResult(label="ds", model="deepseek-v4-flash", mode="json_object+prompt", episodes=10)
     r.input_tokens = 100_000
     r.cached_input_tokens = 80_000  # 80% cache hit
     r.output_tokens = 10_000
     assert abs(r.cache_hit_rate - 0.8) < 1e-9
-    # cost = (80k*0.0028 + 20k*0.14 + 10k*0.28)/1e6 = (224 + 2800 + 2800)/1e6 = 0.005824
+    # cost = (80k*0.003 + 20k*0.15 + 10k*0.60)/1e6 = (240 + 3000 + 6000)/1e6 = 0.00924
     # per 1k episodes = /10*1000
-    assert abs(r.cost_per_1k_episodes() - 0.5824) < 1e-4
+    assert abs(r.cost_per_1k_episodes() - 0.924) < 1e-4
 
 
 def test_cost_none_for_unknown_model():

@@ -1,3 +1,10 @@
+## 2026-12-21 - Proxy suite counts helper-model spend; current DeepSeek prices
+
+- `total_effective_cost_usd` now includes everything the proxy spends on helper models: extractor and curator tokens (dropped before this), embeddings, and background curator passes. Extractor calls are priced at their own model's rate, embeddings at the text-embedding-3-small rate. Earlier proxy cost totals are too low and not comparable.
+- The summary gains `helper_usage`, `extractor_model_usage`, the `pricing` used, and `helper_cost_complete`, which is false (with a printed warning) when some usage is unconfirmed. Without a curator worker the proxy always says it is settled, although its last background pass may still be running, so such a run counts as complete only with the curator off.
+- A known `--model` is priced without `--provider`. DeepSeek rates are those of 2026-12-21 (off-peak; `deepseek-flash` added, and `--provider <model>-peak` for peak hours). The June extraction-cost tables keep their numbers with a note that DeepSeek now costs more.
+- Ported from `feat/cache-respecting-context` (25233e5, 4924a73, de15acf, 794424f). Tests: `test_cost_reporting.py`, `test_cost_model.py`, `test_cli_pricing.py`, `test_proxy_run_benchmark.py`.
+
 ## 2026-12-21 - Proxy suite measures the arm it names
 
 Ported from `feat/cache-respecting-context` (11 commits). Proxy and stack results from before this change are not like-for-like.
@@ -66,10 +73,3 @@ Ported from `feat/cache-respecting-context` (11 commits). Proxy and stack result
 
 - `_integrity_counts` (`ready_episodes_time_unpaired`): when Menhir's evidence projection already extracted the same text, it marks the client episode READY with substage `verbatim_skipped` and `extraction_skipped_for` set to that projection. Such an episode has no Graphiti episode of its own, so every one counted as unpaired: 512 of 515 READY user episodes in a stopped o500 build. It now passes when the named projection is READY, in the same namespace, with the same `reference_time`. The projection is itself checked for its own Graphiti pairing. On the stopped build the count drops from 512 to 18; those 18 are skips whose projection was still ENRICHING when the build stopped.
 - `tests/test_lme_verbatim_skip_pairing.py`.
-
-## 2026-10-25 - Keep user questions as store-only source memories; gate builds on complete embeddings
-
-- CONTEXT_ONLY user turns (questions, requests) still state facts about the user, but were captured as evidence only, so recall never saw them (#43). With `LME_STORE_ONLY_CONTEXT=1` (config.sh default; the standalone `ingest.py` default stays 0) each becomes an episode sent with `store_only`: Menhir records and embeds it as a source memory but never extracts or projects it (Menhir #388). Assistant CONTEXT_ONLY turns and writer-mode assistant turns stay evidence only. `HttpMenhirClient.ingest` gains `store_only`, sent only when true. The plan digest changes only for plans that contain a store-only turn.
-- `_integrity_counts`: a store-only admitter no longer counts as `admitted_turns_unprojected`, and store-only queue nodes are not expected to pair with a Graphiti episode (`ready_episodes_time_unpaired`). They still count as admitted user turns.
-- `build_graph.sh` runs Menhir's `backfill_episode_embeddings.py --require-complete` after the ingest (`LME_EMBED_BACKFILL=1` default; Menhir #389). Benchmark mode runs no scheduler, so a READY episode whose embedding the worker gave up on stayed invisible to the source-memory lane; the build now embeds the gaps and stops if any remain. Both settings are recorded in the build provenance, and the build refuses to start, before any paid call, when the serving Menhir tree lacks either feature. The backfill script stays out of `bench-surface.yaml` until CI's pinned Menhir (f145640f) is bumped past it.
-- `tests/test_lme_store_only_questions.py`.

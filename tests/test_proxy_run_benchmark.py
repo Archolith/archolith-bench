@@ -379,3 +379,91 @@ def test_send_chat_probe_flag_sets_read_only_header() -> None:
 
         send_chat(client, "http://proxy.test/v1", "k", [{"role": "user", "content": "normal"}], "m")
         assert "x-bench-probe" not in captured["headers"]
+
+
+# ---------------------------------------------------------------------------
+# Helper cost: background passes are read once no more can arrive
+# ---------------------------------------------------------------------------
+
+
+def _settle(monkeypatch: pytest.MonkeyPatch, traces: list[dict], *, curator_off: bool = False, timeout_s=300.0):
+    remaining = iter(traces)
+    monkeypatch.setattr(proxy, "get_proxy_trace", lambda *args, **kwargs: next(remaining))
+    monkeypatch.setattr(proxy.time, "sleep", lambda *_: None)
+    return proxy._wait_for_background_settle(
+        object(), "http://proxy.test/v1", "session-1",
+        curator_off=curator_off, poll_interval_s=0.01, timeout_s=timeout_s,
+    )
+
+
+def test_settle_waits_for_a_busy_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    passes, settled = _settle(monkeypatch, [
+        {"background_worker": {"present": True, "settled": False}, "background_passes": []},
+        {"background_worker": {"present": True, "settled": True}, "background_passes": [{"outcome": "success"}]},
+    ])
+
+    assert (passes, settled) == ([{"outcome": "success"}], True)
+
+
+def test_settle_gives_up_at_the_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
+    busy = {"background_worker": {"present": True, "settled": False}, "background_passes": []}
+
+    assert _settle(monkeypatch, [busy], timeout_s=0.0) == ([], False)
+
+
+def test_absent_worker_is_not_proof_that_background_work_ended(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The proxy says settled whenever it has no worker, even while its request-coupled pass runs.
+    trace = {"background_worker": {"present": False, "settled": True}, "background_passes": []}
+
+    assert _settle(monkeypatch, [trace]) == ([], False)
+    assert _settle(monkeypatch, [trace], curator_off=True) == ([], True)
+
+
+def test_settle_reports_an_unreadable_trace(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _settle(monkeypatch, [{"error": "trace session detail 404"}]) == (None, False)
+
+
+def test_proxy_arm_cost_includes_helper_and_background_spend(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from archolith_bench.core.metrics import PRICING_DEFAULTS
+
+    _patch_offline_dependencies(monkeypatch)
+    monkeypatch.setattr(proxy.time, "sleep", lambda *_: None)
+    trace_calls = 0
+
+    def fake_get_proxy_trace(*args, **kwargs):
+        nonlocal trace_calls
+        trace_calls += 1
+        if trace_calls == 1:
+            return {"error": "trace session detail 404"}
+        return {
+            "turns": [{
+                "turn_id": "new-turn-1",
+                "request_timestamp": proxy.time.time(),
+                "extractor_prompt_tokens": 1_000_000,
+                "embedding_tokens": 1_000_000,
+            }],
+            "background_worker": {"present": True, "settled": True},
+            "background_passes": [{"helper_telemetry_available": True, "prompt_tokens_used": 1_000_000}],
+        }
+
+    monkeypatch.setattr(proxy, "get_proxy_trace", fake_get_proxy_trace)
+
+    summary = proxy.run_benchmark(
+        _scenario(["first turn"]),
+        "proxy_plus_filter",
+        proxy_url="http://proxy.test/v1",
+        direct_url="http://direct.test/v1",
+        model="unit-model",
+        output_dir=tmp_path,
+        api_key="test-key",
+        run_probes=False,
+        run_restart=False,
+        pricing=PRICING_DEFAULTS["deepseek-flash"],
+    )["summary"]
+
+    # extractor 1M*0.40 + embedding 1M*0.02 + background 1M*0.40
+    assert summary["helper_cost"] == pytest.approx(0.82, abs=1e-6)
+    assert summary["helper_cost_complete"] is True

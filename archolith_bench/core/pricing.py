@@ -36,9 +36,11 @@ RATES_PER_1M: dict[str, ModelRates] = {
     "gpt-4.1": ModelRates(2.00, 0.50, 8.00),
     "gpt-4o-mini": ModelRates(0.15, 0.075, 0.60, 0.15),
     "gpt-4o": ModelRates(2.50, 1.25, 10.00, 2.50),
-    # DeepSeek (api-docs.deepseek.com/quick_start/pricing, 2026-06-13)
-    "deepseek-v4-flash": ModelRates(0.14, 0.0028, 0.28),
-    "deepseek-v4-pro": ModelRates(0.435, 0.003625, 0.87),
+    # DeepSeek off-peak (api-docs.deepseek.com/quick_start/pricing, 2026-12-21). The API still
+    # accepts the older name deepseek-v4-flash and bills it at the deepseek-flash price.
+    "deepseek-flash": ModelRates(0.15, 0.003, 0.60),
+    "deepseek-v4-flash": ModelRates(0.15, 0.003, 0.60),
+    "deepseek-v4-pro": ModelRates(0.66, 0.022, 1.98),
     # Google (cloud.google.com/.../generative-ai/pricing) -- Global standard tier
     "gemini-3.1-flash-lite": ModelRates(0.25, 0.025, 1.50),
     "gemini-3.5-flash": ModelRates(1.50, 0.15, 9.00),
@@ -80,6 +82,14 @@ RATES_PER_1M: dict[str, ModelRates] = {
     # Anthropic (rates as of 2026-06): opus-4-8 $5/$25, cache read $0.50, cache write 5m $6.25
     "claude-opus-4-8": ModelRates(5.00, 0.50, 25.00, 6.25),
     "claude-sonnet-4-20250514": ModelRates(3.00, 0.30, 15.00, 3.75),
+}
+
+# DeepSeek peak hours: 01:00-04:00 and 06:00-10:00 UTC, Monday-Friday, except Chinese public
+# holidays (same page, 2026-12-21).
+PEAK_RATES_PER_1M: dict[str, ModelRates] = {
+    "deepseek-flash": ModelRates(0.30, 0.006, 1.20),
+    "deepseek-v4-flash": ModelRates(0.30, 0.006, 1.20),
+    "deepseek-v4-pro": ModelRates(1.32, 0.044, 3.96),
 }
 
 # Flex tier (50% of Standard for gpt-6-luna), only where OpenAI publishes one; 2026-10-15.

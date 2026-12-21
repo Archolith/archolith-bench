@@ -85,6 +85,7 @@ _PRICING_KEYS = (
     "gpt-4.1",
     "gpt-4o-mini",
     "gpt-4o",
+    "deepseek-flash",
     "deepseek-v4-flash",
     "deepseek-v4-pro",
     "gemini-3.1-flash-lite",
