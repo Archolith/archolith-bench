@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..core.api import filter_setting_for_arm, verify_arms_runnable
 from ..core.arms import ARMS
 from ..core.metrics import PricingModel
 from ..core.scenario import Scenario
@@ -32,6 +33,7 @@ def run_stack_suite(
     poll_interval_s: float = 3.0,
 ) -> list[dict]:
     """Run each scenario through the four stack arms and collect results."""
+    verify_arms_runnable(proxy_url, {arm: ARMS[arm] for arm in STACK_ARMS if arm in ARMS})
     all_arm_results: list[dict] = []
 
     for scenario in scenarios:
@@ -45,15 +47,16 @@ def run_stack_suite(
             print(f"  [stack] Running: {scenario.name} / {arm}")
             print(f"{'#'*70}")
 
-            data = run_benchmark(
-                scenario, arm, proxy_url, direct_url, model,
-                budget, output_dir, api_key=api_key,
-                max_turns=max_turns,
-                run_probes=run_probes,
-                run_restart=run_restart,
-                pricing=pricing,
-                poll_interval_s=poll_interval_s,
-            )
+            with filter_setting_for_arm(proxy_url, arm_def):
+                data = run_benchmark(
+                    scenario, arm, proxy_url, direct_url, model,
+                    budget, output_dir, api_key=api_key,
+                    max_turns=max_turns,
+                    run_probes=run_probes,
+                    run_restart=run_restart,
+                    pricing=pricing,
+                    poll_interval_s=poll_interval_s,
+                )
             data["stack_arm"] = arm
             all_arm_results.append(data)
 

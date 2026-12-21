@@ -47,6 +47,8 @@ ARM_DEFINITIONS = {
     },
     "proxy_typed_state": {
         "label": "Proxy + typed state",
+        "unsupported": "archolith-context has no assembly_mode setting, so this arm would run "
+                       "exactly like proxy_plus_filter",
         "filter_enabled": True,
         "proxy_enabled": True,
         "config_overrides": {
@@ -56,6 +58,8 @@ ARM_DEFINITIONS = {
     },
     "proxy_state_snippets": {
         "label": "Proxy + state snippets",
+        "unsupported": "archolith-context has no assembly_mode setting, so this arm would run "
+                       "exactly like proxy_plus_filter",
         "filter_enabled": True,
         "proxy_enabled": True,
         "config_overrides": {

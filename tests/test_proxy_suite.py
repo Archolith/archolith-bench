@@ -17,15 +17,15 @@ import pytest
 
 from archolith_bench.cli import _proxy_metric_rows
 from archolith_bench.core.scenario import FactProbe, Scenario, TaskSuccessCheck
-from archolith_bench.suites import probes as probes_module
-from archolith_bench.suites.probes import (
+from archolith_bench.context_proxy import probes as probes_module
+from archolith_bench.context_proxy.probes import (
     _keyword_hit,
     run_fact_probes,
     run_task_success_checks,
     summarize_task_success,
 )
-from archolith_bench.suites import proxy as proxy_module
-from archolith_bench.suites.proxy import (
+from archolith_bench.context_proxy import proxy as proxy_module
+from archolith_bench.context_proxy.proxy import (
     _build_gate_inputs,
     _build_run_summary,
     evaluate_kill_criterion,
@@ -457,7 +457,7 @@ def test_experiment_forwards_controls_and_saves_before_display(
         return {
             "scenario": "s",
             "budget": None,
-            "arm": "proxy_plus_filter_phase1",
+            "arm": "proxy_plus_filter",
             "turns_run": 0,
             "summary": {
                 "overall_savings_ratio": 0.0,
@@ -476,7 +476,7 @@ def test_experiment_forwards_controls_and_saves_before_display(
     result = run_experiment(
         "experiment",
         [scenario],
-        ["proxy_plus_filter_phase1"],
+        ["proxy_plus_filter"],
         [None],
         "http://proxy.test/v1",
         "http://direct.test/v1",

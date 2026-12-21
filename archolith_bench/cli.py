@@ -744,7 +744,7 @@ def main(argv: list[str] | None = None) -> None:
 
 def _run_proxy(args: argparse.Namespace) -> None:
     from .context_proxy.proxy import run_benchmark, run_experiment
-    from .core.api import ArmPreflightError
+    from .core.api import ArmPreflightError, filter_setting_for_arm, verify_arms_runnable
 
     if args.list:
         print("Available scenarios:")
@@ -809,6 +809,12 @@ def _run_proxy(args: argparse.Namespace) -> None:
         except json.JSONDecodeError as e:
             print(f"ERROR: Invalid --config JSON: {e}", file=sys.stderr)
             sys.exit(1)
+
+    try:
+        verify_arms_runnable(args.proxy, {name: ARMS[name] for name in arm_names})
+    except ArmPreflightError as e:
+        print(f"ABORTED: {e}", file=sys.stderr)
+        sys.exit(1)
 
     _resolve_output_dir(args, "context_proxy", "proxy")
     if args.experiment:
@@ -878,16 +884,17 @@ def _run_proxy(args: argparse.Namespace) -> None:
                 print(f"{'#'*70}")
 
                 try:
-                    data = run_benchmark(
-                        scenario, arm_name, args.proxy, args.direct, args.model,
-                        budget, args.output_dir, args.resume, api_key=api_key,
-                        max_turns=args.turns,
-                        run_probes=not args.no_probes,
-                        run_restart=not args.no_restart,
-                        pricing=pricing,
-                        collapse_abort=not args.no_collapse_abort,
-                        poll_interval_s=args.poll_interval,
-                    )
+                    with filter_setting_for_arm(args.proxy, ARMS[arm_name]):
+                        data = run_benchmark(
+                            scenario, arm_name, args.proxy, args.direct, args.model,
+                            budget, args.output_dir, args.resume, api_key=api_key,
+                            max_turns=args.turns,
+                            run_probes=not args.no_probes,
+                            run_restart=not args.no_restart,
+                            pricing=pricing,
+                            collapse_abort=not args.no_collapse_abort,
+                            poll_interval_s=args.poll_interval,
+                        )
                 except ArmPreflightError as e:
                     print(f"ABORTED: {e}", file=sys.stderr)
                     sys.exit(1)
@@ -962,6 +969,7 @@ def _run_filter(args: argparse.Namespace) -> None:
 
 def _run_stack(args: argparse.Namespace) -> None:
     from .context_proxy.stack import run_stack_suite
+    from .core.api import ArmPreflightError
 
     _validate_recall_gate_args(args)
 
@@ -1001,20 +1009,24 @@ def _run_stack(args: argparse.Namespace) -> None:
               f"cache_hit={pricing.input_cache_hit}/M, output={pricing.output}/M)")
 
     _resolve_output_dir(args, "context_proxy", "stack")
-    all_arm_results = run_stack_suite(
-        scenarios=scenarios,
-        proxy_url=args.proxy,
-        direct_url=args.direct,
-        model=args.model,
-        budget=args.budget,
-        output_dir=args.output_dir,
-        api_key=api_key,
-        max_turns=args.turns,
-        run_probes=not args.no_probes,
-        run_restart=not args.no_restart,
-        pricing=pricing,
-        poll_interval_s=args.poll_interval,
-    )
+    try:
+        all_arm_results = run_stack_suite(
+            scenarios=scenarios,
+            proxy_url=args.proxy,
+            direct_url=args.direct,
+            model=args.model,
+            budget=args.budget,
+            output_dir=args.output_dir,
+            api_key=api_key,
+            max_turns=args.turns,
+            run_probes=not args.no_probes,
+            run_restart=not args.no_restart,
+            pricing=pricing,
+            poll_interval_s=args.poll_interval,
+        )
+    except ArmPreflightError as e:
+        print(f"ABORTED: {e}", file=sys.stderr)
+        sys.exit(1)
 
     print_four_way_table(all_arm_results)
 

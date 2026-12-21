@@ -24,6 +24,7 @@ import httpx
 from ..core.arms import ARMS, PROXY_FAMILY_ARMS
 from ..core.api import (
     API_KEY,
+    filter_setting_for_arm,
     get_proxy_trace,
     render_response,
     response_finish_reason,
@@ -826,15 +827,16 @@ def run_experiment(
                 print(f"  [{experiment_name}] Running: {scenario.name} / {arm_name} @ budget={budget or 'default'}")
                 print(f"{'#'*70}")
 
-                data = run_benchmark(
-                    scenario, arm_name, proxy_url, direct_url, model,
-                    budget, experiment_dir, resume, api_key=api_key,
-                    max_turns=max_turns, pricing=pricing,
-                    poll_interval_s=poll_interval_s,
-                    run_probes=run_probes,
-                    run_restart=run_restart,
-                    collapse_abort=collapse_abort,
-                )
+                with filter_setting_for_arm(proxy_url, arm_def):
+                    data = run_benchmark(
+                        scenario, arm_name, proxy_url, direct_url, model,
+                        budget, experiment_dir, resume, api_key=api_key,
+                        max_turns=max_turns, pricing=pricing,
+                        poll_interval_s=poll_interval_s,
+                        run_probes=run_probes,
+                        run_restart=run_restart,
+                        collapse_abort=collapse_abort,
+                    )
                 data["experiment"] = experiment_name
                 # Persist completed evidence before rendering. A display-only
                 # failure must not discard an otherwise valid paid run.

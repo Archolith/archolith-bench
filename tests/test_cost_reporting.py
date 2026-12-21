@@ -133,7 +133,7 @@ def test_print_summary_handles_all_deferred_probes(capsys: pytest.CaptureFixture
     data = {
         "scenario": "tool_heavy",
         "budget": None,
-        "arm": "proxy_plus_filter_phase1",
+        "arm": "proxy_plus_filter",
         "turns_run": 0,
         "turns_total": 0,
         "aborted": False,

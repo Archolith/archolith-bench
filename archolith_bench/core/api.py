@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -512,6 +513,12 @@ def _proxy_base(proxy_url: str) -> str:
     return proxy_url.rstrip("/").removesuffix("/v1")
 
 
+def _admin_headers() -> dict[str, str]:
+    """Credentials for the proxy's admin and trace routes (PROXY_ADMIN_TOKEN = the proxy's ADMIN_TOKEN)."""
+    token = os.getenv("PROXY_ADMIN_TOKEN", "").strip()
+    return {"X-Admin-Token": token} if token else {}
+
+
 def get_proxy_trace(client: httpx.Client, proxy_url: str, session_id: str | None = None) -> dict:
     base = _proxy_base(proxy_url)
     # A session_id is REQUIRED. The old sessions[0] fallback read whatever session
@@ -520,7 +527,7 @@ def get_proxy_trace(client: httpx.Client, proxy_url: str, session_id: str | None
     if not session_id:
         return {"error": "get_proxy_trace requires an explicit session_id (no sessions[0] fallback)"}
     try:
-        resp2 = client.get(f"{base}/trace/sessions/{session_id}", timeout=10)
+        resp2 = client.get(f"{base}/trace/sessions/{session_id}", headers=_admin_headers(), timeout=10)
         if resp2.status_code != 200:
             return {"error": f"trace session detail {resp2.status_code}"}
         return resp2.json()
@@ -542,6 +549,7 @@ def set_proxy_budget(
             f"{base}/admin/config",
             params={"persist": str(persist).lower()},
             json={"context_token_budget": budget},
+            headers=_admin_headers(),
             timeout=5,
         )
         return resp.status_code == 200
@@ -565,6 +573,7 @@ def apply_arm_config(
             f"{base}/admin/config",
             params={"persist": str(persist).lower()},
             json=config_overrides,
+            headers=_admin_headers(),
             timeout=5,
         )
         if resp.status_code == 200:
@@ -586,7 +595,7 @@ def snapshot_proxy_config(client: httpx.Client, proxy_url: str) -> dict:
     """Capture the proxy runtime config for experiment recording."""
     base = _proxy_base(proxy_url)
     try:
-        resp = client.get(f"{base}/admin/config", timeout=5)
+        resp = client.get(f"{base}/admin/config", headers=_admin_headers(), timeout=5)
         if resp.status_code == 200:
             return resp.json()
     except Exception:
@@ -619,6 +628,8 @@ def verify_arm_treatment(
     Arms without a proxy-backed ``filter_enabled`` requirement (direct,
     filter_only — which bypasses the proxy entirely) are skipped.
     """
+    if arm_def.get("unsupported"):
+        raise ArmPreflightError(f"[{arm_name}] cannot run: {arm_def['unsupported']}. No paid calls were made.")
     required = arm_def.get("filter_enabled")
     if required is None or not arm_def.get("proxy_enabled"):
         return
@@ -626,7 +637,8 @@ def verify_arm_treatment(
     if not effective:
         raise ArmPreflightError(
             f"[{arm_name}] preflight failed: could not read {proxy_url}/admin/config; "
-            "cannot verify the arm's treatment. Aborting before any paid calls."
+            "cannot verify the arm's treatment. If the proxy sets ADMIN_TOKEN, set "
+            "PROXY_ADMIN_TOKEN to the same value. Aborting before any paid calls."
         )
     actual = effective.get("filter_enabled")
     if actual != required:
@@ -636,6 +648,48 @@ def verify_arm_treatment(
             f"Set FILTER_ENABLED={'true' if required else 'false'} in the proxy "
             "environment, restart the proxy, and re-run. No paid calls were made."
         )
+
+
+def verify_arms_runnable(proxy_url: str, arms: dict[str, dict]) -> None:
+    """Check every arm of a run against the proxy before the first paid call.
+
+    A filter-off arm passes on a filter-on proxy because ``filter_setting_for_arm`` switches the
+    filter off for it. The reverse aborts: only a proxy *started* with FILTER_ENABLED=true has
+    proved the filter package is installed, so switching it on later could silently do nothing.
+    """
+    proxied = {name: arm for name, arm in arms.items() if arm.get("proxy_enabled")}
+    if not proxied:
+        return
+    with httpx.Client() as client:
+        effective = snapshot_proxy_config(client, proxy_url)
+        for name, arm in proxied.items():
+            if effective and arm.get("filter_enabled") is False:
+                effective_for_arm = {**effective, "filter_enabled": False}
+            else:
+                effective_for_arm = effective
+            verify_arm_treatment(client, proxy_url, name, arm, effective_config=effective_for_arm)
+
+
+@contextlib.contextmanager
+def filter_setting_for_arm(proxy_url: str, arm_def: dict):
+    """Switch the proxy's filter off while a filter-off proxy arm runs, then back on.
+
+    ``filter_enabled`` is refused in X-Session-Config, so this changes the whole proxy (in memory
+    only): do not run another benchmark against the same proxy at the same time.
+    """
+    if not arm_def.get("proxy_enabled") or arm_def.get("filter_enabled") is not False:
+        yield
+        return
+    with httpx.Client() as client:
+        switched = snapshot_proxy_config(client, proxy_url).get("filter_enabled") is True
+        if switched:
+            print("  Proxy filter switched off for this arm (in memory, for the whole proxy)")
+            apply_arm_config(client, proxy_url, {"filter_enabled": False})
+        try:
+            yield
+        finally:
+            if switched and not apply_arm_config(client, proxy_url, {"filter_enabled": True}):
+                print("  WARNING: could not switch the proxy filter back on; restart the proxy before the next run")
 
 
 def check_proxy_health(proxy_url: str) -> dict | None:
