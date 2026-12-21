@@ -217,3 +217,14 @@ def test_helper_cost_is_partial_when_a_turn_has_no_helper_telemetry() -> None:
     results[0]["trace"] = {"turn": 1, **_helper_trace_fields({"assembly_mode": "curator"})}
 
     assert _compute_cost_summary(results, _PRICING, [], background_settled=True)["helper_cost_complete"] is False
+
+
+def test_helper_cost_is_partial_when_an_extraction_reported_no_call() -> None:
+    results = _helper_results()
+    results[0]["trace"]["extraction_latency_ms"] = 900.0
+    results[0]["trace"]["extractor_llm_calls"] = 0
+    partial = _compute_cost_summary(results, _PRICING, [], background_settled=True)
+    results[0]["trace"]["extractor_llm_calls"] = 1
+    full = _compute_cost_summary(results, _PRICING, [], background_settled=True)
+
+    assert (partial["helper_cost_complete"], full["helper_cost_complete"]) == (False, True)

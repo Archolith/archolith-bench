@@ -92,6 +92,13 @@ def _upstream_cache_split(usage: dict, prompt_tokens: int) -> tuple[int, int]:
     return hit, miss
 
 
+def _turn_helper_usage_known(trace: dict) -> bool:
+    """False when the proxy sent no helper fields, or ran an extraction that reported no call."""
+    if trace.get("helper_telemetry_available") is not True:
+        return False
+    return not (trace.get("extraction_latency_ms") or 0) or (trace.get("extractor_llm_calls") or 0) > 0
+
+
 def _extractor_usage_by_model(traces: list[dict]) -> dict[str, dict[str, int]]:
     usage: dict[str, dict[str, int]] = {}
     for trace in traces:
@@ -124,8 +131,9 @@ def _compute_cost_summary(
     full input rate -- ``passthrough_cache_data_available`` flags that.
 
     ``background_passes`` are the proxy's background curator passes (None when they could
-    not be read). ``helper_cost_complete`` is true only when every turn and every pass
-    reported its usage and ``background_settled`` says no pass was still running.
+    not be read). ``helper_cost_complete`` is true only when no turn or pass is known to
+    lack its usage and ``background_settled`` says every pass was read. Probe requests are
+    measurement overhead and are left out of both arms' cost.
     """
     traces = [r["trace"] for r in results]
     background_traces = [
@@ -161,7 +169,7 @@ def _compute_cost_summary(
         background_settled
         and background_passes is not None
         and all(item.get("helper_telemetry_available") is True for item in background_passes)
-        and all(trace.get("helper_telemetry_available") is True for trace in traces)
+        and all(_turn_helper_usage_known(trace) for trace in traces)
     )
 
     return {
@@ -261,7 +269,8 @@ def _wait_for_background_settle(
 
     Returns (passes, settled). Without a curator worker the proxy always reports itself
     settled, although its request-coupled background pass may still be running, so an
-    absent worker counts only when the curator is off.
+    absent worker counts only when the curator is off. The proxy keeps a limited number of
+    passes per session, so fewer passes than the worker ran means some were dropped.
     """
     deadline = time.monotonic() + timeout_s
     while True:
@@ -273,7 +282,7 @@ def _wait_for_background_settle(
         if worker.get("present") is not True:
             return passes, curator_off
         if worker.get("settled") is True:
-            return passes, True
+            return passes, len(passes or []) >= (worker.get("passes_run") or 0)
         if time.monotonic() >= deadline:
             return passes, False
         time.sleep(max(0.05, poll_interval_s))
@@ -877,12 +886,15 @@ def run_benchmark(
     background_passes: list[dict] | None = None
     background_settled = False
     if pricing is not None and results and arm_def["proxy_enabled"]:
-        curator_off = arm_config.get("curator_enabled", config_snapshot.get("curator_enabled")) is False
+        # The proxy refuses curator_enabled in session config, so its own setting decides.
+        curator_off = config_snapshot.get("curator_enabled") is False
         with httpx.Client() as trace_client:
             background_passes, background_settled = _wait_for_background_settle(
                 trace_client, proxy_url, proxy_session_id or "",
                 curator_off=curator_off, poll_interval_s=poll_interval_s,
             )
+        if start_turn and not curator_off:
+            background_settled = False  # a proxy restart before the resume loses earlier passes
 
     summary = _build_run_summary(
         results,

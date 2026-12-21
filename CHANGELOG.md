@@ -1,7 +1,7 @@
 ## 2026-12-21 - Proxy suite counts helper-model spend; current DeepSeek prices
 
 - `total_effective_cost_usd` now includes everything the proxy spends on helper models: extractor and curator tokens (dropped before this), embeddings, and background curator passes. Extractor calls are priced at their own model's rate, embeddings at the text-embedding-3-small rate. Earlier proxy cost totals are too low and not comparable.
-- The summary gains `helper_usage`, `extractor_model_usage`, the `pricing` used, and `helper_cost_complete`, which is false (with a printed warning) when some usage is unconfirmed. Without a curator worker the proxy always says it is settled, although its last background pass may still be running, so such a run counts as complete only with the curator off.
+- The summary gains `helper_usage`, `extractor_model_usage`, the `pricing` used, and `helper_cost_complete`, which is false (with a printed warning) when helper spend may be missing: an extraction that reported no call, a background pass without usage, passes the proxy dropped (it keeps 50 per session), a resumed run, or a proxy with the curator on but no curator worker, which cannot show that its last pass ended. An extraction that crashed outright leaves no sign and is not detected.
 - A known `--model` is priced without `--provider`. DeepSeek rates are those of 2026-12-21 (off-peak; `deepseek-flash` added, and `--provider <model>-peak` for peak hours). The June extraction-cost tables keep their numbers with a note that DeepSeek now costs more.
 - Ported from `feat/cache-respecting-context` (25233e5, 4924a73, de15acf, 794424f). Tests: `test_cost_reporting.py`, `test_cost_model.py`, `test_cli_pricing.py`, `test_proxy_run_benchmark.py`.
 
