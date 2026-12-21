@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import re
 import time
 
 import httpx
@@ -139,6 +141,38 @@ async def acall_with_flex_retry(fn, *, retries: int = FLEX_CAPACITY_RETRIES, sle
             print(f"  [429] Flex capacity unavailable, waiting {wait}s ({attempt}/{retries})...")
             await sleep(wait)
 
+_RESPONSE_TOOL_CALLS_KEY = "_response_tool_calls"
+_RESPONSE_FINISH_REASON_KEY = "_response_finish_reason"
+_TEXT_TOOL_CALL_RE = re.compile(r"<(?:｜｜DSML｜｜)?tool_calls?>", re.IGNORECASE)
+
+
+def response_tool_calls(usage: dict) -> list[dict]:
+    """Return structured tool calls captured from a chat completion."""
+    calls = usage.get(_RESPONSE_TOOL_CALLS_KEY, []) if usage else []
+    return calls if isinstance(calls, list) else []
+
+
+def response_finish_reason(usage: dict) -> str | None:
+    """Return the provider finish reason captured alongside usage telemetry."""
+    value = usage.get(_RESPONSE_FINISH_REASON_KEY) if usage else None
+    return str(value) if value is not None else None
+
+
+def response_has_tool_calls(text: str, usage: dict) -> bool:
+    """Detect structured or provider-rendered tool-call responses."""
+    return bool(response_tool_calls(usage) or _TEXT_TOOL_CALL_RE.search(text or ""))
+
+
+def render_response(text: str, usage: dict) -> str:
+    """Render content plus structured tool calls for evidence and safe history replay."""
+    calls = response_tool_calls(usage)
+    if not calls:
+        return text
+    rendered_calls = json.dumps(calls, ensure_ascii=False, sort_keys=True)
+    if text.strip():
+        return f"{text.rstrip()}\n\n[tool_calls]\n{rendered_calls}"
+    return f"[tool_calls]\n{rendered_calls}"
+
 
 def send_chat(
     client: httpx.Client,
@@ -150,6 +184,7 @@ def send_chat(
     session_id: str | None = None,
     session_config: dict | None = None,
     strict: bool = False,
+    probe: bool = False,
 ) -> tuple[str, float, dict]:
     """Send a chat completion request. Returns (response_text, latency_ms, usage_dict).
 
@@ -169,6 +204,11 @@ def send_chat(
     object) so the proxy scopes those config overrides to this session only, without
     mutating global config. The proxy merges + persists it on the session, so it is
     safe (idempotent) to send on every turn.
+
+    When ``probe`` is True the request carries X-Bench-Probe: 1 — a READ-ONLY
+    probe. The proxy serves it from existing context but skips fact extraction
+    and ride-invalidation marking for that response, so probing cannot
+    contaminate the recall it is measuring.
     """
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
@@ -179,6 +219,8 @@ def send_chat(
         headers["X-Session-ID"] = session_id
     if session_config:
         headers["X-Session-Config"] = json.dumps(session_config)
+    if probe:
+        headers["X-Bench-Probe"] = "1"
     body, timeout = build_chat_body(model, messages, base_url)
     # deepseek-v4-flash "thinks" by default (~2.3x latency, ~3x output tokens). The
     # benchmark answers do not need chain-of-thought, so disable it for deepseek
@@ -205,8 +247,11 @@ def send_chat(
 
     data = resp.json()
     choice = (data.get("choices") or [{}])[0]
-    text = (choice.get("message") or {}).get("content", "") or ""
-    usage = data.get("usage", {})
+    message = choice.get("message") or {}
+    text = message.get("content", "") or ""
+    usage = dict(data.get("usage") or {})
+    usage[_RESPONSE_TOOL_CALLS_KEY] = message.get("tool_calls") or []
+    usage[_RESPONSE_FINISH_REASON_KEY] = choice.get("finish_reason")
     if strict and not text.strip():
         # A reasoning model that spends its whole budget thinking returns empty content with
         # finish_reason "length"; scoring that as an answer is a silent wrong grade.
@@ -468,6 +513,12 @@ def _proxy_base(proxy_url: str) -> str:
     return proxy_url.rstrip("/").removesuffix("/v1")
 
 
+def _admin_headers() -> dict[str, str]:
+    """Credentials for the proxy's admin and trace routes (PROXY_ADMIN_TOKEN = the proxy's ADMIN_TOKEN)."""
+    token = os.getenv("PROXY_ADMIN_TOKEN", "").strip()
+    return {"X-Admin-Token": token} if token else {}
+
+
 def get_proxy_trace(client: httpx.Client, proxy_url: str, session_id: str | None = None) -> dict:
     base = _proxy_base(proxy_url)
     # A session_id is REQUIRED. The old sessions[0] fallback read whatever session
@@ -476,7 +527,7 @@ def get_proxy_trace(client: httpx.Client, proxy_url: str, session_id: str | None
     if not session_id:
         return {"error": "get_proxy_trace requires an explicit session_id (no sessions[0] fallback)"}
     try:
-        resp2 = client.get(f"{base}/trace/sessions/{session_id}", timeout=10)
+        resp2 = client.get(f"{base}/trace/sessions/{session_id}", headers=_admin_headers(), timeout=10)
         if resp2.status_code != 200:
             return {"error": f"trace session detail {resp2.status_code}"}
         return resp2.json()
@@ -498,6 +549,7 @@ def set_proxy_budget(
             f"{base}/admin/config",
             params={"persist": str(persist).lower()},
             json={"context_token_budget": budget},
+            headers=_admin_headers(),
             timeout=5,
         )
         return resp.status_code == 200
@@ -521,6 +573,7 @@ def apply_arm_config(
             f"{base}/admin/config",
             params={"persist": str(persist).lower()},
             json=config_overrides,
+            headers=_admin_headers(),
             timeout=5,
         )
         if resp.status_code == 200:
@@ -542,12 +595,101 @@ def snapshot_proxy_config(client: httpx.Client, proxy_url: str) -> dict:
     """Capture the proxy runtime config for experiment recording."""
     base = _proxy_base(proxy_url)
     try:
-        resp = client.get(f"{base}/admin/config", timeout=5)
+        resp = client.get(f"{base}/admin/config", headers=_admin_headers(), timeout=5)
         if resp.status_code == 200:
             return resp.json()
     except Exception:
         pass
     return {}
+
+
+class ArmPreflightError(RuntimeError):
+    """Raised when an arm's required ambient treatment is not active on the proxy."""
+
+
+def verify_arm_treatment(
+    client: httpx.Client,
+    proxy_url: str,
+    arm_name: str,
+    arm_def: dict,
+    effective_config: dict | None = None,
+) -> None:
+    """Preflight: abort BEFORE any paid calls if the arm's treatment is not active.
+
+    Session-config denylisted settings (e.g. ``filter_enabled``) cannot be enabled
+    via X-Session-Config, so proxy-backed arms that require them depend on the
+    proxy process environment. Reads the EFFECTIVE config via GET /admin/config
+    and raises :class:`ArmPreflightError` on mismatch so a run never pays for the
+    wrong treatment.
+
+    ``effective_config`` may carry an already-fetched config snapshot (avoids a
+    duplicate request); when omitted the config is fetched here.
+
+    Arms without a proxy-backed ``filter_enabled`` requirement (direct,
+    filter_only — which bypasses the proxy entirely) are skipped.
+    """
+    if arm_def.get("unsupported"):
+        raise ArmPreflightError(f"[{arm_name}] cannot run: {arm_def['unsupported']}. No paid calls were made.")
+    required = arm_def.get("filter_enabled")
+    if required is None or not arm_def.get("proxy_enabled"):
+        return
+    effective = effective_config if effective_config is not None else snapshot_proxy_config(client, proxy_url)
+    if not effective:
+        raise ArmPreflightError(
+            f"[{arm_name}] preflight failed: could not read {proxy_url}/admin/config; "
+            "cannot verify the arm's treatment. If the proxy sets ADMIN_TOKEN, set "
+            "PROXY_ADMIN_TOKEN to the same value. Aborting before any paid calls."
+        )
+    actual = effective.get("filter_enabled")
+    if actual != required:
+        raise ArmPreflightError(
+            f"[{arm_name}] preflight failed: treatment requires filter_enabled="
+            f"{required} but the proxy reports filter_enabled={actual!r}. "
+            f"Set FILTER_ENABLED={'true' if required else 'false'} in the proxy "
+            "environment, restart the proxy, and re-run. No paid calls were made."
+        )
+
+
+def verify_arms_runnable(proxy_url: str, arms: dict[str, dict]) -> None:
+    """Check every arm of a run against the proxy before the first paid call.
+
+    A filter-off arm passes on a filter-on proxy because ``filter_setting_for_arm`` switches the
+    filter off for it. The reverse aborts: only a proxy *started* with FILTER_ENABLED=true has
+    proved the filter package is installed, so switching it on later could silently do nothing.
+    """
+    proxied = {name: arm for name, arm in arms.items() if arm.get("proxy_enabled")}
+    if not proxied:
+        return
+    with httpx.Client() as client:
+        effective = snapshot_proxy_config(client, proxy_url)
+        for name, arm in proxied.items():
+            if effective and arm.get("filter_enabled") is False:
+                effective_for_arm = {**effective, "filter_enabled": False}
+            else:
+                effective_for_arm = effective
+            verify_arm_treatment(client, proxy_url, name, arm, effective_config=effective_for_arm)
+
+
+@contextlib.contextmanager
+def filter_setting_for_arm(proxy_url: str, arm_def: dict):
+    """Switch the proxy's filter off while a filter-off proxy arm runs, then back on.
+
+    ``filter_enabled`` is refused in X-Session-Config, so this changes the whole proxy (in memory
+    only): do not run another benchmark against the same proxy at the same time.
+    """
+    if not arm_def.get("proxy_enabled") or arm_def.get("filter_enabled") is not False:
+        yield
+        return
+    with httpx.Client() as client:
+        switched = snapshot_proxy_config(client, proxy_url).get("filter_enabled") is True
+        if switched:
+            print("  Proxy filter switched off for this arm (in memory, for the whole proxy)")
+            apply_arm_config(client, proxy_url, {"filter_enabled": False})
+        try:
+            yield
+        finally:
+            if switched and not apply_arm_config(client, proxy_url, {"filter_enabled": True}):
+                print("  WARNING: could not switch the proxy filter back on; restart the proxy before the next run")
 
 
 def check_proxy_health(proxy_url: str) -> dict | None:

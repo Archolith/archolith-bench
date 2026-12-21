@@ -21,13 +21,19 @@ from pathlib import Path
 
 import httpx
 
-from ..core.arms import ARMS
+from ..core.arms import ARMS, PROXY_FAMILY_ARMS
 from ..core.api import (
     API_KEY,
+    filter_setting_for_arm,
     get_proxy_trace,
+    render_response,
+    response_finish_reason,
+    response_has_tool_calls,
+    response_tool_calls,
     send_chat,
     set_proxy_budget,
     snapshot_proxy_config,
+    verify_arm_treatment,
 )
 from ..core.display import COLLAPSE_TOKEN_THRESHOLD, print_cross_scenario_summary, print_summary
 from ..core.metrics import (
@@ -41,7 +47,7 @@ from ..core.report import save_results
 from ..core.scenario import Scenario, build_turn_messages, is_tool_turn
 from .checkpoints import checkpoint_path, load_checkpoint, save_checkpoint
 from .continuity import ContinuityTracker
-from .probes import run_fact_probes
+from .probes import run_fact_probes, run_task_success_checks, summarize_task_success
 from .restart import run_restart_bootstrap
 
 COLLAPSE_CONSECUTIVE_LIMIT = 2
@@ -105,16 +111,78 @@ def _compute_upstream_input_reduction_ratio(total_direct_input: int, total_arm_i
     return round((total_direct_input - total_arm_input) / total_direct_input, 4) if total_direct_input else 0.0
 
 
-def _select_trace_turn(trace_turns: list[dict], loop_index: int) -> dict:
-    """Select the 1-based proxy trace turn for a 1-based benchmark loop index."""
-    expected_turn = loop_index
-    for turn in reversed(trace_turns):
-        if turn.get("turn_number") == expected_turn:
-            return turn
-    if trace_turns:
-        print(f"  [WARN] trace turn {expected_turn} not found; using last available")
-        return trace_turns[-1]
-    return {}
+def _select_new_trace_turn(
+    trace_turns: list[dict],
+    known_turn_ids: set[str],
+    request_started_at: float,
+) -> dict | None:
+    """Select the newly-created trace for one proxy request.
+
+    Proxy turn numbers count user turns, while benchmark loop indexes also include
+    agent-solo tool continuations and probe requests. Correlating those counters can
+    therefore select the wrong trace. Use the proxy's unique turn id and request
+    timestamp instead.
+    """
+    candidates = []
+    for turn in trace_turns:
+        turn_id = str(turn.get("turn_id") or "")
+        if not turn_id or turn_id in known_turn_ids:
+            continue
+        timestamp = turn.get("request_timestamp", turn.get("created_at"))
+        if timestamp is not None and float(timestamp) < request_started_at - 0.5:
+            continue
+        candidates.append(turn)
+    if not candidates:
+        return None
+    return max(
+        candidates,
+        key=lambda turn: float(turn.get("request_timestamp", turn.get("created_at", 0.0)) or 0.0),
+    )
+
+
+def _wait_for_new_trace_turn(
+    client: httpx.Client,
+    proxy_url: str,
+    session_id: str,
+    known_turn_ids: set[str],
+    request_started_at: float,
+    *,
+    poll_interval_s: float,
+    timeout_s: float = 45.0,
+) -> dict:
+    """Poll until the exact request trace is visible; never borrow a stale turn."""
+    deadline = time.monotonic() + timeout_s
+    last_error = "trace not visible"
+    while True:
+        trace = get_proxy_trace(client, proxy_url, session_id=session_id)
+        if trace.get("error"):
+            last_error = str(trace["error"])
+        else:
+            selected = _select_new_trace_turn(
+                trace.get("turns", []), known_turn_ids, request_started_at,
+            )
+            if selected is not None:
+                return selected
+            last_error = "no new trace turn matched the completed proxy request"
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"proxy trace correlation timed out after {timeout_s:.0f}s: {last_error}")
+        time.sleep(max(0.05, poll_interval_s))
+
+
+def _build_gate_inputs(trace_turn: dict) -> dict:
+    """3-axis gate decision inputs (cache-respecting strategy Phase 0).
+
+    Emitted per turn so the cost x quality x recall compress/curate gate can
+    be tuned from real traces instead of assumed constants.
+    """
+    return {
+        "tokens_removed": trace_turn.get("savings_tokens", 0),
+        "tokens_rewritten": trace_turn.get("rewritten_tokens", 0),
+        "cache_hit_tokens": trace_turn.get("cache_hit_tokens", 0),
+        "cache_miss_tokens": trace_turn.get("cache_miss_tokens", 0),
+        "savings_ratio": trace_turn.get("savings_ratio", 0.0),
+        "assembly_mode": trace_turn.get("assembly_mode", "passthrough"),
+    }
 
 
 def _build_run_summary(
@@ -128,7 +196,10 @@ def _build_run_summary(
     total_arm_input = sum(r["arm"]["input_tokens"] for r in results)
     collapsed_turns = [
         r["turn"] for r in results
-        if r["arm"]["output_tokens"] < COLLAPSE_TOKEN_THRESHOLD
+        if r["arm"].get(
+            "collapsed",
+            r["arm"]["output_tokens"] < COLLAPSE_TOKEN_THRESHOLD,
+        )
     ]
     summary: dict = {
         "total_direct_input_tokens": total_direct_input,
@@ -142,9 +213,153 @@ def _build_run_summary(
         "collapsed_turns": collapsed_turns,
         "collapse_rate": round(len(collapsed_turns) / len(results), 3) if results else 0,
     }
+    # Cache-hit-rate promoted to a first-class summary field (cache-respecting
+    # strategy Phase 0). Cache tokens are recorded per turn on the trace; the
+    # arm-side split decides whether compression preserved the upstream prefix
+    # cache or busted it.
+    total_cache_hit = sum(r["trace"].get("cache_hit_tokens", 0) for r in results)
+    total_cache_miss = sum(r["trace"].get("cache_miss_tokens", 0) for r in results)
+    total_cache = total_cache_hit + total_cache_miss
+    summary["cache_hit_rate"] = round(total_cache_hit / total_cache, 4) if total_cache > 0 else 0.0
+    summary["total_cache_hit_tokens"] = total_cache_hit
+    summary["total_cache_miss_tokens"] = total_cache_miss
+    # Passthrough-baseline split from PAIRED telemetry: every turn records the
+    # direct request's own upstream cache split on result["direct"], so this
+    # field is meaningful for every arm. Stable key per the plan contract --
+    # always present, 0.0 when the provider reports no cache data.
+    direct_cache_hit = sum(r["direct"].get("cache_hit_tokens", 0) for r in results)
+    direct_cache_miss = sum(r["direct"].get("cache_miss_tokens", 0) for r in results)
+    direct_cache = direct_cache_hit + direct_cache_miss
+    summary["direct_cache_hit_rate"] = round(direct_cache_hit / direct_cache, 4) if direct_cache > 0 else 0.0
     if pricing is not None and results:
         summary.update(_compute_cost_summary(results, pricing))
     return summary
+
+
+def _paired_proxy_probes(runs: list[dict]) -> tuple[list[dict], int]:
+    """Return evaluable paired probes from treatment arms and skipped count."""
+    candidate_probes = [
+        p for run in runs
+        if run.get("arm") in PROXY_FAMILY_ARMS
+        for p in run.get("fact_probes", [])
+    ]
+    probes = [
+        p for p in candidate_probes
+        if "direct_recall" in p and "arm_recall" in p
+    ]
+    return probes, len(candidate_probes) - len(probes)
+
+
+def evaluate_recall_gate(runs: list[dict], noninferiority_margin: float = 0.05) -> dict:
+    """Evaluate Gate 0 v2 as pooled recall non-inferiority.
+
+    The treatment passes when its pooled paired-probe recall is no more than
+    ``noninferiority_margin`` below direct recall. This remains meaningful when
+    the direct model is near the 1.0 ceiling, unlike the legacy relative-uplift
+    rule. A 0.05 margin means "within five percentage points of direct."
+
+    Historical Gate 0 evidence is reproduced by ``evaluate_kill_criterion``;
+    existing results must not be silently regraded with this evaluator.
+    """
+    if not 0 <= noninferiority_margin <= 1:
+        raise ValueError("noninferiority_margin must be between 0 and 1")
+
+    probes, skipped_probes = _paired_proxy_probes(runs)
+    if not probes:
+        return {
+            "evaluated": False,
+            "verdict": "INCONCLUSIVE",
+            "reason": (
+                "no evaluable fact-probe recall data from proxy-family arms "
+                "(run without --no-probes and include a proxy arm)"
+            ),
+            "gate_version": 2,
+            "gate_type": "recall_noninferiority",
+            "noninferiority_margin": noninferiority_margin,
+            "total_probes": 0,
+            "skipped_probes": skipped_probes,
+        }
+
+    avg_direct = sum(p["direct_recall"] for p in probes) / len(probes)
+    avg_arm = sum(p["arm_recall"] for p in probes) / len(probes)
+    recall_delta = avg_arm - avg_direct
+    required_arm_recall = max(0.0, avg_direct - noninferiority_margin)
+    passed = avg_arm >= required_arm_recall
+    preservation = avg_arm / avg_direct if avg_direct > 0 else None
+    return {
+        "evaluated": True,
+        "verdict": "PASS" if passed else "FAIL",
+        "gate_version": 2,
+        "gate_type": "recall_noninferiority",
+        "noninferiority_margin": noninferiority_margin,
+        "avg_direct_recall": round(avg_direct, 4),
+        "avg_arm_recall": round(avg_arm, 4),
+        "recall_delta": round(recall_delta, 4),
+        "required_arm_recall": round(required_arm_recall, 4),
+        "recall_preservation": round(preservation, 4) if preservation is not None else None,
+        "total_probes": len(probes),
+        "skipped_probes": skipped_probes,
+    }
+
+
+def evaluate_kill_criterion(runs: list[dict], kill_criterion: float) -> dict:
+    """Evaluate the Phase-0 hard gate across completed runs.
+
+    The front-load/gate strategy is only worth building if lean context beats
+    bloated context by at least ``kill_criterion`` (ratio terms; 0.1 = arm
+    recall must be >= 110% of direct recall).
+
+    Only proxy-family (treatment) runs are pooled. Direct-arm runs compare the
+    baseline against itself — arm_history IS direct_history there, so their
+    probes report preservation ~= 1.0 and pooling them would bias the gate
+    toward FAIL. Probes missing either recall side are skipped so both
+    averages come from the same probe set.
+    """
+    probes, skipped_probes = _paired_proxy_probes(runs)
+    if not probes:
+        return {
+            "evaluated": False,
+            "verdict": "INCONCLUSIVE",
+            "reason": (
+                "no evaluable fact-probe recall data from proxy-family arms "
+                "(run without --no-probes and include a proxy arm)"
+            ),
+            "gate_version": 1,
+            "gate_type": "legacy_relative_uplift",
+            "kill_criterion": kill_criterion,
+            "total_probes": 0,
+            "skipped_probes": skipped_probes,
+        }
+    avg_direct = sum(p["direct_recall"] for p in probes) / len(probes)
+    avg_arm = sum(p["arm_recall"] for p in probes) / len(probes)
+    if avg_direct <= 0:
+        return {
+            "evaluated": False,
+            "verdict": "INCONCLUSIVE",
+            "reason": "baseline (direct) recall is 0; preservation ratio is undefined",
+            "gate_version": 1,
+            "gate_type": "legacy_relative_uplift",
+            "kill_criterion": kill_criterion,
+            "avg_direct_recall": round(avg_direct, 4),
+            "avg_arm_recall": round(avg_arm, 4),
+            "total_probes": len(probes),
+            "skipped_probes": skipped_probes,
+        }
+    preservation = avg_arm / avg_direct
+    passed = preservation >= 1.0 + kill_criterion
+    return {
+        "evaluated": True,
+        "verdict": "PASS" if passed else "FAIL",
+        "gate_version": 1,
+        "gate_type": "legacy_relative_uplift",
+        "kill_criterion": kill_criterion,
+        "avg_direct_recall": round(avg_direct, 4),
+        "avg_arm_recall": round(avg_arm, 4),
+        "recall_preservation": round(preservation, 4),
+        "required_preservation": round(1.0 + kill_criterion, 4),
+        "total_probes": len(probes),
+        "skipped_probes": skipped_probes,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -181,6 +396,7 @@ def run_benchmark(
 
     results: list[dict] = []
     probe_results: list[dict] = []
+    task_success_results: list[dict] = []
     direct_history: list[dict] = []
     arm_history: list[dict] = []
     # Pin a known session id for this run and send it as X-Session-ID on every proxy
@@ -198,6 +414,7 @@ def run_benchmark(
         if ckpt and ckpt["scenario"] == scenario.name and ckpt.get("arm") == arm and ckpt.get("budget") == budget:
             results = ckpt["results"]
             probe_results = ckpt["probe_results"]
+            task_success_results = ckpt.get("task_success_results", [])
             direct_history = ckpt["direct_history"]
             arm_history = ckpt["arm_history"]
             proxy_session_id = ckpt.get("proxy_session_id")
@@ -226,7 +443,15 @@ def run_benchmark(
         if arm_config:
             print(f"  Arm config (per-session): {arm_config}")
 
+        # Effective-config snapshot first: it feeds both the experiment record
+        # and the treatment preflight (single request, no duplicate fetch).
         config_snapshot = snapshot_proxy_config(client, proxy_url)
+
+        # Preflight BEFORE any paid calls: verify the ambient treatment this arm
+        # requires but cannot set through session config (SESSION_CONFIG_DENYLIST
+        # blocks e.g. filter_enabled). Raises ArmPreflightError on mismatch so a
+        # run never pays for the wrong treatment.
+        verify_arm_treatment(client, proxy_url, arm, arm_def, effective_config=config_snapshot)
 
         for i, turn in enumerate(turns, 1):
             if i <= start_turn:
@@ -259,6 +484,12 @@ def run_benchmark(
             )
             direct_input = direct_usage.get("prompt_tokens", direct_est)
             direct_output = direct_usage.get("completion_tokens", estimate_tokens(direct_text))
+            direct_has_tool_calls = response_has_tool_calls(direct_text, direct_usage)
+            # Paired baseline cache telemetry: every arm turn sends the same
+            # direct request, so its cache split is always available. Recorded
+            # on result["direct"] for every arm (review finding: discarding it
+            # on proxy arms broke paired arm-vs-direct cache analysis).
+            direct_hit, direct_miss = _upstream_cache_split(direct_usage, direct_input)
             print(f"  [direct] {direct_input} in / {direct_output} out in {direct_latency:.0f}ms")
 
             if is_filter_only:
@@ -268,6 +499,7 @@ def run_benchmark(
                 )
                 arm_input = arm_usage.get("prompt_tokens", arm_est)
                 arm_output = arm_usage.get("completion_tokens", estimate_tokens(arm_text))
+                arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
                 arm_hit, arm_miss = _upstream_cache_split(arm_usage, arm_input)
                 print(f"  [arm={arm}] {arm_input} in / {arm_output} out in {arm_latency:.0f}ms (filter-only)")
                 trace_turn = {
@@ -289,7 +521,7 @@ def run_benchmark(
             elif is_direct_arm:
                 arm_text, arm_latency, arm_usage = direct_text, direct_latency, direct_usage
                 arm_input, arm_output = direct_input, direct_output
-                direct_hit, direct_miss = _upstream_cache_split(direct_usage, direct_input)
+                arm_has_tool_calls = direct_has_tool_calls
                 print(f"  [arm={arm}] Using direct baseline (no proxy)")
                 trace_turn = {
                     "assembly_mode": "direct",
@@ -312,21 +544,33 @@ def run_benchmark(
                     "turn": i,
                 }
             else:
+                trace_before = get_proxy_trace(
+                    client, proxy_url, session_id=proxy_session_id,
+                )
+                known_turn_ids = {
+                    str(item.get("turn_id"))
+                    for item in trace_before.get("turns", [])
+                    if item.get("turn_id")
+                }
                 print(f"  [arm={arm}] Sending {len(arm_history)} messages (~{arm_est} tokens)...")
+                arm_request_started_at = time.time()
                 arm_text, arm_latency, arm_usage = send_chat(
                     client, proxy_url, _key, arm_history, model,
                     session_id=proxy_session_id, session_config=arm_config,
                 )
                 arm_input = arm_usage.get("prompt_tokens", arm_est)
                 arm_output = arm_usage.get("completion_tokens", estimate_tokens(arm_text))
+                arm_has_tool_calls = response_has_tool_calls(arm_text, arm_usage)
                 print(f"  [arm={arm}] {arm_input} in / {arm_output} out in {arm_latency:.0f}ms")
 
-                time.sleep(poll_interval_s)
-                trace = get_proxy_trace(client, proxy_url, session_id=proxy_session_id)
-                if trace.get("error"):
-                    print(f"  [trace]  WARNING: {trace['error']}")
-                trace_turns = trace.get("turns", [])
-                trace_turn = _select_trace_turn(trace_turns, i)
+                trace_turn = _wait_for_new_trace_turn(
+                    client,
+                    proxy_url,
+                    proxy_session_id or "",
+                    known_turn_ids,
+                    arm_request_started_at,
+                    poll_interval_s=poll_interval_s,
+                )
 
                 trace_turn = {
                     "assembly_mode": trace_turn.get("assembly_mode", "unknown"),
@@ -349,22 +593,39 @@ def run_benchmark(
 
             continuity_turn = tracker.observe_turn(i, arm_text)
 
+            # Main-line task-success checks (cache-respecting Phase 0): the
+            # quality instrument for agent-solo scenarios -- asserts the
+            # agent's actual response still carries expected signals after
+            # history compression, where fact probes never fire.
+            task_success_results.extend(run_task_success_checks(
+                scenario.task_success_checks, i, arm_text, direct_text,
+                arm_has_tool_calls=arm_has_tool_calls,
+                direct_has_tool_calls=direct_has_tool_calls,
+            ))
+
             # Agent-solo tool-continuation turns naturally produce short
             # responses (the model just acknowledges the tool result before the
             # next step). That is normal agent behavior, NOT output collapse /
             # degeneration, so the collapse guard must not count them. Leave the
             # streak unchanged on tool-loop turns (neither increment nor reset).
-            if is_tool_turn(turn):
+            arm_collapsed = (
+                not is_tool_turn(turn)
+                and not arm_has_tool_calls
+                and arm_output < COLLAPSE_TOKEN_THRESHOLD
+            )
+            if is_tool_turn(turn) or arm_has_tool_calls:
                 pass
-            elif arm_output < COLLAPSE_TOKEN_THRESHOLD:
+            elif arm_collapsed:
                 consecutive_collapses += 1
                 print(f"  [WARN]   Output collapse: {arm_output} tokens "
                       f"(consecutive: {consecutive_collapses}/{COLLAPSE_CONSECUTIVE_LIMIT})")
             else:
                 consecutive_collapses = 0
 
-            direct_history.append({"role": "assistant", "content": direct_text})
-            arm_history.append({"role": "assistant", "content": arm_text})
+            direct_rendered = render_response(direct_text, direct_usage)
+            arm_rendered = render_response(arm_text, arm_usage)
+            direct_history.append({"role": "assistant", "content": direct_rendered})
+            arm_history.append({"role": "assistant", "content": arm_rendered})
 
             result = {
                 "turn": i,
@@ -374,19 +635,34 @@ def run_benchmark(
                     "input_tokens": direct_input,
                     "output_tokens": direct_output,
                     "latency_ms": round(direct_latency, 1),
-                    "response_preview": direct_text[:150] if direct_text else "",
-                    "response": direct_text,
+                    "response_preview": direct_rendered[:150],
+                    "response": direct_rendered,
+                    "has_tool_calls": direct_has_tool_calls,
+                    "tool_calls": response_tool_calls(direct_usage),
+                    "finish_reason": response_finish_reason(direct_usage),
+                    # Paired baseline cache split (see capture above).
+                    "cache_hit_tokens": direct_hit,
+                    "cache_miss_tokens": direct_miss,
                 },
                 "arm": {
                     "input_tokens": arm_input,
                     "output_tokens": arm_output,
                     "latency_ms": round(arm_latency, 1),
-                    "response_preview": arm_text[:150] if arm_text else "",
-                    "response": arm_text,
+                    "response_preview": arm_rendered[:150],
+                    "response": arm_rendered,
+                    "has_tool_calls": arm_has_tool_calls,
+                    "tool_calls": response_tool_calls(arm_usage),
+                    "finish_reason": response_finish_reason(arm_usage),
+                    "collapsed": arm_collapsed,
                 },
                 "trace": trace_turn,
                 "continuity": continuity_turn,
             }
+
+            # 3-axis gate decision inputs (cache-respecting strategy Phase 0):
+            # emitted per turn so the cost x quality x recall gate can be tuned
+            # from real traces instead of assumed constants.
+            result["gate_inputs"] = _build_gate_inputs(trace_turn)
 
             if pricing is not None:
                 turn_cost = compute_turn_cost(trace_turn, pricing)
@@ -403,15 +679,17 @@ def run_benchmark(
                 )
                 probe_results.extend(probes)
                 for p in probes:
-                    tracker.record_probe_result(
-                        direct_recall=p.get("direct_recall", 0.0),
-                        arm_recall=p.get("arm_recall", 0.0),
-                    )
+                    if "direct_recall" in p and "arm_recall" in p:
+                        tracker.record_probe_result(
+                            direct_recall=p["direct_recall"],
+                            arm_recall=p["arm_recall"],
+                        )
 
             save_checkpoint(
                 ckpt_path, scenario.name, arm, budget,
                 results, probe_results,
                 direct_history, arm_history, proxy_session_id,
+                task_success_results=task_success_results,
             )
 
             if collapse_abort and consecutive_collapses >= COLLAPSE_CONSECUTIVE_LIMIT:
@@ -438,14 +716,30 @@ def run_benchmark(
 
     probe_summary = {}
     if probe_results:
-        avg_direct_recall = sum(p["direct_recall"] for p in probe_results) / len(probe_results)
-        avg_arm_recall = sum(p["arm_recall"] for p in probe_results) / len(probe_results)
+        evaluated_probes = [
+            p for p in probe_results
+            if "direct_recall" in p and "arm_recall" in p
+        ]
         probe_summary = {
             "total_probes": len(probe_results),
-            "avg_direct_recall": round(avg_direct_recall, 3),
-            "avg_arm_recall": round(avg_arm_recall, 3),
-            "recall_preservation": round(avg_arm_recall / avg_direct_recall, 3) if avg_direct_recall > 0 else 0,
+            "evaluated_probes": len(evaluated_probes),
         }
+        if evaluated_probes:
+            avg_direct_recall = sum(p["direct_recall"] for p in evaluated_probes) / len(evaluated_probes)
+            avg_arm_recall = sum(p["arm_recall"] for p in evaluated_probes) / len(evaluated_probes)
+            probe_summary.update({
+                "avg_direct_recall": round(avg_direct_recall, 3),
+                "avg_arm_recall": round(avg_arm_recall, 3),
+                "recall_preservation": (
+                    round(avg_arm_recall / avg_direct_recall, 3)
+                    if avg_direct_recall > 0 else 0
+                ),
+            })
+
+    quality = {**probe_summary}
+    task_success_summary = summarize_task_success(task_success_results)
+    if task_success_summary:
+        quality["task_success"] = task_success_summary
 
     aborted = consecutive_collapses >= COLLAPSE_CONSECUTIVE_LIMIT
 
@@ -479,12 +773,13 @@ def run_benchmark(
         "abort_reason": f"output_collapse_{COLLAPSE_CONSECUTIVE_LIMIT}_consecutive" if aborted else "",
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "summary": summary,
-        "quality": probe_summary,
+        "quality": quality,
         "continuity": asdict(final_continuity),
         "bootstrap": bootstrap_result,
         "config_snapshot": config_snapshot,
         "turns": results,
         "fact_probes": probe_results,
+        "task_success_checks": task_success_results,
     }
 
     return data
@@ -504,8 +799,18 @@ def run_experiment(
     max_turns: int | None = None,
     pricing: PricingModel | None = None,
     poll_interval_s: float = 3.0,
-) -> Path:
-    """Run a named experiment across scenarios x arms x budgets."""
+    kill_criterion: float | None = None,
+    recall_margin: float = 0.05,
+    run_probes: bool = True,
+    run_restart: bool = True,
+    collapse_abort: bool = True,
+) -> dict:
+    """Run a named experiment across scenarios x arms x budgets.
+
+    Returns {"experiment_dir": Path, "runs": [run data dicts],
+    "metadata": experiment.json contents incl. the versioned recall-gate verdict} so
+    callers can publish complete evidence artifacts.
+    """
     experiment_dir = output_dir / "experiments" / experiment_name
     experiment_dir.mkdir(parents=True, exist_ok=True)
 
@@ -522,20 +827,27 @@ def run_experiment(
                 print(f"  [{experiment_name}] Running: {scenario.name} / {arm_name} @ budget={budget or 'default'}")
                 print(f"{'#'*70}")
 
-                data = run_benchmark(
-                    scenario, arm_name, proxy_url, direct_url, model,
-                    budget, experiment_dir, resume, api_key=api_key,
-                    max_turns=max_turns, pricing=pricing,
-                    poll_interval_s=poll_interval_s,
-                )
+                with filter_setting_for_arm(proxy_url, arm_def):
+                    data = run_benchmark(
+                        scenario, arm_name, proxy_url, direct_url, model,
+                        budget, experiment_dir, resume, api_key=api_key,
+                        max_turns=max_turns, pricing=pricing,
+                        poll_interval_s=poll_interval_s,
+                        run_probes=run_probes,
+                        run_restart=run_restart,
+                        collapse_abort=collapse_abort,
+                    )
                 data["experiment"] = experiment_name
-                print_summary(data)
+                # Persist completed evidence before rendering. A display-only
+                # failure must not discard an otherwise valid paid run.
                 save_results(data, experiment_dir)
+                print_summary(data)
                 all_results.append(data)
 
     metadata = {
         "experiment": experiment_name,
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "model": model,
         "arms": arms,
         "budgets": [b for b in budgets],
         "scenarios": [s.name for s in scenarios],
@@ -557,6 +869,32 @@ def run_experiment(
         ],
     }
     metadata["completed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    if kill_criterion is None:
+        gate_verdict = evaluate_recall_gate(all_results, recall_margin)
+    else:
+        gate_verdict = evaluate_kill_criterion(all_results, kill_criterion)
+    metadata["recall_gate"] = gate_verdict
+    if kill_criterion is not None:
+        metadata["kill_criterion"] = gate_verdict
+    if gate_verdict.get("gate_type") == "legacy_relative_uplift":
+        print(f"\n  Gate 0 v1 (legacy relative uplift, threshold {kill_criterion}):")
+    else:
+        print(f"\n  Gate 0 v2 (recall non-inferiority, margin {recall_margin}):")
+    if gate_verdict.get("evaluated"):
+        print(f"    verdict:               {gate_verdict['verdict']}")
+        print(f"    avg direct recall:     {gate_verdict['avg_direct_recall']}")
+        print(f"    avg arm recall:        {gate_verdict['avg_arm_recall']}")
+        if gate_verdict.get("gate_type") == "legacy_relative_uplift":
+            print(f"    recall preservation:   {gate_verdict['recall_preservation']} "
+                  f"(required >= {gate_verdict['required_preservation']})")
+        else:
+            print(f"    recall delta:          {gate_verdict['recall_delta']} "
+                  f"(arm required >= {gate_verdict['required_arm_recall']})")
+        print(f"    probes pooled:         {gate_verdict['total_probes']}")
+        if gate_verdict.get("skipped_probes"):
+            print(f"    probes deferred:       {gate_verdict['skipped_probes']}")
+    else:
+        print(f"    INCONCLUSIVE: {gate_verdict['reason']}")
     with open(experiment_dir / "experiment.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2, ensure_ascii=False)
 
@@ -564,4 +902,8 @@ def run_experiment(
         print_cross_scenario_summary(all_results)
 
     print(f"\n  Experiment '{experiment_name}' complete -- {len(all_results)} runs saved to {experiment_dir}")
-    return experiment_dir
+    return {
+        "experiment_dir": experiment_dir,
+        "runs": all_results,
+        "metadata": metadata,
+    }

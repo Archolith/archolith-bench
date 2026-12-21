@@ -389,14 +389,14 @@ def validate_evidence_artifact(artifact_path: Path) -> PolicyResult:
 
     if pc_allowed:
         # Hard failures for missing fields
-        for field in REQUIRED_EVIDENCE_FIELDS:
-            if field == "public_copy_allowed":
+        for name in REQUIRED_EVIDENCE_FIELDS:
+            if name == "public_copy_allowed":
                 continue
-            if field not in data or data[field] is None:
+            if name not in data or data[name] is None:
                 result.ok = False
                 result.errors.append(_make_error(
                     "missing_field", str(artifact_path),
-                    f"public_copy_allowed=true but required field '{field}' is missing",
+                    f"public_copy_allowed=true but required field '{name}' is missing",
                 ))
 
         if not _is_commit_like(data.get("commit", "")):
@@ -486,13 +486,13 @@ def validate_evidence_artifact(artifact_path: Path) -> PolicyResult:
 
     else:
         # public_copy_allowed=false: missing fields are warnings, not errors
-        for field in REQUIRED_EVIDENCE_FIELDS:
-            if field == "public_copy_allowed":
+        for name in REQUIRED_EVIDENCE_FIELDS:
+            if name == "public_copy_allowed":
                 continue
-            if field not in data or data[field] is None:
+            if name not in data or data[name] is None:
                 result.warnings.append(_make_warning(
                     "missing_field", str(artifact_path),
-                    f"public_copy_allowed=false: field '{field}' is missing",
+                    f"public_copy_allowed=false: field '{name}' is missing",
                 ))
 
         if not _is_commit_like(data.get("commit", "")):

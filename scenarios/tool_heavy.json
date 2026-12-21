@@ -122,5 +122,39 @@
         "pipeline.py"
       ]
     }
+  ],
+  "task_success_checks": [
+    {
+      "after_turn": 1,
+      "description": "Names both re-read files and the circular-import mechanism",
+      "keywords": [
+        "models.py",
+        "pipeline.py",
+        "circular"
+      ]
+    },
+    {
+      "after_turn": 3,
+      "description": "Reads the pytest dump correctly: names the failing import and error type",
+      "keywords": [
+        "DataPipeline",
+        "ImportError"
+      ]
+    },
+    {
+      "after_turn": 5,
+      "description": "Pinpoints the cycle across both re-read files",
+      "keywords": [
+        "models.py",
+        "test_pipeline.py"
+      ]
+    },
+    {
+      "after_turn": 11,
+      "description": "Reports the clean final test status from the tool output",
+      "keywords": [
+        "pass"
+      ]
+    }
   ]
 }

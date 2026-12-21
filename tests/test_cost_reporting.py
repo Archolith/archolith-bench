@@ -126,3 +126,29 @@ def test_print_summary_keeps_header_without_cost(capsys: pytest.CaptureFixture[s
     output = capsys.readouterr().out
     assert "Direct In" in output
     assert "Arm In" in output
+
+
+def test_print_summary_handles_all_deferred_probes(capsys: pytest.CaptureFixture[str]) -> None:
+    """A run whose probes were all tool calls still has a printable summary."""
+    data = {
+        "scenario": "tool_heavy",
+        "budget": None,
+        "arm": "proxy_plus_filter",
+        "turns_run": 0,
+        "turns_total": 0,
+        "aborted": False,
+        "summary": {
+            "total_direct_input_tokens": 0,
+            "total_proxy_input_tokens": 0,
+            "total_savings_tokens": 0,
+            "overall_savings_ratio": 0.0,
+        },
+        "quality": {"total_probes": 2, "evaluated_probes": 0},
+        "turns": [],
+    }
+
+    print_summary(data)
+
+    output = capsys.readouterr().out
+    assert "Evaluated probes:        0" in output
+    assert "Recall:                  n/a (all probes deferred)" in output

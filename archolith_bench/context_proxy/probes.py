@@ -6,10 +6,18 @@ import re
 
 import httpx
 
-from ..core.api import API_KEY, send_chat
+from ..core.api import (
+    API_KEY,
+    render_response,
+    response_finish_reason,
+    response_has_tool_calls,
+    response_tool_calls,
+    send_chat,
+)
 from ..core.scenario import Scenario
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
+_THOUSANDS_SEPARATOR_RE = re.compile(r"(?<=\d),(?=\d)")
 
 
 def _stem_token(token: str) -> str:
@@ -37,17 +45,83 @@ def _keyword_hit(keyword: str, response_text: str) -> bool:
     stems for every token in the keyword phrase so inflection-only differences
     don't count as recall loss.
     """
-    keyword_tokens = [_stem_token(t) for t in _WORD_RE.findall(keyword.lower())]
-    response_tokens = {_stem_token(t) for t in _WORD_RE.findall(response_text.lower())}
+    normalized_keyword_text = _THOUSANDS_SEPARATOR_RE.sub("", keyword.lower())
+    normalized_response_text = _THOUSANDS_SEPARATOR_RE.sub("", response_text.lower())
+    keyword_tokens = [_stem_token(t) for t in _WORD_RE.findall(normalized_keyword_text)]
+    response_tokens = {_stem_token(t) for t in _WORD_RE.findall(normalized_response_text)}
     if not keyword_tokens:
         return False
 
-    normalized_keyword = " ".join(_WORD_RE.findall(keyword.lower()))
-    normalized_response = " ".join(_WORD_RE.findall(response_text.lower()))
+    normalized_keyword = " ".join(_WORD_RE.findall(normalized_keyword_text))
+    normalized_response = " ".join(_WORD_RE.findall(normalized_response_text))
     if normalized_keyword and normalized_keyword in normalized_response:
         return True
 
     return all(token in response_tokens for token in keyword_tokens)
+
+
+def run_task_success_checks(
+    checks: list,
+    turn_index: int,
+    arm_text: str,
+    direct_text: str,
+    *,
+    arm_has_tool_calls: bool = False,
+    direct_has_tool_calls: bool = False,
+) -> list[dict]:
+    """Evaluate main-line task-success checks scheduled for this turn.
+
+    Unlike fact probes (side-questions measuring recall), task-success checks
+    assert that the agent's ACTUAL response still contains expected signals
+    after history compression -- the quality instrument for agent-solo
+    scenarios where tool-loop turns are compressed but no probe fires.
+    """
+    results = []
+    for check in checks:
+        if check.after_turn != turn_index:
+            continue
+        total = len(check.keywords)
+        arm_hits = sum(1 for kw in check.keywords if _keyword_hit(kw, arm_text))
+        direct_hits = sum(1 for kw in check.keywords if _keyword_hit(kw, direct_text))
+        arm_evaluable = not arm_has_tool_calls
+        direct_evaluable = not direct_has_tool_calls
+        results.append({
+            "after_turn": check.after_turn,
+            "description": check.description,
+            "keywords": check.keywords,
+            "total_keywords": total,
+            "arm_hits": arm_hits,
+            "direct_hits": direct_hits,
+            "arm_evaluable": arm_evaluable,
+            "direct_evaluable": direct_evaluable,
+            "arm_pass": total > 0 and arm_hits == total if arm_evaluable else None,
+            "direct_pass": total > 0 and direct_hits == total if direct_evaluable else None,
+        })
+        status = "DEFERRED (tool call)" if not arm_evaluable else ("PASS" if results[-1]["arm_pass"] else "FAIL")
+        print(f"  [task]   After turn {turn_index}: {status} -- "
+              f"arm {arm_hits}/{total} vs direct {direct_hits}/{total} success signals"
+              + (f" ({check.description})" if check.description else ""))
+    return results
+
+
+def summarize_task_success(task_results: list[dict]) -> dict:
+    """Aggregate per-turn task-success check results into a summary block."""
+    if not task_results:
+        return {}
+    arm_evaluated = [r for r in task_results if r.get("arm_pass") is not None]
+    direct_evaluated = [r for r in task_results if r.get("direct_pass") is not None]
+    arm_passed = sum(1 for r in arm_evaluated if r.get("arm_pass"))
+    direct_passed = sum(1 for r in direct_evaluated if r.get("direct_pass"))
+    total = len(task_results)
+    return {
+        "total_checks": total,
+        "arm_evaluated": len(arm_evaluated),
+        "direct_evaluated": len(direct_evaluated),
+        "arm_passed": arm_passed,
+        "direct_passed": direct_passed,
+        "arm_success_rate": round(arm_passed / len(arm_evaluated), 3) if arm_evaluated else None,
+        "direct_success_rate": round(direct_passed / len(direct_evaluated), 3) if direct_evaluated else None,
+    }
 
 
 def run_fact_probes(
@@ -77,29 +151,58 @@ def run_fact_probes(
             continue
         probe_msg = {"role": "user", "content": probe.question}
         direct_messages = direct_history + [probe_msg]
-        direct_text, _, _ = send_chat(client, direct_url, _key, direct_messages, model)
+        direct_text, _, direct_usage = send_chat(client, direct_url, _key, direct_messages, model)
         arm_messages = arm_history + [probe_msg]
-        arm_text, _, _ = send_chat(
+        # Read-only probing: X-Bench-Probe tells the proxy to serve this
+        # request WITHOUT writing to the session (no fact extraction from the
+        # probe answer), so probing cannot contaminate the very recall it
+        # measures. Same session id — the probes must read the arm's context.
+        arm_text, _, arm_usage = send_chat(
             client, proxy_url, _key, arm_messages, model,
             session_id=proxy_session_id, session_config=arm_config,
+            probe=True,
         )
-        direct_hits = sum(1 for kw in probe.expected_keywords if _keyword_hit(kw, direct_text))
-        arm_hits = sum(1 for kw in probe.expected_keywords if _keyword_hit(kw, arm_text))
+        direct_has_tools = response_has_tool_calls(direct_text, direct_usage)
+        arm_has_tools = response_has_tool_calls(arm_text, arm_usage)
+        direct_keyword_hits = {
+            kw: _keyword_hit(kw, direct_text) for kw in probe.expected_keywords
+        }
+        arm_keyword_hits = {
+            kw: _keyword_hit(kw, arm_text) for kw in probe.expected_keywords
+        }
+        direct_hits = sum(direct_keyword_hits.values())
+        arm_hits = sum(arm_keyword_hits.values())
         total_kw = len(probe.expected_keywords)
+        direct_rendered = render_response(direct_text, direct_usage)
+        arm_rendered = render_response(arm_text, arm_usage)
         result = {
             "after_turn": probe.after_turn,
             "question": probe.question,
             "expected_keywords": probe.expected_keywords,
-            "direct_recall": round(direct_hits / total_kw, 3) if total_kw else 0,
-            "arm_recall": round(arm_hits / total_kw, 3) if total_kw else 0,
             "direct_hits": direct_hits,
             "arm_hits": arm_hits,
             "total_keywords": total_kw,
-            "direct_response_preview": direct_text[:200],
-            "arm_response_preview": arm_text[:200],
+            "direct_keyword_hits": direct_keyword_hits,
+            "arm_keyword_hits": arm_keyword_hits,
+            "direct_response": direct_rendered,
+            "arm_response": arm_rendered,
+            "direct_response_preview": direct_rendered[:200],
+            "arm_response_preview": arm_rendered[:200],
+            "direct_has_tool_calls": direct_has_tools,
+            "arm_has_tool_calls": arm_has_tools,
+            "direct_tool_calls": response_tool_calls(direct_usage),
+            "arm_tool_calls": response_tool_calls(arm_usage),
+            "direct_finish_reason": response_finish_reason(direct_usage),
+            "arm_finish_reason": response_finish_reason(arm_usage),
+            "evaluable": not direct_has_tools and not arm_has_tools,
         }
+        if result["evaluable"]:
+            result["direct_recall"] = round(direct_hits / total_kw, 3) if total_kw else 0
+            result["arm_recall"] = round(arm_hits / total_kw, 3) if total_kw else 0
+        else:
+            result["unevaluable_reason"] = "tool_call_response"
         results.append(result)
-        status = "PASS" if arm_hits >= direct_hits else "DEGRADED"
+        status = "DEFERRED (tool call)" if not result["evaluable"] else ("PASS" if arm_hits >= direct_hits else "DEGRADED")
         print(f"  [probe]  After turn {current_turn}: {status} -- "
               f"arm {arm_hits}/{total_kw} vs direct {direct_hits}/{total_kw} keywords recalled")
     return results

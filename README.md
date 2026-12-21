@@ -197,8 +197,12 @@ The audit source repo is `../archolith-mcp-audit`; its Python import package is 
 | `filter_only` | on | off | Filter token savings alone |
 | `proxy_only` | off | on (baseline) | Context engine without filter |
 | `proxy_plus_filter` | on | on (filter as engine) | Full-stack experimental arm |
-| `proxy_typed_state` | on | on + typed work state | Typed state continuity |
-| `proxy_state_snippets` | on | on + snippet injection | Snippet continuity |
+| `proxy_typed_state` | on | on + typed work state | Typed state continuity (not runnable: the proxy no longer has `assembly_mode`) |
+| `proxy_state_snippets` | on | on + snippet injection | Snippet continuity (not runnable: the proxy no longer has `assembly_mode`) |
+
+Start the proxy with `FILTER_ENABLED=true` for any arm whose Filter column is on, and for `stack`. The bench
+checks this before the first paid call, and switches the filter off for `proxy_only` and back on afterwards.
+That changes the whole proxy, so run one benchmark per proxy at a time.
 
 ## Configuration
 
@@ -206,6 +210,7 @@ Set environment variables in `.env`:
 
 - `UPSTREAM_API_KEY` (required for runs)
 - `PROXY_URL` (default: `http://localhost:9800/v1`)
+- `PROXY_ADMIN_TOKEN` (default: unset; the proxy's `ADMIN_TOKEN`, needed when that is set)
 - `UPSTREAM_BASE_URL` (default: `https://api.openai.com/v1`)
 - `BENCHMARK_MODEL` (default: `gpt-6-luna`)
 - `BENCHMARK_SERVICE_TIER` (default: unset; e.g. `flex`, sent only to reasoning models on api.openai.com)

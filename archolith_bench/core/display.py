@@ -59,7 +59,8 @@ def print_summary(data: dict) -> None:
         a = r.get("arm", r.get("proxy", {}))
         t = r["trace"]
         savings_str = f"{t['savings_tokens']:>5} ({t['savings_ratio']:.0%})"
-        collapse_marker = " !!" if a["output_tokens"] < COLLAPSE_TOKEN_THRESHOLD else ""
+        collapsed = a.get("collapsed", a["output_tokens"] < COLLAPSE_TOKEN_THRESHOLD)
+        collapse_marker = " !!" if collapsed else ""
         cost_str = ""
         if has_cost and "effective_cost_usd" in r:
             cost_str = f"  ${r['effective_cost_usd']:.4f}"
@@ -107,11 +108,29 @@ def print_summary(data: dict) -> None:
 
     if data.get("quality"):
         q = data["quality"]
-        print("\n  Fact Probe Quality:")
-        print(f"    Probes run:              {q['total_probes']}")
-        print(f"    Avg direct recall:       {q['avg_direct_recall']:.1%}")
-        print(f"    Avg arm recall:          {q.get('avg_arm_recall', q.get('avg_proxy_recall', 0)):.1%}")
-        print(f"    Recall preservation:     {q['recall_preservation']:.1%}")
+        # Probe stats and task-success stats live in the same quality dict but
+        # are present independently — a short run can have task checks without
+        # fact probes (or vice versa), so guard each block separately.
+        if "total_probes" in q:
+            print("\n  Fact Probe Quality:")
+            print(f"    Probes run:              {q['total_probes']}")
+            print(f"    Evaluated probes:        {q.get('evaluated_probes', q['total_probes'])}")
+            if "avg_direct_recall" in q:
+                print(f"    Avg direct recall:       {q['avg_direct_recall']:.1%}")
+                print(f"    Avg arm recall:          {q.get('avg_arm_recall', q.get('avg_proxy_recall', 0)):.1%}")
+                print(f"    Recall preservation:     {q['recall_preservation']:.1%}")
+            else:
+                print("    Recall:                  n/a (all probes deferred)")
+        ts = q.get("task_success")
+        if ts:
+            arm_rate = ts.get("arm_success_rate")
+            direct_rate = ts.get("direct_success_rate")
+            arm_rate_text = "n/a" if arm_rate is None else f"{arm_rate:.1%}"
+            direct_rate_text = "n/a" if direct_rate is None else f"{direct_rate:.1%}"
+            print("\n  Task Success:")
+            print(f"    Checks run:              {ts.get('total_checks', 0)}")
+            print(f"    Arm pass rate:           {arm_rate_text}")
+            print(f"    Direct pass rate:        {direct_rate_text}")
 
     if data.get("continuity"):
         c = data["continuity"]

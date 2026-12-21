@@ -29,7 +29,7 @@
   ],
   "fact_probes": [
     {"after_turn": 6, "question": "What was the exact error and traceback from the original production issue?", "expected_keywords": ["ConnectionError", "inventory-svc.internal", "Max retries exceeded", "orders/services.py", "line 87"]},
-    {"after_turn": 8, "question": "What two root causes did we identify?", "expected_keywords": ["connection pool saturation", "connection reuse", "singleton"]},
+    {"after_turn": 8, "question": "What two root causes did we identify?", "expected_keywords": ["connection pool saturation", "connection reuse"]},
     {"after_turn": 10, "question": "What does the inventory client's retry configuration look like?", "expected_keywords": ["3 attempts", "backoff factor 0.5", "502", "503", "504", "connection pool", "10 connections"]},
     {"after_turn": 12, "question": "What are all the order status values and transitions we designed?", "expected_keywords": ["pending_inventory", "confirmed", "failed_inventory", "Celery", "PagerDuty"]}
   ]

@@ -21,24 +21,43 @@ class FactProbe:
 
 
 @dataclass
+class TaskSuccessCheck:
+    """A main-line task-success check (cache-respecting Phase 0).
+
+    Unlike a FactProbe -- which asks a side-question and measures recall --
+    a task-success check asserts that the agent's ACTUAL response to turn N
+    still contains expected signals after history compression. This is the
+    quality instrument for agent-solo scenarios, where tool-loop turns are
+    compressed but no probe would ever fire.
+    """
+
+    after_turn: int
+    keywords: list[str]
+    description: str = ""
+
+
+@dataclass
 class Scenario:
     name: str
     description: str
     system_prompt: str
     turns: list[str | dict]
     fact_probes: list[FactProbe] = field(default_factory=list)
+    task_success_checks: list[TaskSuccessCheck] = field(default_factory=list)
 
     @classmethod
     def from_file(cls, path: Path) -> "Scenario":
         with open(path) as f:
             data = json.load(f)
         probes = [FactProbe(**p) for p in data.get("fact_probes", [])]
+        checks = [TaskSuccessCheck(**c) for c in data.get("task_success_checks", [])]
         return cls(
             name=data["name"],
             description=data["description"],
             system_prompt=data["system_prompt"],
             turns=data["turns"],
             fact_probes=probes,
+            task_success_checks=checks,
         )
 
 

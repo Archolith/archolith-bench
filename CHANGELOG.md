@@ -1,3 +1,16 @@
+## 2026-12-21 - Proxy suite measures the arm it names
+
+Ported from `feat/cache-respecting-context` (11 commits). Proxy and stack results from before this change are not like-for-like.
+
+- **Startup check:** every arm is checked against the proxy's `/admin/config` before the first paid call. The proxy refuses `filter_enabled` per session, so `proxy_only` and `proxy_plus_filter` used to run under whatever the proxy was started with. Start it with `FILTER_ENABLED=true` for filter-on arms and `stack`; the bench switches the filter off for `proxy_only` (in memory, whole proxy) and back on afterwards, so run one benchmark per proxy at a time.
+- `proxy_typed_state` and `proxy_state_snippets` are refused: archolith-context no longer has `assembly_mode`, so they ran exactly like `proxy_plus_filter`.
+- **Traces** are matched by turn id and request time. A missing trace now stops the run instead of reusing the last one.
+- **Scoring:** keywords match whole words ("IP" no longer matches "zip"); tool-call answers are deferred, not scored as failed recall; restart scoring uses its own proxy session.
+- **Fact probes** send `X-Bench-Probe: 1`, so the proxy does not store their answers as facts.
+- **New output:** cache hit rates for both sides, task-success checks (`task_success_checks` in scenarios), and a pooled recall gate (`--recall-margin`, default 0.05; `--kill-criterion` selects the older rule).
+- `PROXY_ADMIN_TOKEN` is sent as `X-Admin-Token` on config and trace calls, for proxies that set `ADMIN_TOKEN`.
+- Tests: `tests/test_proxy_arm_preflight.py`, `tests/test_proxy_suite.py`, `tests/test_chat_api.py`.
+
 ## 2026-12-06 - `build --rebuild`: re-extract an existing graph in place (Menhir #469)
 
 - `python -m archolith_bench.build --build <yaml> --rebuild --rebuild-run-name NAME --rebuild-max-spend USD [--approval-sha SHA]` runs Menhir's `ingest-reextract` on the existing capture-on graph (`ingest.graphiti_replay_capture: 1`), so a release that changes ingest code re-pays only the LLM calls whose request changed instead of a fresh build. Without `--approval-sha` it is a dry run that prints the sha to approve; with it, the apply runs `--apply --offline-snapshot` against the manifest's namespaces. Mutually exclusive with `--resume`, `--fresh`, `--retry-failed` and `--check`; inherited `LME_REBUILD*` exports are ignored.
@@ -60,10 +73,3 @@
 - `_integrity_counts`: a store-only admitter no longer counts as `admitted_turns_unprojected`, and store-only queue nodes are not expected to pair with a Graphiti episode (`ready_episodes_time_unpaired`). They still count as admitted user turns.
 - `build_graph.sh` runs Menhir's `backfill_episode_embeddings.py --require-complete` after the ingest (`LME_EMBED_BACKFILL=1` default; Menhir #389). Benchmark mode runs no scheduler, so a READY episode whose embedding the worker gave up on stayed invisible to the source-memory lane; the build now embeds the gaps and stops if any remain. Both settings are recorded in the build provenance, and the build refuses to start, before any paid call, when the serving Menhir tree lacks either feature. The backfill script stays out of `bench-surface.yaml` until CI's pinned Menhir (f145640f) is bumped past it.
 - `tests/test_lme_store_only_questions.py`.
-
-## 2026-10-25 - Grade LongMemEval with its official judge prompts; `_abs` ids are abstentions
-
-- `--scorer llm-judge` now sends LongMemEval items LongMemEval's own judge prompts, verbatim from `get_anscheck_prompt()` in `src/evaluation/evaluate_qa.py` (commit d6dc8b50a2d9): one per question type (temporal forgives off-by-one counts, knowledge-update accepts the old value next to the updated one, preference grades against the rubric), sent as a single user message. Items without a LongMemEval question type keep the generic prompts. The judge model is unchanged.
-- Unanswerable items are found by their `_abs` question id, as LongMemEval does. Before, `_is_abstention()` only matched `question_type == "abstention"` or an empty gold, so all 30 `_abs` items in o500 were graded as "does the answer match this explanation?". The containment scorer gets the same fix.
-- Scores from here on are not like-for-like with earlier baselines. Judge runs get their own checkpoint tag (`oj`), so a resume never mixes grades. `archolith_bench/harness/scoring.py` is added to the `score` stage of `bench-surface.yaml`.
-- `tests/test_lme_official_judge.py`.
