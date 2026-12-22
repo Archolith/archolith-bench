@@ -100,6 +100,10 @@ cancellation. Key contract points:
   explicitly for that run, e.g. the staged `cost_guard.py` ceiling, `rs-score.sh`'s Menhir and harness
   ceilings, or `run_flex(max_usd=...)`. Multiple ceilings must sum to under $0.25. Anything larger,
   or unmonitored, still needs explicit approval. Embeddings never need approval.
+- **Check recall for free before paying to score it.** Run `capture`, then `compare` and `changed`, and pay only
+  for the questions whose recalled text changed. LongMemEval runs above 30 questions refuse to start without
+  `--recall-check` or `--no-recall-check "<reason>"`. See "Free recall checks" in
+  [the LongMemEval README](../archolith_bench/memory_qa/longmemeval/README.md#free-recall-checks).
 
 ### Progress on long runs
 Long bench loops (facet ladder, live recall) print a live heartbeat via
@@ -122,7 +126,8 @@ python -m archolith_bench.build --build builds/default.yaml --check  # read-only
 python -m archolith_bench.build --build builds/default.yaml  # persistent graph (~1 day for oracle)
 python -m archolith_bench.build --build builds/no-shaping.yaml  # same, raw turns: Menhir without bench shaping
 python -m archolith_bench.staged run --arm arms/menhir_recall.yaml --fixture <f.json> \
-  --serve <menhir tree> --graph builds/default.yaml  # recall-only run against that graph
+  --serve <menhir tree> --graph builds/default.yaml \
+  --recall-check <earlier run>  # recall-only run against that graph; first run: --no-recall-check "<reason>"
 ./scripts/longmemeval/analysis/answer_matrix.sh # analysis: accuracy × config × question-type
 ```
 

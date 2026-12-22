@@ -207,6 +207,56 @@ def _harness_out_path(args: argparse.Namespace, adapter) -> Path:  # noqa: ANN00
     return args.out or (_resolve_output_dir(args, *_adapter_area(adapter)) / f"harness_{adapter.benchmark_id}.{suffix}")
 
 
+def _memory_checkpoint_path(args: argparse.Namespace, adapter, output_dir: Path) -> Path:  # noqa: ANN001
+    from .harness import checkpoint_path_for
+    from .memory_qa.longmemeval.checkpoint import checkpoint_prompt_tag
+
+    return checkpoint_path_for(
+        output_dir, adapter.benchmark_id, args.model,
+        prompt_tag=checkpoint_prompt_tag(
+            adapter, drill_down=getattr(args, "drill_down", False),
+            counted_authority_only=getattr(args, "counted_authority_only", False),
+            source_memories=getattr(args, "source_memories", False),
+            official_judge=getattr(args, "scorer", "containment") == "llm-judge"),
+    )
+
+
+def _require_recall_check(args: argparse.Namespace, adapter, arms: list[str], checkpoint) -> None:  # noqa: ANN001
+    """Exit 2 before any paid call when a large judged recall-only run skipped the free recall check."""
+    from .memory_qa.longmemeval.lib.recall_gate import Refused, check_harness, save_record
+
+    runs, reason = getattr(args, "recall_check", None), getattr(args, "no_recall_check", None)
+    applies = (adapter.benchmark_id == "longmemeval-menhir" and getattr(args, "recall_only", False)
+               and getattr(args, "scorer", "containment") == "llm-judge")
+    if not applies:
+        if runs:
+            print("ERROR: --recall-check applies to longmemeval-menhir with --recall-only "
+                  "--scorer llm-judge", file=sys.stderr)
+            sys.exit(2)
+        return
+    items = adapter.load_items(args.subset, args.limit)
+    ids = [str(item.get("question_id") or f"item-{i}") for i, item in enumerate(items)]
+    recall_arms = [a for a in arms if a != "no_memory"]
+    done = {i for i in ids if checkpoint and all(checkpoint.get(a, i) for a in recall_arms)}
+    try:
+        record = check_harness(
+            items=items, done=done, arms=arms, drill_down=getattr(args, "drill_down", False),
+            settings={
+                "recall_limit": args.recall_limit,
+                "source_memories": getattr(args, "source_memories", False),
+                "counted_authority_only": getattr(args, "counted_authority_only", False),
+                "namespace_template": getattr(args, "namespace_template", "lme-{question_id}"),
+            },
+            checkpoint_name=_memory_checkpoint_path(args, adapter, Path()).name,
+            runs=tuple(runs) if runs else None, skip_reason=reason,
+        )
+    except Refused as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(2)
+    if record:
+        save_record(_resolve_output_dir(args, *_adapter_area(adapter)), record)
+
+
 def _stamp_served_provenance(out_path: Path, prov: dict, output_format: str) -> None:
     """Add ``menhir_provenance`` to an already-written evidence file (JSON key / markdown section)."""
     out_path = Path(out_path)
@@ -500,6 +550,14 @@ def main(argv: list[str] | None = None) -> None:
     harness_p.add_argument("--namespace-template", default="lme-{question_id}",
                            help="Recall-only: namespace per item, formatted with {question_id} "
                                 "(default: lme-{question_id}, matching _ingest_lme.py).")
+    from .memory_qa.longmemeval.lib.recall_gate import FREE_LIMIT, add_skip_arg
+
+    recall_check = harness_p.add_mutually_exclusive_group()
+    recall_check.add_argument("--recall-check", nargs=2, type=Path, default=None, metavar=("BASE", "NEW"),
+                              help="LongMemEval, --recall-only with llm-judge: check a capture of the recall "
+                                   "about to be scored (NEW) against an earlier run or capture (BASE) first. "
+                                   f"This or --no-recall-check is required above {FREE_LIMIT} unscored questions")
+    add_skip_arg(recall_check)
     harness_p.add_argument("--no-record-turn-evidence", action="store_true",
                            help="Memory benchmarks: skip capturing user turns as :TurnEvidence "
                                 "before ingest. With this set, Menhir's scalar lane receives NO "
@@ -1433,8 +1491,6 @@ def _run_harness(args: argparse.Namespace) -> None:
         MemoryCheckpoint,
         UnofficialJudgeScorer,
         ab_result_to_dict,
-        checkpoint_path_for,
-        checkpoint_prompt_tag,
         get_adapter,
         is_external,
         is_memory,
@@ -1509,17 +1565,11 @@ def _run_harness(args: argparse.Namespace) -> None:
         send_fn = send_chat
         checkpoint = None
         if getattr(args, "resume", False):
-            ckpt_path = checkpoint_path_for(
-                _resolve_output_dir(args, *_adapter_area(adapter)), adapter.benchmark_id, args.model,
-                prompt_tag=checkpoint_prompt_tag(
-                    adapter, drill_down=getattr(args, "drill_down", False),
-                    counted_authority_only=getattr(args, "counted_authority_only", False),
-                    source_memories=getattr(args, "source_memories", False),
-                    official_judge=getattr(args, "scorer", "containment") == "llm-judge"),
-            )
+            ckpt_path = _memory_checkpoint_path(args, adapter, _resolve_output_dir(args, *_adapter_area(adapter)))
             checkpoint = MemoryCheckpoint(ckpt_path)
             done = checkpoint.done_count()
             print(f"  [resume] checkpoint {ckpt_path} ({done} item-results already recorded)")
+        _require_recall_check(args, adapter, mem_arms, checkpoint)
         score_fn = None
         unofficial_score_fn = None
         if getattr(args, "scorer", "containment") == "llm-judge":

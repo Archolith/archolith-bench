@@ -26,6 +26,7 @@ from ..longmemeval import LongMemEvalMemoryAdapter
 from ....core.rundir import RunDir
 from ....core.serve import served_tree
 from ....core.targets import assert_not_production
+from ..lib.recall_gate import FREE_LIMIT, Refused, add_skip_arg, check_staged, save_record
 from ..scoring import LLMJudgeScorer, UnofficialJudgeScorer
 from .config import arm_from_resolved, load_arm, renderer_sha256, resolve, run_id
 from .menhir_system import MenhirSystem, load_backend_client
@@ -66,6 +67,11 @@ def _parser() -> argparse.ArgumentParser:
                         "the run records that build's commits beside the served tree's")
     r.add_argument("--menhir-bin", default=os.environ.get("MENHIR_MAIN_BIN"),
                    help="menhir executable when the tree has no .venv (default: $MENHIR_MAIN_BIN)")
+    gate = r.add_mutually_exclusive_group()
+    gate.add_argument("--recall-check", type=Path, default=None, metavar="BASE",
+                      help="before answering, check this run's recall against an earlier run or capture. This or "
+                           f"--no-recall-check is required above {FREE_LIMIT} unanswered questions")
+    add_skip_arg(gate)
     _add_judge_args(r)
 
     rr = sub.add_parser("rerun", help="rerun a saved run from answer or judge; never calls Menhir")
@@ -202,6 +208,17 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 return 2
             _search(rundir, arm, items, adapter, args, args.menhir_url)
     if "answer" in stages:
+        if arm.context != "none":
+            try:
+                record = check_staged(
+                    items=items, search_rows=rundir.stage("search").records(),
+                    done=rundir.stage("answers").done_ids(), run_dir=rundir.path,
+                    base_path=args.recall_check, skip_reason=args.no_recall_check)
+            except Refused as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+            if record:
+                save_record(rundir.path, record)
         _answer(rundir, arm, adapter, model)
     if "judge" in stages:
         rc = _judge(rundir, items, args)

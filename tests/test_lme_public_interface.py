@@ -23,6 +23,7 @@ BUILD_FLAGS = (
 HARNESS_FLAGS = (
     "--menhir-url", "--recall-only", "--model", "--scorer", "--judge-model", "--format",
     "--subset", "--output-dir", "--out", "--limit", "--recall-limit", "--resume",
+    "--no-recall-check",
 )
 
 
