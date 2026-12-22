@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+from datetime import date
 import sys
 from pathlib import Path
 
@@ -66,7 +67,8 @@ STATES = {
 }
 
 _ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-_DATE = re.compile(r"\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?")
+_DATE = re.compile(r"\d{4}-\d\d(-\d\d)?")
+_COST = re.compile(r"\d+(\.\d+)?")
 
 
 class RegistryError(RuntimeError):
@@ -85,6 +87,16 @@ def read_rows(csv_path: Path = CSV_PATH) -> list[dict[str, str]]:
     return rows
 
 
+def _is_date(text: str) -> bool:
+    if not _DATE.fullmatch(text):
+        return False
+    try:
+        date.fromisoformat(text if len(text) == 10 else f"{text}-01")
+    except ValueError:
+        return False
+    return True
+
+
 def problems(rows: list[dict[str, str]]) -> list[str]:
     found: list[str] = []
     seen: set[str] = set()
@@ -96,11 +108,13 @@ def problems(rows: list[dict[str, str]]) -> list[str]:
         if row["id"] in seen:
             found.append(f"{name}: id is used twice")
         seen.add(row["id"])
-        if not _DATE.fullmatch(row["date"]):
+        if not _is_date(row["date"]):
             found.append(f"{name}: date must be YYYY-MM-DD or YYYY-MM")
         for field, allowed in (("area", AREAS), ("outcome", OUTCOMES), ("state", STATES)):
             if row[field] not in allowed:
                 found.append(f"{name}: {field} must be one of {', '.join(allowed)}")
+        if row["cost_usd"] and not _COST.fullmatch(row["cost_usd"]):
+            found.append(f"{name}: cost_usd must be a plain number or empty")
         if row["outcome"] == "open" and not row["next"].strip():
             found.append(f"{name}: an open idea needs a first step in next")
         if any("\n" in value or "\r" in value for value in row.values()):

@@ -9,7 +9,7 @@ from archolith_bench.core import experiment_registry as registry
 
 def _row(**overrides: str) -> dict[str, str]:
     row = dict.fromkeys(registry.FIELDS, "x")
-    row.update(id="an-idea", date="2026-12-22", area="measurement", outcome="loss", state="off")
+    row.update(id="an-idea", cost_usd="0.05", date="2026-12-22", area="measurement", outcome="loss", state="off")
     row.update(overrides)
     return row
 
@@ -35,6 +35,9 @@ def test_readme_explains_every_outcome():
         {"state": "shipped"},
         {"area": "other"},
         {"date": "Dec 2026"},
+        {"date": "2026-02-31"},
+        {"date": "2026-13"},
+        {"cost_usd": "lots"},
         {"evidence": " "},
         {"id": "An Idea"},
         {"outcome": "open", "next": ""},
@@ -44,6 +47,20 @@ def test_readme_explains_every_outcome():
 def test_a_bad_row_is_reported(change):
     assert registry.problems([_row()]) == []
     assert registry.problems([_row(**change)])
+
+
+@pytest.mark.parametrize("change", [{"date": "2026-11"}, {"cost_usd": ""}, {"cost_usd": "0"}])
+def test_a_month_or_an_unknown_cost_is_allowed(change):
+    assert registry.problems([_row(**change)]) == []
+
+
+def test_check_fails_when_the_readme_is_stale(tmp_path, monkeypatch):
+    readme = tmp_path / "README.md"
+    readme.write_text(registry.README_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(registry, "README_PATH", readme)
+    assert registry.main(["check"]) == 0
+    readme.write_text(readme.read_text(encoding="utf-8").replace("`closest-first-7`", "`other`"), encoding="utf-8")
+    assert registry.main(["check"]) != 0
 
 
 def test_a_repeated_id_is_reported():
