@@ -32,7 +32,7 @@ the question format. The command below is the same tool with a LongMemEval reade
 ```bash
 RA="python -m archolith_bench.memory_qa.longmemeval.lib.recall_alarm"
 # save recalled text from an already built graph, with the same recall flags as the paid run
-$RA capture --menhir-url http://localhost:<port> --fixture <longmemeval.json> --out <new> --source-memories
+$RA capture --menhir-url http://localhost:<port> --fixture <longmemeval.json> --out <new>
 # did the change lose labelled answer turns? <base> and <new> are capture or paid-run directories
 $RA compare <base> <new> --fixture <longmemeval.json>
 # which questions recall something different, and carry the old answers of the others into a new run
@@ -40,6 +40,9 @@ $RA changed <base> <new> --reuse-into <run-dir>
 ```
 
 `capture` accepts only a throwaway Menhir on a listed local port; allow another with `ARCHOLITH_BENCH_ALLOW_PORTS`.
+Recall writes to the graph it reads, so serve a copy. It records the `menhir_recall` arm, with source memories on
+unless `--no-source-memories`; it cannot reproduce `--drill-down` or the other arms.
+Checked live on 2026-12-22: 20 LME-S questions recalled the same text, byte for byte, as the paid run on that graph.
 
 **`compare`** exits 0 for no alarm, 1 for an alarm, 2 when it cannot judge (missing questions, unreadable text).
 
@@ -51,10 +54,11 @@ $RA changed <base> <new> --reuse-into <run-dir>
 - No saved run has a proven answer loss, so the alarm is untested against a real one. The 0.6 cut was chosen on
   LongMemEval; check it before trusting the alarm on another dataset.
 
-**`changed --reuse-into`** writes a checkpoint holding only the answers whose recalled text is identical. Score the
-rest with `harness ... --resume --output-dir <run-dir>`.
+**`changed --reuse-into`** writes a checkpoint holding the answers whose recalled text is identical, and the
+`no_memory` answers, which do not depend on recall. Score the rest with
+`harness longmemeval-menhir ... --recall-only --resume --output-dir <run-dir>` and the base run's recall flags.
 
 - It saves money and noise: two saved runs recalled identical text for 417 and 418 of 423 questions, and still
   flipped 23 and 19 answers. A change to the layout or the number of messages alters every question and saves
   nothing.
-- Keep the answer model, prompt and judge the same. The checkpoint name does not record the judge model.
+- Keep the answer model, prompt, gold answers and judge the same. The checkpoint name does not record the judge model.

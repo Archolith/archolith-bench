@@ -39,11 +39,11 @@ from statistics import mean
 from typing import Any
 
 DEFAULT_ARM = "menhir_recall"
+BASELINE_ARM = "no_memory"  # answered without recall, so a recall change cannot affect it
 CAPTURE_NAME = "recall_capture.jsonl"
 CUT = 0.6  # chosen on half of the LongMemEval questions, checked on the other half
 SENSITIVITY_CUTS = (0.5, 0.6, 0.7)
 ALPHA = 0.05
-
 
 
 @dataclass(frozen=True)
@@ -174,6 +174,9 @@ def compare_runs(base: dict[str, dict], new: dict[str, dict], asked: list[Questi
     def covered(name: str, i: str, cut: float) -> float:
         return mean(share >= cut for share in held[name][i])
 
+    if not any(covered(name, i, CUT) for name in held for i in questions):
+        raise CannotJudge("neither run covers any labelled evidence; check the evidence text and its sources")
+
     cuts = {}
     for cut in SENSITIVITY_CUTS:
         change = {i: covered("new", i, cut) - covered("base", i, cut) for i in questions}
@@ -253,7 +256,7 @@ def _load_questions(path: Path, read: Callable[[list[dict]], list[Question]]) ->
         raise CannotJudge(f"cannot read questions {path}: {exc}") from exc
     try:
         questions = read(rows)
-    except (AttributeError, KeyError, TypeError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise CannotJudge(f"{path} is not in the expected question format: {exc!r}") from exc
     if len({q.id for q in questions}) != len(questions):
         raise CannotJudge(f"{path}: question ids are not unique")
@@ -275,6 +278,10 @@ def changed_questions(base: dict[str, dict], new: dict[str, dict]) -> dict[str, 
 def _changed(args: argparse.Namespace) -> int:
     source, base = load_run(args.base, args.arm)
     _, new = load_run(args.new, args.arm)
+    reworded = [i for i in base if i in new and None not in (
+        asked := [rows[i]["result"].get("question") for rows in (base, new)]) and asked[0] != asked[1]]
+    if reworded:
+        raise CannotJudge(f"{len(reworded)} questions are worded differently in the two runs, e.g. {reworded[0]}")
     split = changed_questions(base, new)
     score = split["changed"] + split["not_in_new"]
     print(f"Same recalled text: {len(split['same'])} of {len(base)}")
@@ -288,13 +295,20 @@ def _changed(args: argparse.Namespace) -> int:
 
 def _reuse(source: Path, rows: list[dict], out: Path) -> None:
     """Start a new checkpoint from the old answers, so a resumed paid run scores only the other questions."""
-    if any("response_text" not in r["result"] or r["result"].get("correct") is None for r in rows):
+    def scored(row: dict) -> bool:
+        result = row.get("result") or {}
+        return "response_text" in result and result.get("correct") is not None
+
+    if not all(map(scored, rows)):
         raise CannotJudge(f"{source} holds recalled text without scored answers; nothing to reuse")
+    baseline = {r["task_id"]: r for r in _read_rows(source) if r.get("arm") == BASELINE_ARM and scored(r)}
+    if rows and rows[0]["arm"] != BASELINE_ARM:
+        rows = [*rows, *baseline.values()]
     out.mkdir(parents=True, exist_ok=True)
     target = out / source.name
     try:
         with target.open("x", encoding="utf-8") as f:
-            f.writelines(json.dumps({**r, "reused_from": source.parent.name}, ensure_ascii=False) + "\n" for r in rows)
+            f.writelines(json.dumps({**r, "reused_from": source.resolve().parent.name}, ensure_ascii=False) + "\n" for r in rows)
     except FileExistsError as exc:
         raise CannotJudge(f"{target} already exists; use a new directory") from exc
     print(f"Wrote {len(rows)} old answers to {target}")
@@ -331,7 +345,14 @@ def _capture(args: argparse.Namespace, read: Callable[[list[dict]], list[Questio
     from ..clients.menhir_client import HttpMenhirClient
     from .targets import assert_not_production
 
-    assert_not_production(args.menhir_url)
+    try:
+        assert_not_production(args.menhir_url)
+    except SystemExit as exc:  # its exit code would be 1, which means an alarm here
+        raise CannotJudge(str(exc)) from exc
+    try:
+        args.namespace_template.format(question_id="q")
+    except (IndexError, KeyError, ValueError) as exc:
+        raise CannotJudge(f"bad --namespace-template {args.namespace_template!r}: {exc!r}") from exc
     questions = _load_questions(args.questions, read)
     settings = {
         "menhir_url": args.menhir_url, "recall_limit": args.recall_limit,
@@ -371,6 +392,12 @@ def _capture(args: argparse.Namespace, read: Callable[[list[dict]], list[Questio
             if number % 25 == 0 or number == len(todo):
                 print(f"  {number}/{len(todo)}", flush=True)
     print(f"Saved {path}")
+    recalled = [row["result"]["recalled"] for row in _read_rows(path)[1:]]
+    empty = sum(not text.strip() for text in recalled)
+    if recalled and empty == len(recalled):
+        raise CannotJudge("every recall was empty; check the graph and the namespaces")
+    if empty:
+        print(f"Empty recall on {empty} of {len(recalled)} questions")
     return 0
 
 
@@ -402,7 +429,8 @@ def _parser(namespace_template: str) -> argparse.ArgumentParser:
     capture.add_argument("--recall-limit", type=int, default=20)
     capture.add_argument("--namespace-template", default=namespace_template,
                          help="used when a question names no namespace (default: %(default)s)")
-    capture.add_argument("--source-memories", action="store_true")
+    capture.add_argument("--source-memories", action=argparse.BooleanOptionalAction, default=True,
+                         help="on by default, as in the paid harness")
     capture.add_argument("--counted-authority-only", action="store_true")
     return parser
 
@@ -415,7 +443,7 @@ def main(argv: list[str] | None = None, *, read: Callable[[list[dict]], list[Que
         if args.command == "changed":
             return _changed(args)
         return _compare(args, read) if args.command == "compare" else _capture(args, read, client_factory)
-    except CannotJudge as exc:
+    except (CannotJudge, OSError, ValueError) as exc:  # a traceback would exit 1, which means an alarm
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 

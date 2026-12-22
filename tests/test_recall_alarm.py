@@ -207,5 +207,33 @@ def test_capture_refuses_a_target_that_is_not_a_throwaway(capture):
     def never(*args, **kwargs):
         raise AssertionError("client created")
 
-    with pytest.raises(SystemExit):
-        capture(never, url="https://memory.example.com")
+    assert capture(never, url="https://memory.example.com") == 2
+    assert not capture.file.exists()
+
+
+def test_capture_matches_the_paid_harness_default(capture):
+    client = RecallOnlyClient()
+    assert capture(client) == 0
+    assert client.options["source_memories"] is True
+    assert client.options["counted_authority_only"] is False
+
+
+def test_capture_of_nothing_is_not_a_success(capture):
+    class Empty(RecallOnlyClient):
+        def recall(self, namespace, query, limit=10):
+            return []
+
+    assert capture(Empty()) == 2
+
+
+def test_a_bad_namespace_template_is_refused_before_writing(capture):
+    assert capture(RecallOnlyClient(), "--namespace-template", "{question_id}-{x}") == 2
+    assert not capture.file.exists()
+
+
+def test_a_malformed_fixture_is_not_an_alarm(compare):
+    rows = json.loads(open(compare.fixture, encoding="utf-8").read())
+    rows[0]["haystack_dates"].append(rows[0]["haystack_dates"][0])
+    with open(compare.fixture, "w", encoding="utf-8") as f:
+        json.dump(rows, f)
+    assert compare(FACT, [(q, FACT) for q in compare.ids]) == 2

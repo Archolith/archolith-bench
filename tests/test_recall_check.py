@@ -125,3 +125,47 @@ def test_a_capture_has_no_answers_to_reuse(files):
     run = files.run("a.jsonl", {"q0": result("x")})
     assert main(["changed", run, run, "--reuse-into", str(files.dir / "next")]) == 2
     assert not (files.dir / "next").exists()
+
+
+def test_evidence_that_neither_run_can_show_is_refused(files, capsys):
+    elsewhere = from_file("docs/other.md")
+    assert compare(files, elsewhere, elsewhere) == 2
+    assert "neither run covers" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("share", "code"), [(5, 1), (7, 0)])
+def test_the_alarm_uses_the_documented_cut(files, share, code):
+    """Ten equally rare words: keeping 5 is below the 0.6 cut, keeping 7 is above it."""
+    words = "alder birch cedar dogwood elder fir ginkgo hazel ivy juniper".split()
+    asked = [question(i, evidence=[{"text": " ".join(words)}]) for i in IDS]
+
+    def run(n):
+        return result("x", items=[{"text": " ".join(words[:n])}])
+
+    assert compare(files, run(10), run(share), asked) == code
+
+
+def test_reuse_keeps_the_no_memory_answers(files):
+    name = ".checkpoint_any_s_model.jsonl"
+    rows = [{"arm": arm, "task_id": i, "result": {**scored(text), "task_id": i}}
+            for i in ("same", "differs") for arm, text in ((ARM, "x"), ("no_memory", ""), ("value_recall", "x"))]
+    files(f"old/{name}", rows)
+    new = files.run("b.jsonl", {"same": result("x"), "differs": result("y")})
+    assert main(["changed", str(files.dir / "old"), new, "--reuse-into", str(files.dir / "next")]) == 0
+    kept = [json.loads(line) for line in (files.dir / "next" / name).read_text(encoding="utf-8").splitlines()]
+    assert {(r["arm"], r["task_id"]) for r in kept} == {
+        (ARM, "same"), ("no_memory", "same"), ("no_memory", "differs")}
+
+
+def test_answers_to_a_reworded_question_are_not_reused(files):
+    base = files.run("a.jsonl", {"q0": {**scored("x"), "question": "Old wording?"}})
+    new = files.run("b.jsonl", {"q0": result("x", question="New wording?")})
+    assert main(["changed", base, new, "--reuse-into", str(files.dir / "next")]) == 2
+    assert not (files.dir / "next").exists()
+
+
+def test_a_file_error_is_not_an_alarm(files):
+    run = files.run("a.jsonl", {"q0": scored("x")})
+    assert main(["changed", run, run, "--ids-out", str(files.dir / "missing" / "ids.txt")]) == 2
+    (files.dir / "utf16.jsonl").write_text("{}", encoding="utf-16")
+    assert main(["changed", str(files.dir / "utf16.jsonl"), run]) == 2
