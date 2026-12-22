@@ -22,3 +22,26 @@
 **Results.** Evidence from the harness `--out` and `--output-dir` paths (without them, a fresh `results/memory_qa/longmemeval/<run_id>/`; `--resume` needs `--run-id <name>` or an explicit `--output-dir`), staged runs under `runs/`, build results under the `--results-dir` given, and `benchmarks/longmemeval-baseline.json` for the CI gate. Tracked-run provenance is listed in `scripts/longmemeval/bench-surface.yaml`.
 
 **Tests.** `tests/test_harness.py`, `tests/test_scoring.py`, `tests/test_longmemeval_*.py`, `tests/test_lme_*.py`, `tests/test_staged_*.py`, `tests/test_build_*.py`, `tests/test_ci_*.py`, `tests/test_dashboard.py`, `tests/test_menhir_drill_down.py`, `tests/test_value_nodes.py`, `tests/test_import_boundaries.py`.
+
+## Free recall alarm
+
+Checks a recall change before paying for answers: does the recalled text still carry the turns the dataset
+labels as holding the answer? No answer or judge model is called (Menhir may embed the question).
+
+```bash
+# save recalled text from an already built graph, with the same recall flags as the paid run
+python -m archolith_bench.memory_qa.longmemeval.lib.recall_alarm capture \
+  --menhir-url http://localhost:<port> --fixture <longmemeval.json> --out <dir> --source-memories
+# base and new are capture directories or paid-run directories
+python -m archolith_bench.memory_qa.longmemeval.lib.recall_alarm compare <base> <new> --fixture <longmemeval.json>
+```
+
+`capture` accepts only a throwaway Menhir on a listed local port; allow another with `ARCHOLITH_BENCH_ALLOW_PORTS`.
+`compare` exits 0 for no alarm, 1 for an alarm, 2 when it cannot judge (missing questions, unreadable text).
+
+- It warns about lost evidence only. Gains mean nothing: a run with 25 source messages gained coverage on 52
+  questions, lost none, and scored 363 against 369.
+- It cannot see wrong sums, wrong dates or distraction, and it skips `_abs` questions.
+- On 399 LME-S questions the model was right on 294 of 325 when every labelled turn was covered and 53 of 74
+  otherwise. Simulated wrong recall on 8 questions always raised the alarm; on 4 it never did.
+- No saved run has a proven answer loss, so the alarm is untested against a real one.
