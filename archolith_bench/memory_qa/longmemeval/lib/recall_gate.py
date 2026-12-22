@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Collection
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from ....core.recall_check import BASELINE_ARM, CAPTURE_NAME, DEFAULT_ARM, Canno
 from .recall_alarm import read_questions
 
 FREE_LIMIT = 30  # CI slices, smoke runs and small leftovers after reuse stay below this
-RECORD_NAME = "recall_check.json"
+RECORD_NAME = "recall_check.jsonl"  # one line per start, so a resume keeps the earlier check
 SKIP_HINT = '--no-recall-check "<reason>" skips this, for example for the first run on a new graph'
 _TOOL = "python -m archolith_bench.memory_qa.longmemeval.lib.recall_alarm"
 
@@ -66,11 +67,15 @@ def _load_capture(path: Path, settings: dict[str, Any]) -> tuple[Path, dict[str,
     return file, rows
 
 
-def _compare(base: dict[str, dict], new: dict[str, dict], items: dict[str, dict]) -> dict[str, Any]:
+def _compare(base: dict[str, dict], new: dict[str, dict], items: dict[str, dict],
+             pending: Collection[str]) -> dict[str, Any]:
     """The alarm on this run's questions. Raises unless both runs asked them in the same words."""
     missing = [i for i in items if i not in new]
     if missing:
         raise CannotJudge(f"the new recall lacks {len(missing)} of this run's {len(items)} questions, e.g. {missing[0]}")
+    unchecked = sum(i not in base for i in pending)
+    if unchecked > FREE_LIMIT:
+        raise CannotJudge(f"the base run lacks {unchecked} of the {len(pending)} questions this run would pay for")
     for name, run in (("base", base), ("new", new)):
         reworded = [i for i, item in items.items()
                     if i in run and run[i]["result"].get("question", item["question"]) != item["question"]]
@@ -94,12 +99,22 @@ def _compare(base: dict[str, dict], new: dict[str, dict], items: dict[str, dict]
 
 def save_record(out_dir: Path, record: dict[str, Any]) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / RECORD_NAME).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    with (out_dir / RECORD_NAME).open("a", encoding="utf-8") as out:
+        out.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **record}) + "\n")
 
 
 def _skip(reason: str, pending: int) -> dict[str, Any]:
     print(f"  [recall check] skipped: {reason}")
     return {"skipped": reason, "questions_to_score": pending}
+
+
+def _capture_flags(settings: dict[str, Any]) -> str:
+    flags = f"--recall-limit {settings['recall_limit']} --namespace-template \"{settings['namespace_template']}\""
+    if not settings["source_memories"]:
+        flags += " --no-source-memories"
+    if settings["counted_authority_only"]:
+        flags += " --counted-authority-only"
+    return flags
 
 
 def check_harness(*, items: list[dict], done: Collection[str], arms: list[str], settings: dict[str, Any],
@@ -121,9 +136,9 @@ def check_harness(*, items: list[dict], done: Collection[str], arms: list[str], 
             return None
         raise Refused(
             f"this would pay to score {len(pending)} questions without the free recall check. Run first:\n"
-            f"  {_TOOL} capture --menhir-url <url> --fixture <longmemeval.json> --out <new>\n"
+            f"  {_TOOL} capture --menhir-url <url> --fixture <longmemeval.json> --out <new> {_capture_flags(settings)}\n"
             f"  {_TOOL} compare <base> <new> --fixture <longmemeval.json>\n"
-            f"  {_TOOL} changed <base> <new> --reuse-into <run-dir>\n"
+            f"  {_TOOL} changed <base> <new> --reuse-into <run-dir>   (only if <base> is a scored harness run)\n"
             f"then repeat this command with --recall-check <base> <new> --resume --output-dir <run-dir>.\n{SKIP_HINT}")
     if drill_down or recall_arms != [DEFAULT_ARM]:
         raise Refused(f"a capture holds only plain {DEFAULT_ARM} recall, so it cannot check these arms or "
@@ -134,7 +149,7 @@ def check_harness(*, items: list[dict], done: Collection[str], arms: list[str], 
         new_file, new = _load_capture(new_path, settings)
         if base_file.resolve() == new_file.resolve():
             raise CannotJudge("BASE and NEW are the same file")
-        found = _compare(base, new, by_id)
+        found = _compare(base, new, by_id, pending)
     except (CannotJudge, OSError, KeyError, TypeError, ValueError) as exc:
         raise Refused(f"the recall check gave no verdict: {exc}\n{SKIP_HINT}") from exc
     todo = set(pending)
@@ -153,14 +168,18 @@ def check_harness(*, items: list[dict], done: Collection[str], arms: list[str], 
 def check_staged(*, items: list[dict], search_rows: list[dict], done: Collection[str], run_dir: Path,
                  base_path: Path | None, skip_reason: str | None) -> dict[str, Any] | None:
     """Raise ``Refused`` unless a staged run may answer. Its own search rows are the new recall."""
-    pending = [r for r in search_rows if str(r["item_id"]) not in done]
-    if not pending:
+    pending = [str(r["item_id"]) for r in search_rows if str(r["item_id"]) not in done]
+    if not pending or (len(pending) <= FREE_LIMIT and base_path is None and not skip_reason):
         return None
+    by_id = _items_by_id(items)
+    # The answer stage answers every saved search row, not only the questions this command selected.
+    extra = sum(i not in by_id for i in pending)
+    if extra:
+        raise Refused(f"{run_dir} holds {extra} unanswered questions outside this command's --limit/--subset, and "
+                      "they would be answered too. Use the --limit/--subset of the search, or another --runs-dir")
     if skip_reason:
         return _skip(skip_reason, len(pending))
     if base_path is None:
-        if len(pending) <= FREE_LIMIT:
-            return None
         raise Refused(
             f"this would pay to answer {len(pending)} questions without the free recall check. The search rows are "
             f"saved in {run_dir}; repeat the command with --stages answer,judge --recall-check <base>, an earlier "
@@ -170,7 +189,7 @@ def check_staged(*, items: list[dict], search_rows: list[dict], done: Collection
         base_file, base = _load_base(base_path)
         if base_file.resolve() == (run_dir / "search.jsonl").resolve():
             raise CannotJudge("BASE is this run")
-        found = _compare(base, new, _items_by_id(items))
+        found = _compare(base, new, by_id, pending)
     except (CannotJudge, OSError, KeyError, TypeError, ValueError) as exc:
         raise Refused(f"the recall check gave no verdict: {exc}\n{SKIP_HINT}") from exc
     return {"base": str(base_file), "questions_to_score": len(pending), "report": found["report"]}

@@ -67,16 +67,16 @@ Checked live on 2026-12-22: 20 LME-S questions recalled the same text, byte for 
 ### Required before a paid run
 
 `harness longmemeval-menhir --recall-only --scorer llm-judge` and `staged run` exit 2 before any paid call when
-more than 30 questions still need an answer, unless one of these is given. The outcome is saved as
-`recall_check.json` with the run.
+more than 30 questions still need an answer, unless one of these is given. Each start adds a line to
+`recall_check.jsonl` beside the run.
 
 | | Harness | Staged run |
 |---|---|---|
 | Check | `--recall-check <base> <new>` | `--recall-check <base>`; its own search rows are the new recall |
 | Skip | `--no-recall-check "<reason>"` | the same |
 
-The check refuses on an alarm, when it cannot judge, or when `<new>` was captured with other recall settings,
-questions or wording. The harness also refuses while `<base>` already has answers for questions whose recalled text
+The check refuses on an alarm, when it cannot judge, when `<base>` lacks more than 30 of the questions about to be
+paid for, or when `<new>` was captured with other recall settings, questions or wording. The harness also refuses while `<base>` already has answers for questions whose recalled text
 is unchanged: carry them over with `changed --reuse-into`, then `--resume`. `<base>` may be a harness run, a
 staged run or a capture.
 

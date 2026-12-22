@@ -91,7 +91,13 @@ def write_scored(harness, texts, name=None):
 
 
 def record(harness):
-    return json.loads((harness.out / recall_gate.RECORD_NAME).read_text(encoding="utf-8"))
+    return read_records(harness.out)[-1]
+
+
+def read_records(folder):
+    rows = [json.loads(line) for line in (folder / recall_gate.RECORD_NAME).read_text(encoding="utf-8").splitlines()]
+    assert all(row.pop("at") for row in rows)
+    return rows
 
 
 def test_a_large_judged_run_is_refused_without_the_check(harness, capsys):
@@ -122,6 +128,28 @@ def test_a_stated_reason_is_saved(harness):
     assert harness("--no-recall-check", "first run on this graph") == "paid"
     assert record(harness) == {"skipped": "first run on this graph", "questions_to_score": len(IDS)}
     assert harness("--no-recall-check", "  ") == "refused"
+    assert harness("--no-recall-check", "again") == "paid"
+    assert [r["skipped"] for r in read_records(harness.out)] == ["first run on this graph", "again"]
+
+
+def test_the_record_goes_beside_the_result_file(harness):
+    assert harness("--no-recall-check", "x", "--out", harness.dir / "mine" / "r.json") == "paid"
+    assert read_records(harness.dir / "mine")
+
+
+def test_the_suggested_capture_uses_this_runs_settings(harness, capsys):
+    assert harness("--recall-limit", 7, "--no-source-memories") == "refused"
+    err = capsys.readouterr().err
+    assert "--recall-limit 7 " in err and "--no-source-memories" in err
+
+
+def test_a_base_that_covers_too_little_is_refused(harness, capsys):
+    new = write_capture(harness.dir / "new", dict.fromkeys(IDS, REWORDED))
+    few = write_capture(harness.dir / "few", {IDS[0]: FACT})
+    assert harness("--recall-check", few, new) == "refused"
+    assert f"lacks {len(IDS) - 1} of the {len(IDS)}" in capsys.readouterr().err
+    most = write_capture(harness.dir / "most", dict.fromkeys(IDS[recall_gate.FREE_LIMIT:], FACT))
+    assert harness("--recall-check", most, new) == "paid"
 
 
 def test_a_clean_check_lets_the_run_start_and_is_saved(harness):
@@ -223,7 +251,7 @@ def test_staged_run_stops_between_search_and_answer(staged_run, capsys):
     assert len((saved / "search.jsonl").read_text(encoding="utf-8").splitlines()) == len(IDS)
 
     assert staged_run("--no-recall-check", "first run") == (0, ["answer", "judge"])
-    assert json.loads((saved / recall_gate.RECORD_NAME).read_text(encoding="utf-8"))["skipped"] == "first run"
+    assert read_records(saved)[-1]["skipped"] == "first run"
     assert staged_run("--stages", "search") == (0, [])
     assert staged_run("--limit", "5", runs="small") == (0, ["answer", "judge"])
     assert staged_run(context="none", runs="none") == (0, ["answer", "judge"])
@@ -236,3 +264,16 @@ def test_staged_run_compares_its_own_search_rows(staged_run):
     assert staged_run("--recall-check", base, runs="same") == (0, ["answer", "judge"])
     staged_run.recalled.update(dict.fromkeys(IDS[:8], FILLER))
     assert staged_run("--recall-check", base, runs="lost") == (2, [])
+
+
+@pytest.mark.parametrize("flags", [("--no-recall-check", "x"), ("--recall-check", "base")])
+def test_staged_run_does_not_answer_saved_rows_it_did_not_select(staged_run, capsys, flags):
+    assert staged_run("--stages", "search") == (0, [])
+    flags = [staged_run.dir / f if f == "base" else f for f in flags]
+    assert staged_run("--limit", 5, *flags) == (2, [])
+    assert f"{len(IDS) - 5} unanswered questions outside" in capsys.readouterr().err
+
+
+def test_staged_check_that_would_not_run_is_refused(staged_run):
+    assert staged_run("--stages", "search", "--recall-check", "typo") == (2, [])
+    assert staged_run("--recall-check", "typo", context="none") == (2, [])

@@ -18,6 +18,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..lib.recall_gate import FREE_LIMIT
+
 # The 6 stratified types for the CI slice. Override via env BENCH_SLICE_TYPES.
 DEFAULT_SLICE_TYPES = (
     "temporal-reasoning",
@@ -117,6 +119,8 @@ def _run_one_type(
         "--recall-limit", str(recall_limit),
         "--confirm-menhir-reset",  # recall-only doesn't actually reset, but the flag suppresses the guard
     ]
+    if limit > FREE_LIMIT:
+        cmd += ["--no-recall-check", "CI bench slice"]
     if extra_args:
         cmd.extend(extra_args)
 

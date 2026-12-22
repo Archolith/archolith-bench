@@ -1,7 +1,7 @@
 ## 2026-12-22 - Large paid LongMemEval runs need the free recall check
 
-- `harness longmemeval-menhir --recall-only --scorer llm-judge` and `staged run` exit 2 before any paid call when more than 30 questions still need an answer, unless `--recall-check` or `--no-recall-check "<reason>"` is given. The outcome is saved as `recall_check.json` with the run. Smaller runs are unchanged.
-- The check refuses on an alarm, on a capture that does not match the run, and in the harness when unchanged questions already have reusable answers. Details and limits: `archolith_bench/memory_qa/longmemeval/README.md`.
+- `harness longmemeval-menhir --recall-only --scorer llm-judge` and `staged run` exit 2 before any paid call when more than 30 questions still need an answer, unless `--recall-check` or `--no-recall-check "<reason>"` is given. Each start adds a line to `recall_check.jsonl` beside the run. Smaller runs are unchanged.
+- The check refuses on an alarm, on a capture that does not match the run, on a base run that lacks more than 30 of the questions, and in the harness when unchanged questions already have reusable answers. Details and limits: `archolith_bench/memory_qa/longmemeval/README.md`.
 - The archolith-fixtures KU driver scores 78 questions and must pass `--no-recall-check` (`INTERFACE.md`, section 2).
 - `tests/test_recall_gate.py`.
 

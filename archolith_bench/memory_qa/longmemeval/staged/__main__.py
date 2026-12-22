@@ -165,6 +165,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
             print(f"WARNING: no graph-provenance-{graph_rec['neo4j_name']}.json under --graph-results-dir "
                   f"{args.graph_results_dir!r}; the run records the graph's build commits as unknown", file=sys.stderr)
     arm = load_arm(args.arm)
+    if args.recall_check and ("answer" not in stages or arm.context == "none"):
+        print("ERROR: --recall-check runs just before the answer stage of an arm that recalls; this command has none",
+              file=sys.stderr)
+        return 2
     adapter = LongMemEvalMemoryAdapter()
     items = adapter.load_items(args.subset, args.limit, args.fixture)
     fixture_sha = hashlib.sha256(Path(args.fixture).read_bytes()).hexdigest()

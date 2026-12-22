@@ -254,7 +254,7 @@ def _require_recall_check(args: argparse.Namespace, adapter, arms: list[str], ch
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(2)
     if record:
-        save_record(_resolve_output_dir(args, *_adapter_area(adapter)), record)
+        save_record(_harness_out_path(args, adapter).parent, record)
 
 
 def _stamp_served_provenance(out_path: Path, prov: dict, output_format: str) -> None:
