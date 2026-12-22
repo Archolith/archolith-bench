@@ -41,3 +41,10 @@ def test_incomplete_type_result_fails_closed(tmp_path: Path, monkeypatch) -> Non
         dry_run=False,
     )
     assert result.error == "incomplete slice: expected 20 questions, got 1"
+
+
+def test_slices_above_the_free_limit_state_why_they_skip_the_recall_check(tmp_path: Path, capsys) -> None:
+    for limit, skipped in ((20, False), (40, True)):
+        stratified.run_stratified_slice(menhir_url="http://127.0.0.1:8090", output_dir=tmp_path,
+                                        questions_per_type=limit, dry_run=True)
+        assert ("--no-recall-check" in capsys.readouterr().out) is skipped

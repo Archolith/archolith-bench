@@ -25,7 +25,8 @@
 
 ## Free recall checks
 
-Run these before paying to score a recall change. No answer or judge model is called (Menhir may embed the
+Run these before paying to score a recall change. Runs above 30 questions refuse to start without them (see
+"Required before a paid run" below). No answer or judge model is called (Menhir may embed the
 question). The code is `archolith_bench/core/recall_check.py` and works on any question set; its docstring gives
 the question format. The command below is the same tool with a LongMemEval reader.
 
@@ -62,3 +63,29 @@ Checked live on 2026-12-22: 20 LME-S questions recalled the same text, byte for 
   flipped 23 and 19 answers. A change to the layout or the number of messages alters every question and saves
   nothing.
 - Keep the answer model, prompt, gold answers and judge the same. The checkpoint name does not record the judge model.
+
+### Required before a paid run
+
+`harness longmemeval-menhir --recall-only --scorer llm-judge` and `staged run` exit 2 before any paid call when
+more than 30 questions still need an answer, unless one of these is given. Each start adds a line to
+`recall_check.jsonl` beside the run.
+
+| | Harness | Staged run |
+|---|---|---|
+| Check | `--recall-check <base> <new>` | `--recall-check <base>`; its own search rows are the new recall |
+| Skip | `--no-recall-check "<reason>"` | the same |
+
+The check refuses on an alarm, when it cannot judge, when `<base>` lacks more than 30 of the questions about to be
+paid for, or when `<new>` was captured with other recall settings, questions or wording. The harness also refuses while `<base>` already has answers for questions whose recalled text
+is unchanged: carry them over with `changed --reuse-into`, then `--resume`. `<base>` may be a harness run, a
+staged run or a capture.
+
+Skip it for the first run on a new graph, another answer or judge model, arms other than `menhir_recall`,
+`--drill-down`, or a deliberate repeat.
+
+What it does not catch:
+
+- A capture taken from another Menhir version or graph. Capture from the server you are about to score.
+- A run split into parts of 30 or fewer, or library calls to `run_memory_ab`. Run `compare` on the whole set first.
+- The `containment` scorer, runs that ingest first, and `staged rerun` (its recall cannot change).
+- Staged runs cannot reuse old answers. The check prints how many questions changed; if few did, use the harness.

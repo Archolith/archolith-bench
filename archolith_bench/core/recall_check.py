@@ -199,7 +199,7 @@ def compare_runs(base: dict[str, dict], new: dict[str, dict], asked: list[Questi
     }
 
 
-def _read_rows(path: Path) -> list[dict]:
+def read_rows(path: Path) -> list[dict]:
     """JSONL rows. A torn final line (a killed run) is dropped; a bad line elsewhere is an error."""
     lines = [line for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
     rows = []
@@ -227,7 +227,7 @@ def load_run(source: Path, arm: str) -> tuple[Path, dict[str, dict]]:
     elif not source.is_file():
         raise CannotJudge(f"{source}: not found")
     rows = {}
-    for row in _read_rows(source):
+    for row in read_rows(source):
         if row.get("arm") != arm:
             continue
         if not isinstance(row.get("result"), dict) or not isinstance(row["result"].get("recalled"), str) \
@@ -301,7 +301,7 @@ def _reuse(source: Path, rows: list[dict], out: Path) -> None:
 
     if not all(map(scored, rows)):
         raise CannotJudge(f"{source} holds recalled text without scored answers; nothing to reuse")
-    baseline = {r["task_id"]: r for r in _read_rows(source) if r.get("arm") == BASELINE_ARM and scored(r)}
+    baseline = {r["task_id"]: r for r in read_rows(source) if r.get("arm") == BASELINE_ARM and scored(r)}
     if rows and rows[0]["arm"] != BASELINE_ARM:
         rows = [*rows, *baseline.values()]
     out.mkdir(parents=True, exist_ok=True)
@@ -314,7 +314,7 @@ def _reuse(source: Path, rows: list[dict], out: Path) -> None:
     print(f"Wrote {len(rows)} old answers to {target}")
 
 
-def _print_report(report: dict[str, Any]) -> None:
+def print_report(report: dict[str, Any]) -> None:
     full, chars = report["fully_covered"], report["mean_recalled_chars"]
     print(f"Questions compared: {report['questions']}")
     print(f"All evidence covered: base {full['base']}, new {full['new']}")
@@ -335,7 +335,7 @@ def _compare(args: argparse.Namespace, read: Callable[[list[dict]], list[Questio
     report = compare_runs(*runs, _load_questions(args.questions, read))
     if args.json:
         args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    _print_report(report)
+    print_report(report)
     return 1 if report["alarm"] else 0
 
 
@@ -361,7 +361,7 @@ def _capture(args: argparse.Namespace, read: Callable[[list[dict]], list[Questio
         "questions_sha256": hashlib.sha256(args.questions.read_bytes()).hexdigest(),
     }
     path = args.out / CAPTURE_NAME
-    rows = _read_rows(path) if path.is_file() else []
+    rows = read_rows(path) if path.is_file() else []
     if rows and rows[0].get("settings") != settings:
         raise CannotJudge(f"{path} was captured with other settings; use a new --out directory")
     done = {row["task_id"] for row in rows[1:]}
@@ -392,7 +392,7 @@ def _capture(args: argparse.Namespace, read: Callable[[list[dict]], list[Questio
             if number % 25 == 0 or number == len(todo):
                 print(f"  {number}/{len(todo)}", flush=True)
     print(f"Saved {path}")
-    recalled = [row["result"]["recalled"] for row in _read_rows(path)[1:]]
+    recalled = [row["result"]["recalled"] for row in read_rows(path)[1:]]
     empty = sum(not text.strip() for text in recalled)
     if recalled and empty == len(recalled):
         raise CannotJudge("every recall was empty; check the graph and the namespaces")

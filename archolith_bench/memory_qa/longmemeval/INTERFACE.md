@@ -29,7 +29,11 @@ field table); the `LME_*` environment overrides are deprecated.
 ...`). Flags the KU driver uses:
 
 `--menhir-url`, `--recall-only`, `--model`, `--scorer`, `--judge-model`, `--format`,
-`--subset`, `--output-dir`, `--out`, `--limit`, `--recall-limit`, `--resume`.
+`--subset`, `--output-dir`, `--out`, `--limit`, `--recall-limit`, `--resume`, `--no-recall-check`.
+
+With `--recall-only --scorer llm-judge` and more than 30 unscored questions, the harness exits 2 before any paid
+call unless `--recall-check <base> <new>` or `--no-recall-check "<reason>"` is given. The KU driver scores a graph
+it has just built, so it passes `--no-recall-check`.
 
 ## 3. Run tools
 

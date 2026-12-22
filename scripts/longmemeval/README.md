@@ -59,7 +59,9 @@ The built-in analysis harnesses (`matrix`, `msc`) already loop across all 6 type
 **Parallelism and spend.** Run as parallel as the system can handle within reason. Ingest every
 namespace of a fixture at once (`LME_INGEST_CONCURRENCY`, default 30; the staged campaign uses the
 item count). Lower it only for a measured limit, and record why. Paid runs under $0.25 are pre-approved
-when each has a cost monitor with a manual ceiling. The full rule is in
+when each has a cost monitor with a manual ceiling. Check recall for free first: runs above 30 questions
+refuse to start without `--recall-check` or `--no-recall-check "<reason>"`
+([how](../../archolith_bench/memory_qa/longmemeval/README.md#free-recall-checks)). The full spending rule is in
 [`.agent/README.md`](../../.agent/README.md#parallelism-and-paid-run-approval-standing-owner-rule-2026-10-29).
 
 ## Quickstart
@@ -75,7 +77,8 @@ python -m archolith_bench.build --build builds/default.yaml --check   # --watch 
 
 # 3. Recall-only A/B: main vs frontier on the built graph
 python -m archolith_bench.staged run --arm arms/menhir_recall.yaml --fixture <fixture.json> \
-  --serve ../menhir --graph builds/default.yaml        # one run per Menhir tree
+  --serve ../menhir --graph builds/default.yaml \
+  --no-recall-check "baseline"                         # one run per Menhir tree; later: --recall-check runs/<a>
 python -m archolith_bench.staged compare runs/<a> runs/<b>
 
 # 4. Analysis (stratified, all 6 types)
@@ -91,7 +94,8 @@ For individual types:
 
 ```bash
 python -m archolith_bench.staged run --arm arms/menhir_recall.yaml --fixture <fixture.json> \
-  --serve <menhir tree> --graph builds/default.yaml --subset temporal-reasoning
+  --serve <menhir tree> --graph builds/default.yaml --subset temporal-reasoning \
+  --recall-check runs/<a>                              # or --no-recall-check "<reason>"
 ```
 
 ## Explicit consolidation lanes

@@ -39,6 +39,9 @@ The second word says where it ended up: `on` (in use), `off` (built, switched of
 
 ## Before you run something
 
+- **Check recall for free first.** Run `capture`, then `compare` and `changed`, and pay to score only the
+  questions whose recalled text changed. Large LongMemEval runs refuse to start without this:
+  [how](../archolith_bench/memory_qa/longmemeval/README.md#free-recall-checks).
 - **Check it fired.** Two results here are invalid because the mechanism never ran.
 - **Expect noise of about 3 points.** Two identical runs of 414 questions flipped 32 answers and
   differed by 2.9 points. A 30-question pilot
