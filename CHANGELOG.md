@@ -1,3 +1,9 @@
+## 2026-12-22 - Free recall checks for any question set
+
+- `core/recall_check.py` checks recalled text without an answer or judge model. `compare` warns when a new run no longer carries evidence a base run carried, and exits 1 on an alarm. `changed` lists the questions whose recalled text differs and can carry the other answers into a new checkpoint, so a resumed paid run scores only what changed. `capture` saves recalled text from a built Menhir graph.
+- It reads a small neutral question format. `longmemeval/lib/recall_alarm.py` is the LongMemEval reader for it. Limits and evidence: `archolith_bench/memory_qa/longmemeval/README.md`.
+- `tests/test_recall_check.py`, `tests/test_recall_alarm.py`.
+
 ## 2026-12-21 - Dual-lane and append-epoch proxy arms; prompt-cache drift checks
 
 - New arm `proxy_plus_filter_dual_lane`: results gain `dual_lane_summary` and a `dual_lane_acceptance` verdict (PASS, FAIL or INCONCLUSIVE), also listed in the experiment metadata.
@@ -71,8 +77,3 @@ Ported from `feat/cache-respecting-context` (11 commits). Proxy and stack result
 - `_MEMORY_SYSTEM_PROMPT`: when a question asks for suggestions, tips, advice or recommendations, the answer model gives concrete suggestions tailored to what the memory shows about the user, and may use general knowledge for it, instead of saying the memory holds no suggestions. The prompt fingerprint changes, so existing checkpoints are not reused.
 - Measured by replaying the answer step 3 times over the o500 src-spread-par recorded contexts (same recall, same judge): 0.803 to 0.813 mean; preference questions 0.722 to 0.844, other types within noise.
 - `tests/test_longmemeval_answer_prompt.py`.
-
-## 2026-10-26 - Opt-in per-recall trace capture (`--recall-trace`)
-
-- `--recall-trace` asks Menhir for the retrieval trace and stores a compact, content-free copy per item in the checkpoint `recall_trace`: result ranks, per-candidate source/similarity/floor/score/ranks, source-memory ids and cosines. Off by default; it changes no answer and not the checkpoint name.
-- `tests/test_recall_trace.py`.
