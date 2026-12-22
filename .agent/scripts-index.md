@@ -74,6 +74,14 @@ for both shapes, scores ten fixed strata, and labels every result noncanonical a
 may make paid answer/judge calls and writes its registration, fixture, checkpoints, results, and
 provenance under archolith-fixtures `results/ku/`.
 
+## Free recall checks
+
+`python -m archolith_bench.core.recall_check capture|compare|changed` answers, before anyone pays for answers:
+did a recall change drop labelled evidence, and which questions does it affect at all? Works on any question set
+in the format its docstring gives; `archolith_bench/memory_qa/longmemeval/lib/recall_alarm.py` takes the same
+commands on LongMemEval files. No answer or judge calls. Limits: `archolith_bench/memory_qa/longmemeval/README.md`.
+Tests: `tests/test_recall_check.py`, `tests/test_recall_alarm.py`.
+
 ## menhir ScalarStateView instruments (live here, documented in menhir)
 
 `scripts/scalar_state_coverage.py` and its siblings (`run_scalar_state_e2e.sh`,
