@@ -14,6 +14,9 @@ used as public copy until refreshed against the current launch configuration and
 See [BENCHMARKS.md](BENCHMARKS.md) for full tables and reproduction instructions,
 and [`benchmarks/`](benchmarks/) for tracked evidence summaries.
 
+Before testing a recall or memory idea, check the [experiment registry](experiments/README.md):
+what was tried, how it turned out, and which ideas are still open.
+
 ## Suites
 
 | Suite | Purpose |

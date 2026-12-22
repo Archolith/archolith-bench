@@ -1,3 +1,9 @@
+## 2026-12-22 - Experiment registry
+
+- `experiments/registry.csv` lists the Menhir recall and memory ideas already tried, with result, outcome, lesson and evidence, plus the open ones. `experiments/README.md` shows it as tables and says how to add a row.
+- `python -m archolith_bench.core.experiment_registry find <words>` searches it; `render` rebuilds the tables; `check` validates the rows. Test: `test_experiment_registry.py`.
+- The December session-window score is recorded there as invalid: its query failed on every question.
+
 ## 2026-12-22 - Free recall checks for any question set
 
 - `core/recall_check.py` checks recalled text without an answer or judge model. `compare` warns when a new run no longer carries evidence a base run carried, and exits 1 on an alarm. `changed` lists the questions whose recalled text differs and can carry the other answers into a new checkpoint, so a resumed paid run scores only what changed. `capture` saves recalled text from a built Menhir graph.
@@ -71,9 +77,3 @@ Ported from `feat/cache-respecting-context` (11 commits). Proxy and stack result
 - `CHANGELOG-archive.md`: the oldest dated entry moved there (10-entry limit).
 - Removed `scripts/longmemeval/analysis/ablation_sweep.sh`, the `lme.sh ablation` verb and `LME_PORT_ABL`. Every arm set retired `MENHIR_FRONTIER_*` flags that Menhir ignores, so all arms ran the same config.
 - LME answer model defaults to `gpt-6-luna` (was `gpt-4o`), on the Flex tier like every other LLM role (owner decision for the frozen run, Menhir #123). Covers `config.sh`, the rescore and answer/brief A/B fallbacks, and the KU buildout scripts' `BENCHMARK_MODEL`, which was hard-coded to `gpt-4o` alongside `--model "${LME_ANSWER_MODEL}"`. The answer model is part of the checkpoint name, so earlier gpt-4o checkpoints no longer resume.
-
-## 2026-10-26 - LME answer prompt gives tailored suggestions for advice questions
-
-- `_MEMORY_SYSTEM_PROMPT`: when a question asks for suggestions, tips, advice or recommendations, the answer model gives concrete suggestions tailored to what the memory shows about the user, and may use general knowledge for it, instead of saying the memory holds no suggestions. The prompt fingerprint changes, so existing checkpoints are not reused.
-- Measured by replaying the answer step 3 times over the o500 src-spread-par recorded contexts (same recall, same judge): 0.803 to 0.813 mean; preference questions 0.722 to 0.844, other types within noise.
-- `tests/test_longmemeval_answer_prompt.py`.

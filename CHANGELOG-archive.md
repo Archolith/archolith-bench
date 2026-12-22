@@ -1,3 +1,9 @@
+## 2026-10-26 - LME answer prompt gives tailored suggestions for advice questions
+
+- `_MEMORY_SYSTEM_PROMPT`: when a question asks for suggestions, tips, advice or recommendations, the answer model gives concrete suggestions tailored to what the memory shows about the user, and may use general knowledge for it, instead of saying the memory holds no suggestions. The prompt fingerprint changes, so existing checkpoints are not reused.
+- Measured by replaying the answer step 3 times over the o500 src-spread-par recorded contexts (same recall, same judge): 0.803 to 0.813 mean; preference questions 0.722 to 0.844, other types within noise.
+- `tests/test_longmemeval_answer_prompt.py`.
+
 ## 2026-10-26 - Opt-in per-recall trace capture (`--recall-trace`)
 
 - `--recall-trace` asks Menhir for the retrieval trace and stores a compact, content-free copy per item in the checkpoint `recall_trace`: result ranks, per-candidate source/similarity/floor/score/ranks, source-memory ids and cosines. Off by default; it changes no answer and not the checkpoint name.

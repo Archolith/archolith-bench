@@ -7,6 +7,12 @@ is a durable instrument — index it in the same commit that adds it). Keep the 
 this file holds the full per-script methodology; the menhir index holds a short cross-repo pointer
 to each entry here.
 
+## Experiment registry
+
+`python -m archolith_bench.core.experiment_registry find <words>` searches the ideas already tried and
+still open (`experiments/registry.csv`). `render` rebuilds the tables in `experiments/README.md`; `check`
+reports malformed rows.
+
 ## Selective forgetting
 
 `experiments/menhir-selective-forgetting/decisive_p0.py` freezes the S1–S5 fixtures and hand-labelled
