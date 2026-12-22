@@ -1,3 +1,8 @@
+## 2026-10-26 - Opt-in per-recall trace capture (`--recall-trace`)
+
+- `--recall-trace` asks Menhir for the retrieval trace and stores a compact, content-free copy per item in the checkpoint `recall_trace`: result ranks, per-candidate source/similarity/floor/score/ranks, source-memory ids and cosines. Off by default; it changes no answer and not the checkpoint name.
+- `tests/test_recall_trace.py`.
+
 ## 2026-10-25 - Accept verbatim-skipped user episodes in the pairing check
 
 - `_integrity_counts` (`ready_episodes_time_unpaired`): when Menhir's evidence projection already extracted the same text, it marks the client episode READY with substage `verbatim_skipped` and `extraction_skipped_for` set to that projection. Such an episode has no Graphiti episode of its own, so every one counted as unpaired: 512 of 515 READY user episodes in a stopped o500 build. It now passes when the named projection is READY, in the same namespace, with the same `reference_time`. The projection is itself checked for its own Graphiti pairing. On the stopped build the count drops from 512 to 18; those 18 are skips whose projection was still ENRICHING when the build stopped.

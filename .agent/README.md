@@ -30,6 +30,8 @@ Menhir capability's status: `in-process` (Menhir's real domain code on fixtures,
 
 ## Docs map
 
+- **What was tried on Menhir recall, and open ideas** -> [`../experiments/README.md`](../experiments/README.md).
+  Look there before testing an idea; add a row to `experiments/registry.csv` when a test ends, whatever the result
 - **Full per-script methodology** (scalar-identity/dependency-bridge research instruments, menhir
   ScalarStateView instruments) -> [`.agent/scripts-index.md`](scripts-index.md)
 - **System design, data flow, file layout** -> [`.agent/architecture.md`](architecture.md)

@@ -1,3 +1,9 @@
+## 2026-12-22 - Experiment registry
+
+- `experiments/registry.csv` lists the Menhir recall and memory ideas already tried, with result, outcome, lesson and evidence, plus the open ones. `experiments/README.md` shows it as tables and says how to add a row.
+- `python -m archolith_bench.core.experiment_registry find <words>` searches it; `render` rebuilds the tables; `check` validates the rows. Test: `test_experiment_registry.py`.
+- The December session-window score is recorded there as invalid: its query failed on every question.
+
 ## 2026-12-21 - Dual-lane and append-epoch proxy arms; prompt-cache drift checks
 
 - New arm `proxy_plus_filter_dual_lane`: results gain `dual_lane_summary` and a `dual_lane_acceptance` verdict (PASS, FAIL or INCONCLUSIVE), also listed in the experiment metadata.
@@ -71,8 +77,3 @@ Ported from `feat/cache-respecting-context` (11 commits). Proxy and stack result
 - `_MEMORY_SYSTEM_PROMPT`: when a question asks for suggestions, tips, advice or recommendations, the answer model gives concrete suggestions tailored to what the memory shows about the user, and may use general knowledge for it, instead of saying the memory holds no suggestions. The prompt fingerprint changes, so existing checkpoints are not reused.
 - Measured by replaying the answer step 3 times over the o500 src-spread-par recorded contexts (same recall, same judge): 0.803 to 0.813 mean; preference questions 0.722 to 0.844, other types within noise.
 - `tests/test_longmemeval_answer_prompt.py`.
-
-## 2026-10-26 - Opt-in per-recall trace capture (`--recall-trace`)
-
-- `--recall-trace` asks Menhir for the retrieval trace and stores a compact, content-free copy per item in the checkpoint `recall_trace`: result ranks, per-candidate source/similarity/floor/score/ranks, source-memory ids and cosines. Off by default; it changes no answer and not the checkpoint name.
-- `tests/test_recall_trace.py`.
