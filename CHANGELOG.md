@@ -1,7 +1,8 @@
-## 2026-12-22 - Free recall alarm for LongMemEval
+## 2026-12-22 - Free recall checks for any question set
 
-- `recall_alarm compare` checks, without a model, whether a new run's recalled text still carries the labelled answer turns of a base run. It warns about lost evidence only and exits 1 on an alarm. `recall_alarm capture` saves recalled text from a built graph without answer or judge calls, so the check can run before paid scoring. Limits and evidence: `archolith_bench/memory_qa/longmemeval/README.md`.
-- `tests/test_recall_alarm.py`.
+- `core/recall_check.py` checks recalled text without an answer or judge model. `compare` warns when a new run no longer carries evidence a base run carried, and exits 1 on an alarm. `changed` lists the questions whose recalled text differs and can carry the other answers into a new checkpoint, so a resumed paid run scores only what changed. `capture` saves recalled text from a built Menhir graph.
+- It reads a small neutral question format. `longmemeval/lib/recall_alarm.py` is the LongMemEval reader for it. Limits and evidence: `archolith_bench/memory_qa/longmemeval/README.md`.
+- `tests/test_recall_check.py`, `tests/test_recall_alarm.py`.
 
 ## 2026-12-21 - Dual-lane and append-epoch proxy arms; prompt-cache drift checks
 
