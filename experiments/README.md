@@ -110,6 +110,7 @@ The second word says where it ended up: `on` (in use), `off` (built, switched of
 
 | Experiment | Date | Data | Result | Outcome | Lesson | Try again only if |
 | --- | --- | --- | --- | --- | --- | --- |
+| `person-identity-match` Type people at ingest and match mentions by name and stated relation | 2026-12-23 | o500-people30, 30 questions, each side built once and scored twice | 29 of 30 in all four runs, same miss; 87 people typed vs 0; 3 suggested merges; ingest $0.248 vs $0.242; 33 splits undone with the graph unchanged | **unclear**, off | No harm seen, but too small to show a gain or a small loss. 9 of 42 people could not be split while a possible contradiction on them awaited review. | Test on a set where telling people apart decides the answer |
 | `rerank-cap-7` Keep only the top 7 after reranking | 2026-11-09 | LME 10-namespace pools, 414 questions | 361 vs 352 (+0.022, CI -0.005 to +0.048); tokens +7.2% | **unclear**, on | Kept most of the gain for less than half the extra text. Shipped with the cap on. |  |
 | `rerank-blend` Blend the oracle order into the reranked order | 2026-11-09 | LME 10-namespace pools, 414 questions | 362 vs 349 (p=0.019), but only +1 against a replicate of rerank alone (361) | **no-gain**, not-built | The significant p value came from a low baseline run. Replicate the baseline. |  |
 | `rerank-rrf-fusion` Fuse the reranker with the original order | 2026-11-09 | LME 10-namespace pools, 414 questions, offline | No gain at any weight; equal weight costs 0.046 to 0.066 Recall@5 | **loss**, not-built |  |  |
